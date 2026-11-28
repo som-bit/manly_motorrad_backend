@@ -3,7 +3,10 @@ import { createCategory, deleteCategory } from '../../controllers/categories_con
 import { authenticate, authorize } from '../../middlewares/authentication_middleware/authentication.middleware.js';
 
 
+import { browserMutation } from '../../middlewares/authentication_middleware/browser-security.middleware.js';
+
 const router = Router()
+router.use(browserMutation);
 
 
 

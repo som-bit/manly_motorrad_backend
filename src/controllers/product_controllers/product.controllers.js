@@ -41,12 +41,12 @@ const getAllProducts = asyncHandler(async (req, res) => {
     const total = await Product.countDocuments(filter);
 
     // Respond with the products, total count, and pagination information
-    res.status(200).json(new ApiResponse(true, 'Products retrieved successfully', {
+    res.status(200).json(new ApiResponse(200, {
         products,
         total,
         page: Number(page),   // Current page number
         limit: Number(limit)  // Limit per page
-    }));
+    }, 'Products retrieved successfully'));
 });
 
 
@@ -72,21 +72,21 @@ const createProduct = asyncHandler(async (req, res, ) => {
     };
 
     for (const [key, message] of Object.entries(requiredFields)) {
-        if (!req.body[key]) {
-            return new ApiError(400, message);
+        if (req.body[key] === undefined || req.body[key] === null || req.body[key] === '') {
+            throw new ApiError(400, message);
         }
     }
 
     // Check if image is uploaded
     const imagesLocalPath = req.files?.images?.[0]?.path;
     if (!imagesLocalPath) {
-        return new ApiError(400, "Image file is required");
+        throw new ApiError(400, "Image file is required");
     }
 
     // Upload image to Cloudinary
     const cloudinaryResult = await uploadOnCloudinary(imagesLocalPath);
     if (!cloudinaryResult || !cloudinaryResult.secure_url) {
-        return new ApiError(400, "Image upload failed");
+        throw new ApiError(400, "Image upload failed");
     }
 
     const images = [cloudinaryResult.secure_url];
@@ -107,11 +107,11 @@ const createProduct = asyncHandler(async (req, res, ) => {
     const createdProduct = await Product.findById(newProduct._id).populate('category');
 
     if (!createdProduct) {
-        return new ApiError(500, "Something went wrong while creating the product");
+        throw new ApiError(500, "Something went wrong while creating the product");
     }
 
     return res.status(201).json(
-        new ApiResponse(200, createdProduct, "Product registered successfully")
+        new ApiResponse(201, createdProduct, "Product registered successfully")
     );
 });
 
@@ -131,16 +131,16 @@ const getProductById = asyncHandler(async (req, res) => {
     const { productId } = req.params;
 
     if (!isValidObjectId(productId)) {
-        return new ApiError(400, 'Invalid product ID');
+        throw new ApiError(400, 'Invalid product ID');
     }
 
     const product = await Product.findById(productId).populate('Categories').populate('reviews');
 
     if (!product) {
-        return new ApiError(404, 'Product not found');
+        throw new ApiError(404, 'Product not found');
     }
 
-    res.status(200).json(new ApiResponse(true, 'Product retrieved successfully', product));
+    res.status(200).json(new ApiResponse(200, product, 'Product retrieved successfully'));
 });
 
 // Update a product by ID
@@ -148,7 +148,7 @@ const updateProduct = asyncHandler(async (req, res, ) => {
     const { productId } = req.params;
 
     if (!isValidObjectId(productId)) {
-        return new ApiError(400, 'Invalid product ID');
+        throw new ApiError(400, 'Invalid product ID');
     }
 
     const updates = req.body;
@@ -159,10 +159,10 @@ const updateProduct = asyncHandler(async (req, res, ) => {
     const updatedProduct = await Product.findByIdAndUpdate(productId, updates, { new: true });
 
     if (!updatedProduct) {
-        return new ApiError(404, 'Product not found');
+        throw new ApiError(404, 'Product not found');
     }
 
-    res.status(200).json(new ApiResponse(true, 'Product updated successfully', updatedProduct));
+    res.status(200).json(new ApiResponse(200, updatedProduct, 'Product updated successfully'));
 });
 
 
@@ -178,16 +178,16 @@ const deleteProduct = asyncHandler(async (req, res, ) => {
     const { id } = req.params;  // Use `id` instead of `productId`
 
     if (!isValidObjectId(id)) {
-        return new ApiError(400, 'Invalid product ID');
+        throw new ApiError(400, 'Invalid product ID');
     }
 
     const deletedProduct = await Product.findByIdAndDelete(id);
 
     if (!deletedProduct) {
-        return new ApiError(404, 'Product not found');
+        throw new ApiError(404, 'Product not found');
     }
 
-    res.status(200).json(new ApiResponse(true, 'Product deleted successfully'));
+    res.status(200).json(new ApiResponse(200, null, 'Product deleted successfully'));
 });
 
 
@@ -201,19 +201,19 @@ const toggleAvailability = asyncHandler(async (req, res) => {
     const { productId } = req.params;
 
     if (!isValidObjectId(productId)) {
-        return new ApiError(400, 'Invalid product ID');
+        throw new ApiError(400, 'Invalid product ID');
     }
 
     const product = await Product.findById(productId);
 
     if (!product) {
-        return new ApiError(404, 'Product not found');
+        throw new ApiError(404, 'Product not found');
     }
 
     product.availability = !product.availability;
     await product.save();
 
-    res.status(200).json(new ApiResponse(true, 'Product availability toggled successfully', product));
+    res.status(200).json(new ApiResponse(200, product, 'Product availability toggled successfully'));
 });
 
 export {

@@ -1,0 +1,15 @@
+[mcp_servers.serena]
+command = "serena"
+args = [
+    "start-mcp-server",
+    "--context=codex",
+    "--project-from-cwd",
+    "--agent-interface=tools",
+]
+enabled_tools = [
+    "get_symbols_overview",
+    "find_symbol",
+    "find_referencing_symbols",
+]
+default_tools_approval_mode = "prompt"
+startup_timeout_sec = 90

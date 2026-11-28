@@ -16,7 +16,7 @@ const createCategory = asyncHandler(async (req, res ) => {
     // Check if category name already exists
     const existingCategory = await Categories.findOne({ name });
     if (existingCategory) {
-        return new ApiError(400, "Category with this name already exists");
+        throw new ApiError(400, "Category with this name already exists");
     }
 
     // Create new category
@@ -29,11 +29,11 @@ const createCategory = asyncHandler(async (req, res ) => {
     const createdCategory = await Categories.findById(newCategory._id).populate('parentCategory');
 
     if (!createdCategory) {
-        return new ApiError(500, "Something went wrong while creating the category");
+        throw new ApiError(500, "Something went wrong while creating the category");
     }
 
     return res.status(201).json(
-        new ApiResponse(200, createdCategory, "Category created successfully")
+        new ApiResponse(201, createdCategory, "Category created successfully")
     );
 });
 
@@ -48,7 +48,7 @@ const deleteCategory = asyncHandler(async (req, res) => {
 
     // Validate the category ID
     if (!isValidObjectId(id)) {
-        return  new ApiError(400, 'Invalid category ID');
+        throw new ApiError(400, 'Invalid category ID');
     }
 
     // Find and delete the category
@@ -56,11 +56,11 @@ const deleteCategory = asyncHandler(async (req, res) => {
 
     // If no category found, throw an error
     if (!deletedCategory) {
-        return  new ApiError(404, 'Category not found');
+        throw new ApiError(404, 'Category not found');
     }
 
     // Respond with success message
-    res.status(200).json(new ApiResponse(true, 'Category deleted successfully'));
+    res.status(200).json(new ApiResponse(200, null, 'Category deleted successfully'));
 });
 
 

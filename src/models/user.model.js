@@ -1,5 +1,4 @@
 import mongoose, { Schema } from "mongoose";
-import jwt from "jsonwebtoken"
 import bcrypt from "bcrypt"
 
 const userSchema = new Schema({
@@ -38,8 +37,7 @@ const userSchema = new Schema({
             true, "Password is required"
         ],
         minlength: 8,
-        select: false, // Exclude password from query results
-        trim: true
+        select: false // Exclude password from query results; never trim new passwords
     },
     phone: {
         type: String,
@@ -54,9 +52,10 @@ const userSchema = new Schema({
         default: false,
         required:true
     },
-    refreashtoken: {
-        type: String,
-    },
+    refreashtoken: { type: String, select: false },
+    authVersion: { type: Number, default: 0, select: false },
+    resetTokenHash: { type: String, select: false },
+    resetTokenExpiresAt: { type: Date, select: false },
     orders: [
         {
             type: Schema.Types.ObjectId,
@@ -80,45 +79,6 @@ userSchema.pre("save", async function (next) {
 userSchema.methods.isPasswordCorrect = async function
     (password) {
     return await bcrypt.compare(password, this.password)
-}
-
-// generating access token with jwt package
-userSchema.methods.generateAccesstoken = function () {
-
-    return jwt.sign(
-        //name of the key in the payload: the data or value coming from database
-        {
-            _id: this._id,
-            email: this.email,
-            fullname: this.fullname,
-            username: this.username,
-            isAdmin: this.isAdmin, // Include isAdmin in the token payload
-
-        },
-        // expiry always goes in an object
-        process.env.ACCESS_TOKEN_SECRET,
-        {
-            expiresIn: process.env.ACCESS_TOKEN_EXPIRY
-        }
-
-    )
-}
-
-userSchema.methods.generateRefreashToken = function () {
-    return jwt.sign(
-        //name of the key in the payload: the data or value coming from database
-        {
-            _id: this._id,
-            email: this.email,
-            fullname: this.fullname,
-            username: this.username,
-        },
-        // expiry always goes in an object
-        process.env.REFREASH_TOKEN_SECRET,
-        {
-            expiresIn: process.env.REFREASH_TOKEN_EXPIRY
-        }
-    )
 }
 
 export const User = mongoose.model("User", userSchema)

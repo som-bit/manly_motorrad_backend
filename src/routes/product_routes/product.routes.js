@@ -1,14 +1,19 @@
 import { Router } from "express";
+import { readCatalogueUpload, publishCatalogueProduct } from '../../controllers/catalog_controllers/catalog-publish.controller.js';
 import { getAllProducts,createProduct, deleteProduct } from '../../controllers/product_controllers/product.controllers.js'; 
 import { authenticate, authorize } from '../../middlewares/authentication_middleware/authentication.middleware.js';
 
 import { upload } from "../../middlewares/multer.middleware.js"
 
 
+import { browserMutation } from '../../middlewares/authentication_middleware/browser-security.middleware.js';
+
 const router = Router()
+router.use(browserMutation);
+router.post('/publish', authenticate, authorize(true), readCatalogueUpload, publishCatalogueProduct);
 
 // get product route (GET request)
-router.get('/all', authenticate, getAllProducts);
+router.get('/all', authenticate, authorize(true), getAllProducts);
 
 // Create product route (POST request)
 
