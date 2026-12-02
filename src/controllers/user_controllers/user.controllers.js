@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt';
+import { invalid, body, text, email, password } from '../../utils/request-validation.js';
 import { User } from '../../models/user.model.js';
 import { Session } from '../../models/session.model.js';
 import { ApiError } from '../../utils/api_error.js';
@@ -7,33 +8,6 @@ import { asyncHandler } from '../../utils/async_handler.js';
 import { publicUser, startSession, cookieName, clearSessionCookie, hashSecret, randomSecret } from '../../utils/auth-session.js';
 import { recoveryConfig } from '../../utils/recovery-mail.js';
 
-function invalid(field, message) {
-    throw new ApiError(400, 'Invalid request', [{ field, message }]);
-}
-function body(req, allowed, required = []) {
-    const value = req.body;
-    if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('body', 'Must be a JSON object');
-    for (const key of Object.keys(value)) if (!allowed.includes(key)) invalid(key, 'Unsupported field');
-    for (const key of required) {
-        if (typeof value[key] !== 'string' || !value[key].trim()) invalid(key, 'Required nonempty string');
-    }
-    return value;
-}
-function text(value, field, max) {
-    if (typeof value !== 'string' || !value.trim() || value.trim().length > max) invalid(field, `Must be a nonempty string of at most ${max} characters`);
-    return value.trim();
-}
-function email(value) {
-    const result = text(value, 'email', 254).toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result)) invalid('email', 'Must be a valid email address');
-    return result;
-}
-function password(value) {
-    if (typeof value !== 'string' || [...value].length < 8 || Buffer.byteLength(value, 'utf8') > 72) {
-        invalid('password', 'Must contain at least 8 characters and at most 72 UTF-8 bytes');
-    }
-    return value;
-}
 function optional(value, field) {
     if (value === null) return null;
     return text(value, field, field === 'phone' ? 40 : 1000);
@@ -121,12 +95,35 @@ export const resetPassword = asyncHandler(async (req, res) => {
     if (!recoveryConfig(req)) throw new ApiError(503, 'Password recovery is temporarily unavailable');
     if (!/^[a-f0-9]{64}$/.test(b.token)) throw new ApiError(400, 'Invalid or expired reset token');
     const hashedPassword = await bcrypt.hash(nextPassword, 10);
-    const user = await User.findOneAndUpdate({ resetTokenHash: hashSecret(b.token), resetTokenExpiresAt: { $gt: new Date() } }, {
+    const user = await replacePassword({ resetTokenHash: hashSecret(b.token), resetTokenExpiresAt: { $gt: new Date() } }, hashedPassword, res);
+    if (!user) throw new ApiError(400, 'Invalid or expired reset token');
+    res.json(new ApiResponse(200, null, 'Password reset successful'));
+});
+
+// Compare-and-set prevents concurrent reset/change requests from overwriting a newer password.
+async function replacePassword(filter, hashedPassword, res) {
+    const user = await User.findOneAndUpdate(filter, {
         $set: { password: hashedPassword }, $inc: { authVersion: 1 },
         $unset: { resetTokenHash: 1, resetTokenExpiresAt: 1, refreashtoken: 1 }
     });
-    if (!user) throw new ApiError(400, 'Invalid or expired reset token');
-    await Session.deleteMany({ user: user._id });
-    clearSessionCookie(res);
-    res.json(new ApiResponse(200, null, 'Password reset successful'));
+    if (user) {
+        await Session.deleteMany({ user: user._id });
+        clearSessionCookie(res);
+    }
+    return user;
+}
+
+export const changePassword = asyncHandler(async (req, res) => {
+    const b = body(req, ['currentPassword', 'password'], ['currentPassword', 'password']);
+    const nextPassword = password(b.password);
+    if (Buffer.byteLength(b.currentPassword, 'utf8') > 72) invalid('currentPassword', 'Must contain at most 72 UTF-8 bytes');
+    const user = await User.findById(req.user._id).select('+password +authVersion');
+    if (!user || (user.authVersion ?? 0) !== req.session.authVersion) throw new ApiError(401, 'Authentication required');
+    if (!await bcrypt.compare(b.currentPassword, user.password)) throw new ApiError(401, 'Current password is incorrect');
+    const changed = await replacePassword({ _id: user._id, password: user.password,
+        // Legacy accounts may not yet have an authVersion field.
+        $or: [{ authVersion: req.session.authVersion }, ...(req.session.authVersion === 0 ? [{ authVersion: { $exists: false } }] : [])]
+    }, await bcrypt.hash(nextPassword, 10), res);
+    if (!changed) throw new ApiError(401, 'Authentication required');
+    res.json(new ApiResponse(200, null, 'Password changed successfully'));
 });

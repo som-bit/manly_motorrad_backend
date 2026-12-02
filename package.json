@@ -9,6 +9,7 @@
     "test:auth": "node --test tests/auth.test.js",
     "owner:provision": "node scripts/provision-owner.js",
     "test:catalog": "node --test tests/catalog.test.js",
+    "account:demo": "node scripts/account-demo.js",
     "catalog:demo": "node scripts/catalog-demo.js",
     "catalog:import": "node scripts/import-catalog.js",
     "start": "node src/index.js",
@@ -38,6 +39,7 @@
     "mongoose": "^8.24.11",
     "mongoose-aggregate-paginate-v2": "^1.0.7",
     "multer": "^2.5.0",
+    "nodemailer": "^10.6.1",
     "sharp": "^0.35.5"
   }
 }

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createUser, login, logout, currentUser, updateProfile, forgotPassword, resetPassword } from '../../controllers/user_controllers/user.controllers.js';
+import { createUser, login, logout, currentUser, updateProfile, forgotPassword, resetPassword, changePassword } from '../../controllers/user_controllers/user.controllers.js';
 import { authenticate } from '../../middlewares/authentication_middleware/authentication.middleware.js';
 import { browserMutation, jsonBody, rateLimit } from '../../middlewares/authentication_middleware/browser-security.middleware.js';
 
@@ -14,6 +14,7 @@ router.post('/logout', (req, res, next) => {
 }, logout);
 router.get('/me', authenticate, currentUser);
 router.patch('/me', authenticate, jsonBody, updateProfile);
+router.post('/change-password', authenticate, jsonBody, rateLimit('change-password', 10, 900000), changePassword);
 router.post('/forgot-password', jsonBody, rateLimit('forgot', 5, 3600000), forgotPassword);
 router.post('/reset-password', jsonBody, rateLimit('reset', 10, 900000), resetPassword);
 export default router;

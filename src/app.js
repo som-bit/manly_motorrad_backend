@@ -3,9 +3,11 @@ import cors from "cors"
 import cookieParser from "cookie-parser"
 import mongoose from 'mongoose';
 
+import { createEnvironmentMailAdapter } from './utils/recovery-delivery.js';
 import { createLocalMailAdapter } from './utils/recovery-mail.js';
 
 const app = express()
+if (process.env.AUTH_MAIL_MODE === 'smtp') app.locals.recoveryMailer = createEnvironmentMailAdapter();
 // Set only to the known proxy hop/address; never trust arbitrary client X-Forwarded-For.
 if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
 if (process.env.AUTH_MAIL_MODE === 'local' && process.env.NODE_ENV !== 'production') {
@@ -45,6 +47,7 @@ app.use(cookieParser())
 import productRoutes from "../src/routes/product_routes/product.routes.js"
 import categoriesRoutes from "../src/routes/categories_routes/categories.routes.js"
 import userRoutes from "../src/routes/user_routes/user.routes.js"
+import storeSettingsRoutes from './routes/store-settings.routes.js';
 import catalogRoutes from "./routes/catalog_routes/catalog.routes.js"
 
 
@@ -61,6 +64,7 @@ app.get('/readyz', async (req, res) => {
         return res.status(503).json({ status: 'unavailable' });
     }
 });
+app.use('/api/store-settings', storeSettingsRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/categories', categoriesRoutes);

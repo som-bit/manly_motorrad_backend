@@ -28,11 +28,11 @@ In production, use the public HTTPS storefront origin in `STOREFRONT_ORIGINS`,
 an HTTPS storefront reset URL, and a private upstream URL for
 `API_UPSTREAM_ORIGIN`. Set `NODE_ENV=production`. Never expose the upstream as a
 `NEXT_PUBLIC_*` browser auth URL. The same Next.js proxy arrangement runs locally
-and in production. Real mail requires a provider adapter; local mail is disabled
-in production. No real deployment domain is assumed by this document.
+and in production. Real mail uses the environment-configured SMTP adapter and MongoDB worker described
+below; local mail is disabled in production. No real deployment domain is assumed by this document.
 
-The browser uses relative `/api/users/*`, `/api/products/*` and
-`/api/categories/*` URLs. The storefront proxy must:
+The browser uses relative `/api/users/*`, `/api/products/*`,
+`/api/categories/*` and `/api/store-settings` URLs. The storefront proxy must:
 
 - Forward the request method, body and Content-Type.
 - Forward incoming Cookie, Origin and X-Requested-With unchanged. Never invent
@@ -50,7 +50,7 @@ import { NextRequest } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 const allowed = new Set([
-  'register', 'login', 'logout', 'me', 'forgot-password', 'reset-password'
+  'register', 'login', 'logout', 'me', 'forgot-password', 'reset-password', 'change-password'
 ]);
 
 async function forward(request: NextRequest) {
@@ -285,7 +285,8 @@ Next.js references: [cookies](https://nextjs.org/docs/app/api-reference/function
 ## Recovery delivery boundary
 
 A reset request queues a reset link with a 30-minute, random, single-use token.
-Only its hash is stored; a new request replaces the old token. The link uses
+Only its hash is stored on the user; durable delivery jobs encrypt the link with
+AES-256-GCM. A new request replaces the old token. The link uses
 `/reset-password#token=...` so the token is not sent in normal HTTP request URLs.
 Frontend reads the fragment client-side, removes it from history, keeps the token
 in memory and submits it as JSON. Do not send it to analytics or put it in logs.
@@ -299,15 +300,63 @@ logging. Automated tests inspect it in process. Restart discards it. Synthetic
 jobs for nonexistent accounts have deliver=false; no mail should be delivered.
 This does not send email or provide a cross-process manual inbox.
 
-Real delivery still needs a server-side adapter installed at
-app.locals.recoveryMailer implementing async sendPasswordReset({to,url,deliver}),
-a durable queue/worker that drops deliver=false jobs, a provider account and
-credentials, a verified sender/domain, configured HTTPS reset page, and tested
-provider delivery/bounces. Keep credentials in the server environment. The API
-must await uniform queue acceptance for both known and unknown emails. No provider
-is configured or delivery claimed by this change. Queue-unavailable requests
-return the same 503 for known/unknown emails. Recovery stays disabled without a
-valid configured reset URL and adapter; a local adapter cannot enable production.
+SMTP delivery is now implemented through the same
+`app.locals.recoveryMailer.sendPasswordReset({to,url,deliver})` interface. Set
+`AUTH_MAIL_MODE=smtp` with the server-only environment below. API startup creates
+queue indexes and starts a single-flight poller; multiple API processes may poll
+because each job is atomically leased in MongoDB. API requests await durable
+queue insertion for both known and unknown accounts. SMTP unavailability after
+acceptance does not change the 202 response. Queue insertion failure still returns
+the same 503 for known/unknown addresses. No SMTP delivery is claimed by acceptance.
+
+```dotenv
+AUTH_MAIL_MODE=smtp
+PASSWORD_RESET_URL=https://your-storefront.example/reset-password
+SMTP_HOST=smtp.your-provider.example
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=server-only-provider-user
+SMTP_PASSWORD=server-only-provider-secret
+SMTP_FROM=Manly Motorrad <no-reply@your-verified-domain.example>
+AUTH_MAIL_ENCRYPTION_KEY=replace-with-64-random-hex-characters
+```
+
+Generate a 32-byte random key, keep it in server secret storage, and use the same key
+on all API workers. Keep it stable through process restarts; rotating it before the
+queue drains makes old jobs unreadable. Recipient, full reset URL and deliver flag
+are encrypted together using a fresh nonce and authenticated AES-256-GCM. The
+user's token hash remains separate. No raw link, token or provider error is logged
+or stored in job metadata. Disable request-body logging and SMTP traffic logging
+at the hosting/provider boundary too.
+
+Production SMTP requires TLS: implicit TLS for SMTP_SECURE=true (typically 465),
+otherwise mandatory STARTTLS (typically 587), with certificate validation. SMTP_USER
+and SMTP_PASSWORD must be supplied together; omit both for a trusted relay. Local
+SMTP sinks can use unauthenticated loopback SMTP without TLS in nonproduction.
+Transport uses bounded connection/greeting/socket timeouts and disables debug logs.
+See [Nodemailer SMTP options](https://nodemailer.com/smtp).
+
+Jobs expire after 30 minutes (MongoDB TTL). Workers suppress deliver=false jobs
+without SMTP and discard expired/replaced/consumed links by checking the current
+user token hash. Jobs retry at most five claims with delays of 1, 2, 4 and 8 seconds;
+the atomic lease is 120 seconds and permits restart recovery. Attempts include
+crashed claims. Terminal jobs remove the encrypted payload immediately; abandoned
+final claims are scrubbed when their lease expires. Queue errors are logged only
+as a fixed message. Inspect job state/attempts for operations, never payloads.
+
+SMTP is at-least-once across a crash after provider acceptance and before job
+acknowledgement; a duplicate can occur and uses the same Message-ID. The token
+remains single-use. The API process must remain running for delivery. A new
+password change/reset invalidates old links even if already emailed. Delivery
+failure does not restore or extend a token.
+
+Staging still requires provider credentials, verified sender/domain, correct HTTPS
+reset page and storefront allowlist, stable encryption key, durable MongoDB storage,
+trusted proxy/IP configuration, and provider delivery/bounce checks. No hosted
+migration or provider account provisioning was performed. AUTH_MAIL_MODE=local is
+still explicitly available for disposable verification and remains forbidden in
+production; it retains only its bounded in-process synthetic outbox. Recovery stays
+disabled without a valid reset URL and adapter.
 
 ## Caller audit
 
@@ -318,3 +367,40 @@ JWT requests. No known external caller of bearer auth or /api/products/all was
 found. Deployment traffic and separately held clients were not available for
 inspection. The test now uses real sessions. Existing JWT consumers, if later
 identified, must migrate to this contract before deployment.
+
+## Signed-in password change
+
+POST `/api/users/change-password`, customer or owner, caller's own account only.
+Same-origin proxy must allow `change-password`; forward all clearing Set-Cookie headers.
+Send credentials: include, JSON Content-Type, allowed Origin and
+`X-Requested-With: manly-storefront` as for other mutations.
+
+Exact payload (neither field nullable):
+```json
+{"currentPassword":"old-password","password":"new-password"}
+```
+New password uses existing 8-code-point / 72-UTF-8-byte validation, without trimming.
+Current password is a required nonempty string, max 72 UTF-8 bytes. Unknown fields
+(including user IDs, email or role) are rejected. Rate limit: 10/15 minutes per IP.
+
+Success HTTP 200:
+```json
+{"statusCode":200,"data":null,"message":"Password changed successfully","success":true}
+```
+Success invalidates all account sessions and outstanding reset links, clears legacy
+refresh credentials and expires `manly_session` with the existing host-only cookie
+attributes (HttpOnly, Path=/, SameSite=Lax, Secure in production). No new session is
+created. Clear frontend user state and require a fresh login, including for the owner.
+Replayed old cookies receive 401. Settings writes do not log out the owner.
+
+Incorrect current password HTTP 401 (existing session remains usable):
+```json
+{"success":false,"message":"Current password is incorrect","errors":[]}
+```
+Guest/expired session HTTP 401 `Authentication required`; the session cookie is cleared.
+Validation HTTP 400, for example:
+```json
+{"success":false,"message":"Invalid request","errors":[{"field":"password","message":"Must contain at least 8 characters and at most 72 UTF-8 bytes"}]}
+```
+Other Origin/header/content-type/rate-limit errors match the existing common table.
+See [store settings](store-settings-api.md) for the separate public/owner settings contract.
