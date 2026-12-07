@@ -100,6 +100,10 @@ const orderSchema = new Schema({
     status: { type: String, enum: paymentStatuses },
     fulfillment: { type: fulfillmentSchema },
     reservationState: { type: String, enum: ['reserved', 'consumed', 'released'] },
+    // Set when an approved cancellation request voids a paid order before shipping.
+    canceledAfterPaymentAt: { type: Date, default: undefined },
+    // Sum of pending and processed refunds; never exceeds totalPaise.
+    refundedPaise: { type: Number, min: 0, validate: Number.isSafeInteger, default: undefined },
     expiresAt: { type: Date, immutable: true },
     nextSweepAt: Date,
     creationState: { type: String, enum: ['not_started', 'creating', 'linked'] },

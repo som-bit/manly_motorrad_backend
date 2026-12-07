@@ -91,6 +91,8 @@ const customOrderSchema = new Schema({
         validate: { validator: notes => notes.length <= maxCustomOrderNotes, message: 'Too many notes' }
     },
     cancellation: { type: cancellationSchema, default: null },
+    // Sum of pending and processed refunds; never exceeds the paid stages.
+    refundedPaise: { type: Number, min: 0, validate: Number.isSafeInteger, default: 0 },
     // Set when a payment arrives that cannot be applied automatically.
     reconciliationRequiredAt: { type: Date, default: null }
 }, { timestamps: true });

@@ -73,6 +73,9 @@ export const updateOwnerFulfillment = asyncHandler(async (req, res) => {
     const { expected, changes } = fulfillmentInput(req);
     const order = await requireOrder(filter);
     if (order.status !== 'paid') throw notPaid();
+    if (await Order.exists({ ...filter, canceledAfterPaymentAt: { $type: 'date' } })) {
+        throw fulfillmentConflict('order', 'order_canceled', 'This order was canceled after payment');
+    }
     const current = fulfillmentSummary(order, true);
     if (matchesChanges(current, changes)) return respond(res, { order: ownerOrderDetail(order) });
     if ((expected?.toISOString() ?? null) !== current.updatedAt) throw changed();
@@ -83,7 +86,7 @@ export const updateOwnerFulfillment = asyncHandler(async (req, res) => {
 
     const updatedAt = new Date(Math.max(Date.now(), (expected?.getTime() ?? -1) + 1));
     const saved = await Order.findOneAndUpdate({
-        ...filter, status: 'paid',
+        ...filter, status: 'paid', canceledAfterPaymentAt: null,
         'fulfillment.status': order.fulfillment?.status ?? null,
         'fulfillment.carrier': order.fulfillment?.carrier ?? null,
         'fulfillment.trackingNumber': order.fulfillment?.trackingNumber ?? null,

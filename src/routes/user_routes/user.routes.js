@@ -11,6 +11,9 @@ import {
 } from '../../controllers/user_controllers/customer-custom-orders.controller.js';
 import { cancelOrder, getOrder, listOrders, resumeOrder, startPayment, verifyOrder } from '../../controllers/user_controllers/customer-orders.controller.js';
 import { customerCustomOrderInvoice, customerOrderInvoice } from '../../controllers/invoices.controller.js';
+import {
+    createRequest, getOwnRequest, getOwnRequestPhoto, listOwnRefunds, listOwnRequests, readAfterSalesUpload, withdrawOwnRequest
+} from '../../controllers/after-sales.controller.js';
 import { authenticate, requireCustomer } from '../../middlewares/authentication_middleware/authentication.middleware.js';
 import { browserMutation, couponAttemptLimit, jsonBody, rateLimit } from '../../middlewares/authentication_middleware/browser-security.middleware.js';
 
@@ -60,8 +63,14 @@ router.get('/me/custom-orders/:customOrderId/invoice', customerOnly, customerCus
 router.get('/me/custom-orders/:customOrderId/invoice/pdf', customerOnly, customerCustomOrderInvoice.pdf);
 router.post('/me/custom-orders/:customOrderId/payments/:stage/resume', customerOnly, resumeCustomOrderPayment);
 router.post('/me/custom-orders/:customOrderId/payments/:stage/verify', customerOnly, jsonBody, verifyCustomOrderPayment);
+router.post('/me/orders/:orderId/after-sales', customerOnly, rateLimit('after-sales', 10, 3600000), readAfterSalesUpload, createRequest);
+router.get('/me/after-sales', customerOnly, listOwnRequests);
+router.get('/me/after-sales/:requestId', customerOnly, getOwnRequest);
+router.post('/me/after-sales/:requestId/withdraw', customerOnly, withdrawOwnRequest);
+router.get('/me/after-sales/:requestId/photos/:photoId', customerOnly, getOwnRequestPhoto);
+router.get('/me/refunds', customerOnly, listOwnRefunds);
 router.get('/me/reviews/:slug', customerOnly, getOwnReview);
-router.put('/me/reviews/:slug', customerOnly, jsonBody, saveOwnReview);
+router.put('/me/reviews/:slug', customerOnly, jsonBody, rateLimit('review-write', 30, 3600000), saveOwnReview);
 router.delete('/me/reviews/:slug', customerOnly, deleteOwnReview);
 router.post('/change-password', authenticate, jsonBody, rateLimit('change-password', 10, 900000), changePassword);
 router.post('/forgot-password', jsonBody, rateLimit('forgot', 5, 3600000), forgotPassword);

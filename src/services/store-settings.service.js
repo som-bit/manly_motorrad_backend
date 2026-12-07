@@ -7,13 +7,17 @@ export const invoiceDefaults = Object.freeze({
     legalName: null, gstin: null, addressLines: [], stateCode: null, email: null, phone: null,
     hsnCode: null, shippingSac: null, gstRatePercent: null, prefix: 'MM', terms: null
 });
-export const ownerSettingDefaults = Object.freeze({ lowStockThreshold: defaultLowStockThreshold, invoice: invoiceDefaults });
+export const defaultReturnWindowDays = 7;
+export const ownerSettingDefaults = Object.freeze({
+    lowStockThreshold: defaultLowStockThreshold, returnWindowDays: defaultReturnWindowDays, invoice: invoiceDefaults
+});
 const ownerFields = Object.keys(ownerSettingDefaults);
 
 function ownerView(settings) {
     const invoice = settings?.invoice ?? {};
     return {
         lowStockThreshold: settings?.lowStockThreshold ?? defaultLowStockThreshold,
+        returnWindowDays: settings?.returnWindowDays ?? defaultReturnWindowDays,
         invoice: Object.fromEntries(Object.entries(invoiceDefaults).map(([key, value]) => [key, invoice[key] ?? value]))
     };
 }
@@ -34,4 +38,9 @@ export async function updateOwnerSettings(actor, updates) {
     }
     await recordAudit(actor, 'settings.updated', { type: 'settings', id: 'store' }, { fieldCount: Object.keys(updates).length });
     return ownerView(settings);
+}
+
+export async function returnWindowDays() {
+    const settings = await StoreSettings.findById('store').select('returnWindowDays').lean();
+    return settings?.returnWindowDays ?? defaultReturnWindowDays;
 }

@@ -21,6 +21,11 @@ import {
 import {
     listOwnerInvoices, ownerCustomOrderInvoice, ownerCustomOrderPackingSlip, ownerOrderInvoice, ownerOrderPackingSlip
 } from '../controllers/invoices.controller.js';
+import {
+    completeOwnerRequest, createOwnerRefund, decideOwnerRequest, getOwnerRequest, getOwnerRequestPhoto, listOwnerRefunds,
+    listOwnerRequests, receiveOwnerRequest, updateOwnerRefund
+} from '../controllers/after-sales.controller.js';
+import { listOwnerReviews, moderateOwnerReview } from '../controllers/catalog_controllers/product-reviews.controller.js';
 import { previewInstagram } from '../controllers/owner-instagram.controller.js';
 import { createOwnerCoupon, getOwnerCoupon, listOwnerCoupons, updateOwnerCoupon } from '../controllers/owner-coupons.controller.js';
 import { authenticate, authorize } from '../middlewares/authentication_middleware/authentication.middleware.js';
@@ -68,6 +73,17 @@ router.get('/custom-orders/:customOrderId/invoice', ownerRead, ownerCustomOrderI
 router.get('/custom-orders/:customOrderId/invoice/pdf', ownerRead, ownerCustomOrderInvoice.pdf);
 router.get('/custom-orders/:customOrderId/packing-slip', ownerRead, ownerCustomOrderPackingSlip);
 router.get('/invoices', ownerRead, listOwnerInvoices);
+router.get('/after-sales', ownerRead, listOwnerRequests);
+router.get('/after-sales/:requestId', ownerRead, getOwnerRequest);
+router.get('/after-sales/:requestId/photos/:photoId', ownerRead, getOwnerRequestPhoto);
+router.post('/after-sales/:requestId/decision', ownerWrite, jsonBody, decideOwnerRequest);
+router.post('/after-sales/:requestId/receive', ownerWrite, jsonBody, receiveOwnerRequest);
+router.post('/after-sales/:requestId/complete', ownerWrite, jsonBody, completeOwnerRequest);
+router.get('/refunds', ownerRead, listOwnerRefunds);
+router.post('/refunds', ownerWrite, jsonBody, createOwnerRefund);
+router.patch('/refunds/:refundId', ownerWrite, jsonBody, updateOwnerRefund);
+router.get('/reviews', ownerRead, listOwnerReviews);
+router.patch('/reviews/:reviewId', ownerWrite, jsonBody, moderateOwnerReview);
 router.patch('/orders/:orderId/fulfillment', browserMutation, authenticate, authorize(), jsonBody, updateOwnerFulfillment);
 router.get('/custom-orders', authenticate, authorize(), listOwnerCustomOrders);
 router.get('/custom-orders/:customOrderId', authenticate, authorize(), getOwnerCustomOrder);

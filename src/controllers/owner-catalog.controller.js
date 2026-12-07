@@ -190,10 +190,11 @@ function invoiceSettingsInput(value) {
 }
 
 export const updateOwnerStoreSettings = asyncHandler(async (req, res) => {
-    const input = body(req, ['lowStockThreshold', 'invoice']);
+    const input = body(req, ['lowStockThreshold', 'returnWindowDays', 'invoice']);
     if (!Object.keys(input).length) invalid('body', 'At least one setting is required');
     const updates = {};
     if ('lowStockThreshold' in input) updates.lowStockThreshold = whole(input.lowStockThreshold, 'lowStockThreshold', 0, 100000);
+    if ('returnWindowDays' in input) updates.returnWindowDays = whole(input.returnWindowDays, 'returnWindowDays', 0, 365);
     if ('invoice' in input) Object.assign(updates, invoiceSettingsInput(input.invoice));
     return respond(res, { settings: await updateOwnerSettings(req.user, updates) });
 });
