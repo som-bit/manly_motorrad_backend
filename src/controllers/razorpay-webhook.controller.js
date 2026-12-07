@@ -10,6 +10,7 @@ import {
 import {
     matchesSignature, paymentUnavailable, providerCall, razorpayCheckout, razorpayOrderIdPattern, razorpayPaymentIdPattern
 } from '../utils/razorpay-checkout.js';
+import { applyCustomEvent, customTargetFromRemote, findCustomTarget } from '../utils/custom-order-payment.js';
 import { ApiError } from '../utils/api_error.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
@@ -22,16 +23,26 @@ function rejected(reason) {
     return new ApiError(400, 'Invalid Razorpay webhook');
 }
 
+// Resolves a provider order to a checkout order or, with custom set, to a
+// custom-order payment stage.
 async function resolveOrder(gateway, providerOrderId) {
     const stored = await Order.findOne({
         ...checkoutOrderFilter, 'payment.provider': 'razorpay', 'payment.razorpayOrderId': providerOrderId
     }).lean();
-    if (stored) return stored;
+    if (stored) return { order: stored };
+    const custom = await findCustomTarget(providerOrderId);
+    if (custom) return { custom };
 
     // A webhook can beat the create response, including after a lost response.
     // Retrieve the provider order and bind only to our durable create claim.
     const remote = await providerCall(() => gateway.client.orders.fetch(providerOrderId));
     if (remote?.id !== providerOrderId) throw paymentUnavailable();
+    const fromNotes = await customTargetFromRemote(remote);
+    if (fromNotes) return { custom: fromNotes };
+    return { order: await checkoutOrderFromRemote(gateway, remote, providerOrderId) };
+}
+
+async function checkoutOrderFromRemote(gateway, remote, providerOrderId) {
     const receipt = remote.receipt;
     if (typeof receipt !== 'string' || !/^[a-f0-9]{24}$/.test(receipt) || remote.notes?.orderId !== receipt) return null;
     const order = await orderById(receipt);
@@ -89,7 +100,9 @@ async function handleEvent(eventKey, eventType, providerOrderId, paymentId) {
         let order, payment;
         if (providerOrderId) {
             gateway ??= await razorpayCheckout();
-            order = await resolveOrder(gateway, providerOrderId);
+            const target = await resolveOrder(gateway, providerOrderId);
+            if (target.custom) return handleCustomEvent(eventKey, eventType, target.custom, paymentId);
+            order = target.order;
             if (order && order.status !== 'paid') payment = await observePayment(order, gateway, eventType, paymentId);
         }
         const result = await commitEvent(eventKey, order, payment);
@@ -99,6 +112,20 @@ async function handleEvent(eventKey, eventType, providerOrderId, paymentId) {
         return result;
     }
     throw paymentUnavailable();
+}
+
+// Custom-order transitions are idempotent single-document updates, so the
+// event is recorded after applying; a replay before the record re-applies
+// harmlessly.
+async function handleCustomEvent(eventKey, eventType, target, paymentId) {
+    const orderStatus = await applyCustomEvent(target, eventType, paymentId);
+    try {
+        await PaymentEvent.create({ _id: eventKey, handledAt: new Date(), orderStatus });
+    } catch (error) {
+        if (error?.code !== 11000) throw error;
+        return { duplicate: true, orderStatus };
+    }
+    return { duplicate: false, orderStatus };
 }
 
 export const razorpayWebhook = asyncHandler(async (req, res) => {

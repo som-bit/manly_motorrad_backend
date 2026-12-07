@@ -17,7 +17,7 @@ const noteSchema = new Schema({
 
 const paise = { type: Number, required: true, min: 0, validate: Number.isSafeInteger };
 export const quoteLimits = {
-    minPaymentPaise: 5000, minPricePaise: 10000, maxPricePaise: 100000000, maxValidityDays: 90
+    minPaymentPaise: 5000, minPricePaise: 10000, maxPricePaise: 99999999, maxValidityDays: 90
 };
 
 // Shipping is included in pricePaise. advancePaise + balancePaise = pricePaise;

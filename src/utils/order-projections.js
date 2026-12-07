@@ -29,7 +29,7 @@ export function summarizeCustomerOrder(order) {
     return { ...summarizeOrder(order), fulfillment: fulfillmentSummary(order) };
 }
 
-const addressFields = {
+export const addressFields = {
     fullName: 'recipientName', phone: 'phone', line1: 'addressLine1', line2: 'addressLine2',
     locality: 'locality', landmark: 'landmark', city: 'cityOrDistrict', state: 'stateOrUnionTerritory',
     pincode: 'pincode', country: 'country'

@@ -6,6 +6,9 @@ import {
 } from '../../controllers/user_controllers/customer-collections.controller.js';
 import { getOwnReview, saveOwnReview, deleteOwnReview } from '../../controllers/catalog_controllers/product-reviews.controller.js';
 import { acceptQuote, createEnquiry, declineQuote, getEnquiry, getEnquiryPhoto, listEnquiries, readEnquiryUpload, withdrawEnquiry } from '../../controllers/user_controllers/customer-enquiries.controller.js';
+import {
+    getCustomOrder, listCustomOrders, resumeCustomOrderPayment, verifyCustomOrderPayment
+} from '../../controllers/user_controllers/customer-custom-orders.controller.js';
 import { cancelOrder, getOrder, listOrders, resumeOrder, startPayment, verifyOrder } from '../../controllers/user_controllers/customer-orders.controller.js';
 import { authenticate, requireCustomer } from '../../middlewares/authentication_middleware/authentication.middleware.js';
 import { browserMutation, jsonBody, rateLimit } from '../../middlewares/authentication_middleware/browser-security.middleware.js';
@@ -47,6 +50,10 @@ router.get('/me/enquiries/:enquiryId/photos/:photoId', customerOnly, getEnquiryP
 router.post('/me/enquiries/:enquiryId/withdraw', customerOnly, withdrawEnquiry);
 router.post('/me/enquiries/:enquiryId/quotes/:quoteId/accept', customerOnly, jsonBody, acceptQuote);
 router.post('/me/enquiries/:enquiryId/quotes/:quoteId/decline', customerOnly, jsonBody, declineQuote);
+router.get('/me/custom-orders', customerOnly, listCustomOrders);
+router.get('/me/custom-orders/:customOrderId', customerOnly, getCustomOrder);
+router.post('/me/custom-orders/:customOrderId/payments/:stage/resume', customerOnly, resumeCustomOrderPayment);
+router.post('/me/custom-orders/:customOrderId/payments/:stage/verify', customerOnly, jsonBody, verifyCustomOrderPayment);
 router.get('/me/reviews/:slug', customerOnly, getOwnReview);
 router.put('/me/reviews/:slug', customerOnly, jsonBody, saveOwnReview);
 router.delete('/me/reviews/:slug', customerOnly, deleteOwnReview);

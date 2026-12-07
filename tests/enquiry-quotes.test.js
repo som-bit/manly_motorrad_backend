@@ -95,7 +95,7 @@ test('custom-order quotes: owner quoting, customer accept and decline, lazy expi
             const cases = [
                 [{ ...validQuote, specs: ' ' }, 'specs'], [{ ...validQuote, specs: 'x'.repeat(4001) }, 'specs'],
                 [{ ...validQuote, pricePaise: 12345.5 }, 'pricePaise'], [{ ...validQuote, pricePaise: '1234500' }, 'pricePaise'],
-                [{ ...validQuote, pricePaise: 9999 }, 'pricePaise'], [{ ...validQuote, pricePaise: 100000001 }, 'pricePaise'],
+                [{ ...validQuote, pricePaise: 9999 }, 'pricePaise'], [{ ...validQuote, pricePaise: 100000000 }, 'pricePaise'],
                 [{ ...validQuote, advancePaise: 4999 }, 'advancePaise'], [{ ...validQuote, advancePaise: 1234501 }, 'advancePaise'],
                 [{ ...validQuote, advancePaise: 1234500 - 4999 }, 'advancePaise'],
                 [{ ...validQuote, leadTime: undefined }, 'leadTime'], [{ ...validQuote, leadTime: { minDays: 14 } }, 'leadTime.maxDays'],

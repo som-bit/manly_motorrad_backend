@@ -9,6 +9,8 @@ import { cursorFilter, cursorPage, newestFirst, pageLimit } from '../../utils/cu
 import { customerEnquiry } from '../../utils/enquiry-projections.js';
 import { expireQuotes, quoteConflict } from '../../utils/enquiry-quotes.js';
 import { User } from '../../models/user.model.js';
+import { customerCustomOrder } from '../../utils/custom-order-projections.js';
+import { ensureCustomOrder } from '../../utils/custom-orders.js';
 import { decodedImageMime } from '../../utils/image-upload.js';
 import { errorKind, log } from '../../utils/logger.js';
 import { body, invalid, requireBodyless, text } from '../../utils/request-validation.js';
@@ -182,9 +184,11 @@ export const acceptQuote = asyncHandler(async (req, res) => {
     enquiryId(req);
     quoteId(req);
     const user = await User.findById(req.user._id).select('+savedAddresses').lean();
-    if (!user?.savedAddresses?.some(entry => String(entry._id) === address)) throw new ApiError(404, 'Address not found');
+    const delivery = user?.savedAddresses?.find(entry => String(entry._id) === address);
+    if (!delivery) throw new ApiError(404, 'Address not found');
     const saved = await decideQuote(req, 'accepted', { addressId: address }, quote => String(quote.addressId) === address);
-    return respond(res, { enquiry: customerEnquiry(saved) });
+    const order = await ensureCustomOrder(saved, delivery);
+    return respond(res, { enquiry: customerEnquiry(saved), customOrder: customerCustomOrder(order) });
 });
 
 export const declineQuote = asyncHandler(async (req, res) => {
