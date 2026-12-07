@@ -10291,6 +10291,2151 @@
           }
         }
       }
+    },
+    "/api/owner/products": {
+      "get": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "List products in every state",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Most recently updated first.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "published",
+                "unpublished",
+                "archived"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive literal match on name or slug.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Products",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/OwnerProductPage"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "products": [
+                      {
+                        "id": "665f1c2e9b1e8a0012345680",
+                        "slug": "carbon-panel",
+                        "publicationState": "published",
+                        "name": "Carbon panel",
+                        "description": "Pre-preg carbon side panel.",
+                        "category": {
+                          "id": "665f1c2e9b1e8a0012345681",
+                          "name": "Side panels"
+                        },
+                        "model": "Royal Enfield GT 650",
+                        "availability": "in_stock",
+                        "stock": 5,
+                        "price": {
+                          "amount": 1250,
+                          "currency": "INR"
+                        },
+                        "leadTime": {
+                          "minDays": 3,
+                          "maxDays": 7
+                        },
+                        "imageUrl": "/api/catalog/products/carbon-panel/image",
+                        "alt": "Carbon panel",
+                        "instagramUrl": null,
+                        "instagramCredit": null,
+                        "instagramEmbedEnabled": false,
+                        "createdAt": "2026-12-01T10:00:00.000Z",
+                        "updatedAt": "2026-12-07T10:00:00.000Z"
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner/products/{productId}": {
+      "get": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Get a product for editing",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Product",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "product": {
+                          "$ref": "#/components/schemas/OwnerProduct"
+                        }
+                      },
+                      "required": [
+                        "product"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "product": {
+                      "id": "665f1c2e9b1e8a0012345680",
+                      "slug": "carbon-panel",
+                      "publicationState": "published",
+                      "name": "Carbon panel",
+                      "description": "Pre-preg carbon side panel.",
+                      "category": {
+                        "id": "665f1c2e9b1e8a0012345681",
+                        "name": "Side panels"
+                      },
+                      "model": "Royal Enfield GT 650",
+                      "availability": "in_stock",
+                      "stock": 5,
+                      "price": {
+                        "amount": 1250,
+                        "currency": "INR"
+                      },
+                      "leadTime": {
+                        "minDays": 3,
+                        "maxDays": 7
+                      },
+                      "imageUrl": "/api/catalog/products/carbon-panel/image",
+                      "alt": "Carbon panel",
+                      "instagramUrl": null,
+                      "instagramCredit": null,
+                      "instagramEmbedEnabled": false,
+                      "createdAt": "2026-12-01T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z"
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Product not found",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Edit catalogue fields",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Partial update guarded by expectedUpdatedAt. Use the price, stock and publication endpoints for those values. Archived products return 409 product_archived.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerProductPatch"
+              },
+              "example": {
+                "name": "Carbon side panel",
+                "leadTime": {
+                  "minDays": 3,
+                  "maxDays": 7
+                },
+                "expectedUpdatedAt": "2026-12-07T10:00:00.000Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated product",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "product": {
+                          "$ref": "#/components/schemas/OwnerProduct"
+                        }
+                      },
+                      "required": [
+                        "product"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "product": {
+                      "id": "665f1c2e9b1e8a0012345680",
+                      "slug": "carbon-panel",
+                      "publicationState": "published",
+                      "name": "Carbon panel",
+                      "description": "Pre-preg carbon side panel.",
+                      "category": {
+                        "id": "665f1c2e9b1e8a0012345681",
+                        "name": "Side panels"
+                      },
+                      "model": "Royal Enfield GT 650",
+                      "availability": "in_stock",
+                      "stock": 5,
+                      "price": {
+                        "amount": 1250,
+                        "currency": "INR"
+                      },
+                      "leadTime": {
+                        "minDays": 3,
+                        "maxDays": 7
+                      },
+                      "imageUrl": "/api/catalog/products/carbon-panel/image",
+                      "alt": "Carbon panel",
+                      "instagramUrl": null,
+                      "instagramCredit": null,
+                      "instagramEmbedEnabled": false,
+                      "createdAt": "2026-12-01T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z"
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Product not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "errors[0].code is product_changed or product_archived",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Product changed",
+                  "errors": [
+                    {
+                      "field": "expectedUpdatedAt",
+                      "message": "Product changed",
+                      "code": "product_changed"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Delete (archive) a product",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. A soft delete: the product becomes archived and leaves the catalogue, carts and checkout, while orders and reviews keep their reference. Archiving is final through the API and repeating the call returns 200.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Archived product",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "product": {
+                          "$ref": "#/components/schemas/OwnerProduct"
+                        }
+                      },
+                      "required": [
+                        "product"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "product": {
+                      "id": "665f1c2e9b1e8a0012345680",
+                      "slug": "carbon-panel",
+                      "publicationState": "archived",
+                      "name": "Carbon panel",
+                      "description": "Pre-preg carbon side panel.",
+                      "category": {
+                        "id": "665f1c2e9b1e8a0012345681",
+                        "name": "Side panels"
+                      },
+                      "model": "Royal Enfield GT 650",
+                      "availability": "in_stock",
+                      "stock": 5,
+                      "price": {
+                        "amount": 1250,
+                        "currency": "INR"
+                      },
+                      "leadTime": {
+                        "minDays": 3,
+                        "maxDays": 7
+                      },
+                      "imageUrl": "/api/catalog/products/carbon-panel/image",
+                      "alt": "Carbon panel",
+                      "instagramUrl": null,
+                      "instagramCredit": null,
+                      "instagramEmbedEnabled": false,
+                      "createdAt": "2026-12-01T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z"
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Product not found",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner/products/{productId}/publication": {
+      "patch": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Publish or unpublish a product",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Unpublished products leave the catalogue and cannot be added to carts or checked out. Setting the current state again returns 200. Publishing needs a slug and a public name (409 not_publishable). Archived products return 409 product_archived.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "published",
+                      "unpublished"
+                    ]
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "state": "unpublished"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Product",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "product": {
+                          "$ref": "#/components/schemas/OwnerProduct"
+                        }
+                      },
+                      "required": [
+                        "product"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "product": {
+                      "id": "665f1c2e9b1e8a0012345680",
+                      "slug": "carbon-panel",
+                      "publicationState": "unpublished",
+                      "name": "Carbon panel",
+                      "description": "Pre-preg carbon side panel.",
+                      "category": {
+                        "id": "665f1c2e9b1e8a0012345681",
+                        "name": "Side panels"
+                      },
+                      "model": "Royal Enfield GT 650",
+                      "availability": "in_stock",
+                      "stock": 5,
+                      "price": {
+                        "amount": 1250,
+                        "currency": "INR"
+                      },
+                      "leadTime": {
+                        "minDays": 3,
+                        "maxDays": 7
+                      },
+                      "imageUrl": "/api/catalog/products/carbon-panel/image",
+                      "alt": "Carbon panel",
+                      "instagramUrl": null,
+                      "instagramCredit": null,
+                      "instagramEmbedEnabled": false,
+                      "createdAt": "2026-12-01T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z"
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Product not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "errors[0].code is not_publishable, product_archived or product_changed",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "This product needs a slug and a public name before it can be published",
+                  "errors": [
+                    {
+                      "field": "state",
+                      "message": "This product needs a slug and a public name before it can be published",
+                      "code": "not_publishable"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner/products/{productId}/price": {
+      "patch": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Update the price",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Sets the INR catalogue price in rupees (at most two decimals). expectedAmount must equal the current amount, or null when the product has no price. Existing orders keep the price captured at checkout; new quotes use the new price. Archived products return 409 product_archived.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 9999999999.99,
+                    "multipleOf": 0.01
+                  },
+                  "expectedAmount": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 9999999999.99,
+                    "multipleOf": 0.01,
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "amount",
+                  "expectedAmount"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "amount": 1250,
+                "expectedAmount": 1000
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Product",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "product": {
+                          "$ref": "#/components/schemas/StockProduct"
+                        }
+                      },
+                      "required": [
+                        "product"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "product": {
+                      "id": "665f1c2e9b1e8a0012345680",
+                      "slug": "carbon-panel",
+                      "name": "Carbon panel",
+                      "stock": 5,
+                      "availability": "in_stock",
+                      "pricePaise": 125000
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Product not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "errors[0].code is price_changed or product_archived",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Product price changed",
+                  "errors": [
+                    {
+                      "field": "expectedAmount",
+                      "message": "Product price changed",
+                      "code": "price_changed"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner/products/{productId}/stock": {
+      "patch": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Update shelf stock",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. expectedStock must equal the current stock. Stock reaching 0 marks an in-stock product sold out; restocking reopens a product that was sold out automatically, or any sold-out product when resumeSales is true.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "stock",
+                  "expectedStock"
+                ],
+                "properties": {
+                  "stock": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "expectedStock": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "resumeSales": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              },
+              "example": {
+                "stock": 8,
+                "expectedStock": 5
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Product",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "product": {
+                          "$ref": "#/components/schemas/StockProduct"
+                        }
+                      },
+                      "required": [
+                        "product"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "product": {
+                      "id": "665f1c2e9b1e8a0012345680",
+                      "slug": "carbon-panel",
+                      "name": "Carbon panel",
+                      "stock": 8,
+                      "availability": "in_stock",
+                      "pricePaise": 125000
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Product not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stock changed since it was read",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Product stock changed",
+                  "errors": [
+                    {
+                      "field": "expectedStock",
+                      "message": "Product stock changed",
+                      "code": "stock_changed"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/products/delete/{id}": {
+      "delete": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Delete a product (deprecated)",
+        "deprecated": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Deprecated: use DELETE /api/owner/products/{productId}. Kept for older clients with its original response. It now archives the product instead of deleting the document, exactly like the replacement, so orders and reviews keep their reference. Responses carry Deprecation: true and a Link header naming the successor.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Product archived",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Deprecation": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              },
+              "Link": {
+                "description": "rel=\"successor-version\" link to /api/owner/products/{id}",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": null,
+                  "message": "Product deleted successfully",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid product ID",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid product ID",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Product not found",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11741,6 +13886,330 @@
         "required": [
           "status",
           "expectedUpdatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "OwnerProduct": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          },
+          "slug": {
+            "type": "string",
+            "nullable": true
+          },
+          "publicationState": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published",
+              "unpublished",
+              "archived"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "category": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "in_stock",
+              "out_of_stock",
+              "made_to_order",
+              "coming_soon",
+              null
+            ],
+            "nullable": true
+          },
+          "stock": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "price": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "number"
+              },
+              "currency": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false,
+            "nullable": true,
+            "description": "Rupee amount, as shown in the catalogue."
+          },
+          "leadTime": {
+            "type": "object",
+            "properties": {
+              "minDays": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 365
+              },
+              "maxDays": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 365
+              }
+            },
+            "required": [
+              "minDays",
+              "maxDays"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "alt": {
+            "type": "string",
+            "nullable": true
+          },
+          "instagramUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "instagramCredit": {
+            "type": "string",
+            "nullable": true
+          },
+          "instagramEmbedEnabled": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Send back as expectedUpdatedAt when editing."
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "publicationState",
+          "name",
+          "description",
+          "category",
+          "model",
+          "availability",
+          "stock",
+          "price",
+          "leadTime",
+          "imageUrl",
+          "alt",
+          "instagramUrl",
+          "instagramCredit",
+          "instagramEmbedEnabled",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "description": "Owner view of a product in any publication state."
+      },
+      "OwnerProductPage": {
+        "type": "object",
+        "properties": {
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerProduct"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "properties": {
+              "page": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "totalPages": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "page",
+              "limit",
+              "total",
+              "totalPages"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "products",
+          "pagination"
+        ],
+        "additionalProperties": false
+      },
+      "OwnerProductPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedUpdatedAt"
+        ],
+        "minProperties": 2,
+        "description": "Send only the fields to change, plus expectedUpdatedAt. The slug never changes. Empty strings clear nullable text fields.",
+        "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Category name; created if new."
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "model": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "description": "Motorcycle model name for fitment; null for unknown fitment."
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "in_stock",
+              "out_of_stock",
+              "made_to_order",
+              "coming_soon"
+            ],
+            "description": "in_stock requires stock above zero. A manual choice replaces any automatic sellout."
+          },
+          "leadTime": {
+            "type": "object",
+            "properties": {
+              "minDays": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 365
+              },
+              "maxDays": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 365
+              }
+            },
+            "required": [
+              "minDays",
+              "maxDays"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "alt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150,
+            "description": "Alt text of the product photo."
+          },
+          "instagramUrl": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2048,
+            "description": "HTTPS Instagram post or reel link."
+          },
+          "instagramCredit": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Requires an Instagram URL."
+          },
+          "instagramEmbedEnabled": {
+            "type": "boolean",
+            "description": "true requires an Instagram URL."
+          }
+        }
+      },
+      "StockProduct": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "stock": {
+            "type": "integer"
+          },
+          "availability": {
+            "type": "string",
+            "nullable": true
+          },
+          "pricePaise": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "stock",
+          "availability",
+          "pricePaise"
         ],
         "additionalProperties": false
       }

@@ -27,3 +27,15 @@ export function password(value) {
     }
     return value;
 }
+
+// Strict ISO-8601 timestamp with an explicit zone; rejects impossible dates.
+export function parseTimestamp(value) {
+    const match = typeof value === 'string' &&
+        /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(value);
+    if (!match) return null;
+    const [, clock, fraction = '', zone] = match;
+    const local = clock + '.' + fraction.padEnd(3, '0');
+    const calendar = new Date(local + 'Z');
+    if (!Number.isFinite(calendar.getTime()) || calendar.toISOString() !== local + 'Z') return null;
+    return zone === 'Z' ? calendar : new Date(local + zone);
+}

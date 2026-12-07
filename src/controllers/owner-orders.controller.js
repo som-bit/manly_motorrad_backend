@@ -6,22 +6,11 @@ import { log } from '../utils/logger.js';
 import {
     fulfillmentSummary, ownerOrderDetail, ownerOrderDetailFields, ownerOrderFields, summarizeOwnerOrder
 } from '../utils/order-projections.js';
-import { body, invalid, text } from '../utils/request-validation.js';
+import { body, invalid, parseTimestamp, text } from '../utils/request-validation.js';
 
 const orderIdPattern = /^[a-f0-9]{24}$/i;
 const newestFirst = { createdAt: -1, _id: -1 };
 const respond = (res, data) => res.status(200).json(new ApiResponse(200, data));
-
-function parseTimestamp(value) {
-    const match = typeof value === 'string' &&
-        /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(value);
-    if (!match) return null;
-    const [, clock, fraction = '', zone] = match;
-    const local = clock + '.' + fraction.padEnd(3, '0');
-    const calendar = new Date(local + 'Z');
-    if (!Number.isFinite(calendar.getTime()) || calendar.toISOString() !== local + 'Z') return null;
-    return zone === 'Z' ? calendar : new Date(local + zone);
-}
 
 function cursorFilter(cursor) {
     if (typeof cursor !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(cursor)) invalid('cursor', 'Invalid order cursor');

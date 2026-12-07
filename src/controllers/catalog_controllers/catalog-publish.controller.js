@@ -23,6 +23,19 @@ export function readCatalogueUpload(req, res, next) {
     });
 }
 
+// Two simultaneous writes may introduce the same new category.
+export async function findOrCreateCategory(name) {
+    try {
+        return await Categories.findOneAndUpdate({ name },
+            { $setOnInsert: { name } }, { upsert: true, new: true, runValidators: true });
+    } catch (error) {
+        if (error.code !== 11000) throw error;
+        const category = await Categories.findOne({ name });
+        if (!category) throw error;
+        return category;
+    }
+}
+
 function fieldError(field, message) {
     throw new ApiError(400, 'Invalid product', [{ field, message }]);
 }
@@ -60,7 +73,7 @@ function whole(body, key, max) {
     return Number(value);
 }
 
-function keyFor(value) {
+export function keyFor(value) {
     return value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '')
         .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
@@ -114,16 +127,7 @@ export const publishCatalogueProduct = asyncHandler(async (req, res) => {
     const bytes = req.file?.buffer;
     const mime = await imageType(bytes);
     if (await Product.exists({ slug })) throw new ApiError(409, 'A product with that name already exists');
-    let category;
-    try {
-        category = await Categories.findOneAndUpdate({ name: categoryName },
-            { $setOnInsert: { name: categoryName } }, { upsert: true, new: true, runValidators: true });
-    } catch (error) {
-        // Two simultaneous publishes may introduce the same new category.
-        if (error.code !== 11000) throw error;
-        category = await Categories.findOne({ name: categoryName });
-        if (!category) throw error;
-    }
+    const category = await findOrCreateCategory(categoryName);
     try {
         await Product.create({
             name, slug, description, category: category._id, price: Number(amount), stock, availability: availability === 'in_stock',
