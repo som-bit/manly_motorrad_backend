@@ -13669,6 +13669,17 @@
             }
           },
           {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": "Case-insensitive literal match on the part or bike model."
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -18025,6 +18036,570 @@
           }
         }
       }
+    },
+    "/api/owner/custom-orders/{customOrderId}/notes": {
+      "post": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Add a private note to a custom order",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Notes are visible only to the owner. At most 200 per order (409 too_many_notes).",
+        "parameters": [
+          {
+            "name": "customOrderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Add a private note to a custom order",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "customOrder": {
+                          "$ref": "#/components/schemas/OwnerCustomOrder"
+                        }
+                      },
+                      "required": [
+                        "customOrder"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not permitted, or browser mutation rejected (Origin / X-Requested-With)",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "errors[0].code is too_many_notes",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Conflict",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner/custom-orders/{customOrderId}/cancel": {
+      "post": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Cancel a custom order",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Allowed until the order ships. Canceling again returns 200 unchanged. Paid stages become cancellation.refundDuePaise. A stage that is creating a provider order or authorized but not captured blocks cancellation (409 payment_in_progress).",
+        "parameters": [
+          {
+            "name": "customOrderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancel a custom order",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "customOrder": {
+                          "$ref": "#/components/schemas/OwnerCustomOrder"
+                        }
+                      },
+                      "required": [
+                        "customOrder"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not permitted, or browser mutation rejected (Origin / X-Requested-With)",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "errors[0].code is order_not_cancelable, payment_in_progress or custom_order_changed",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Conflict",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -20680,6 +21255,17 @@
           },
           "shipment": {
             "$ref": "#/components/schemas/CustomOrderShipment"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomOrderTimelineEntry"
+            },
+            "description": "Statuses reached, oldest first. Empty for orders created before history was kept."
+          },
+          "cancellation": {
+            "$ref": "#/components/schemas/CustomOrderCancellation",
+            "nullable": true
           }
         },
         "required": [
@@ -20701,7 +21287,9 @@
           "payments",
           "shipment",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "timeline",
+          "cancellation"
         ],
         "additionalProperties": false,
         "description": "A custom order created when the customer accepts a quote. Shipping is included in pricePaise."
@@ -21023,6 +21611,23 @@
           "reconciliationRequired": {
             "type": "boolean",
             "description": "A payment arrived that needs manual reconciliation."
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomOrderTimelineEntry"
+            },
+            "description": "Statuses reached, oldest first. Empty for orders created before history was kept."
+          },
+          "cancellation": {
+            "$ref": "#/components/schemas/CustomOrderCancellation",
+            "nullable": true
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomOrderNote"
+            }
           }
         },
         "required": [
@@ -21047,7 +21652,10 @@
           "updatedAt",
           "customer",
           "balanceDuePaise",
-          "reconciliationRequired"
+          "reconciliationRequired",
+          "timeline",
+          "cancellation",
+          "notes"
         ],
         "additionalProperties": false,
         "description": "A custom order with the customer's contact, for the owner."
@@ -21080,6 +21688,86 @@
         },
         "required": [
           "status"
+        ],
+        "additionalProperties": false
+      },
+      "CustomOrderTimelineEntry": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "awaiting_advance",
+              "accepted",
+              "in_production",
+              "quality_check",
+              "ready_for_dispatch",
+              "shipped",
+              "delivered",
+              "canceled"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "status",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "CustomOrderCancellation": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "canceledBy": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "customer"
+            ]
+          },
+          "canceledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refundDuePaise": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Paid stages at cancellation; refunds are recorded through the refunds API."
+          }
+        },
+        "required": [
+          "reason",
+          "canceledBy",
+          "canceledAt",
+          "refundDuePaise"
+        ],
+        "additionalProperties": false
+      },
+      "CustomOrderNote": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "createdAt"
         ],
         "additionalProperties": false
       }

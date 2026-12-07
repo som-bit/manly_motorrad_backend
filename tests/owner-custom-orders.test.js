@@ -5,6 +5,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { app } from '../src/app.js';
+import { AuditLog } from '../src/models/audit-log.model.js';
 import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { CustomOrder } from '../src/models/custom-order.model.js';
 import { Enquiry } from '../src/models/enquiry.model.js';
@@ -232,10 +233,94 @@ test('owner custom orders: list, detail and production status with payment gates
             assert.ok((await list('?balanceDue=false')).body.data.customOrders.some(order => order.id === advanced));
         });
 
+        await t.test('the timeline records every status, oldest first, for owner and customer', async () => {
+            const owner = (await detail(main)).body.data.customOrder;
+            assert.deepEqual(owner.timeline.map(entry => entry.status),
+                ['awaiting_advance', 'accepted', 'in_production', 'quality_check', 'ready_for_dispatch', 'shipped', 'delivered']);
+            assert.ok(owner.timeline.every(entry => !Number.isNaN(Date.parse(entry.at))));
+            const customer = (await request(`/api/users/me/custom-orders/${main}`, { cookie: rider })).body.data.customOrder;
+            assert.deepEqual(customer.timeline, owner.timeline);
+        });
+
+        await t.test('the list searches part and bike model', async () => {
+            assert.equal((await list('?q=tank')).body.data.customOrders.length, 4);
+            assert.deepEqual((await list('?q=no-such-part')).body.data.customOrders, []);
+            assert.equal((await list('?q=.*')).body.data.customOrders.length, 0, 'the term is literal, not a pattern');
+            assert.equal((await list(`?q=${'x'.repeat(101)}`)).status, 400);
+        });
+
+        const addNote = (id, body, options = {}) =>
+            request(`/api/owner/custom-orders/${id}/notes`, { method: 'POST', cookie: ownerCookie, body, ...options });
+        await t.test('owner notes are validated, guarded and private to the owner', async () => {
+            assert.equal((await addNote(main, { text: 'x' }, { cookie: null })).status, 401);
+            assert.equal((await addNote(main, { text: 'x' }, { cookie: rider })).status, 403);
+            assert.equal((await addNote(main, { text: 'x' }, { csrf: false })).status, 403);
+            for (const body of [{}, { text: ' ' }, { text: 'x'.repeat(2001) }, { text: 'ok', pinned: true }, { text: 7 }]) {
+                assert.equal((await addNote(main, body)).status, 400, JSON.stringify(body));
+            }
+            assert.equal((await addNote('nope', { text: 'x' })).status, 400);
+            assert.equal((await addNote(String(new mongoose.Types.ObjectId()), { text: 'x' })).status, 404);
+            const requestId = randomUUID();
+            const added = await addNote(main, { text: '  Customer prefers evening calls  ' }, { headers: { 'X-Request-Id': requestId } });
+            assert.equal(added.status, 200);
+            assert.equal(added.headers.get('x-request-id'), requestId);
+            assert.deepEqual(added.body.data.customOrder.notes.map(note => note.text), ['Customer prefers evening calls']);
+            const customer = (await request(`/api/users/me/custom-orders/${main}`, { cookie: rider })).body.data.customOrder;
+            assert.equal(customer.notes, undefined, 'customers never see owner notes');
+        });
+
+        const cancel = (id, body, options = {}) =>
+            request(`/api/owner/custom-orders/${id}/cancel`, { method: 'POST', cookie: ownerCookie, body, ...options });
+        await t.test('the owner cancels unshipped orders and records what must be refunded', async () => {
+            assert.equal((await cancel(unpaid, { reason: 'x' }, { cookie: null })).status, 401);
+            assert.equal((await cancel(unpaid, { reason: 'x' }, { cookie: rider })).status, 403);
+            assert.equal((await cancel(unpaid, { reason: 'x' }, { csrf: false })).status, 403);
+            for (const body of [{}, { reason: '' }, { reason: 'x'.repeat(501) }, { reason: 'ok', refund: true }]) {
+                assert.equal((await cancel(unpaid, body)).status, 400, JSON.stringify(body));
+            }
+            assert.equal((await cancel(String(new mongoose.Types.ObjectId()), { reason: 'x' })).status, 404);
+
+            const delivered = await cancel(main, { reason: 'Too late' });
+            assert.equal(delivered.status, 409);
+            assert.equal(code(delivered), 'order_not_cancelable');
+
+            const unpaidCanceled = await cancel(unpaid, { reason: 'Customer stopped responding' });
+            assert.equal(unpaidCanceled.status, 200);
+            const unpaidOrder = unpaidCanceled.body.data.customOrder;
+            assert.equal(unpaidOrder.status, 'canceled');
+            assert.deepEqual({ ...unpaidOrder.cancellation, canceledAt: undefined },
+                { reason: 'Customer stopped responding', canceledBy: 'owner', canceledAt: undefined, refundDuePaise: 0 });
+            assert.equal(unpaidOrder.timeline.at(-1).status, 'canceled');
+            assert.equal((await cancel(unpaid, { reason: 'Again' })).status, 200, 'canceling again is a no-op');
+
+            const paidAdvance = await acceptedOrder();
+            await pay(paidAdvance, 'advance');
+            assert.equal((await setStatus(paidAdvance, { status: 'in_production' })).status, 200);
+            const paidCanceled = (await cancel(paidAdvance, { reason: 'Material unavailable' })).body.data.customOrder;
+            assert.equal(paidCanceled.cancellation.refundDuePaise, 1000000);
+            const customer = (await request(`/api/users/me/custom-orders/${paidAdvance}`, { cookie: rider })).body.data.customOrder;
+            assert.equal(customer.cancellation.reason, 'Material unavailable');
+            const resumed = await request(`/api/users/me/custom-orders/${paidAdvance}/payments/balance/resume`, { method: 'POST', cookie: rider });
+            assert.equal(code(resumed), 'order_canceled', 'a canceled order takes no further payment');
+
+            const audit = await AuditLog.find({ targetId: paidAdvance }).lean();
+            assert.deepEqual(audit.map(entry => entry.action).sort(),
+                ['custom_order.canceled', 'custom_order.status_updated']);
+            assert.equal(String(audit[0].actor), String(owner._id));
+        });
+
+        await t.test('a stage mid-payment blocks cancellation', async () => {
+            const pending = await acceptedOrder();
+            await CustomOrder.updateOne({ _id: pending }, { $set: { 'payments.advance.state': 'processing' } });
+            const response = await cancel(pending, { reason: 'x' });
+            assert.equal(response.status, 409);
+            assert.equal(code(response), 'payment_in_progress');
+        });
+
         await t.test('logs carry no tracking, carriers, contacts or identifiers', () => {
             const output = logged.join('\n');
             assert.ok(output.includes('owner.custom_order_status_updated'));
-            for (const secret of ['EXTRACK778899', 'Example Couriers', 'oco-rider@example.test', 'Custom Rider', main, advanced, unpaid]) {
+            for (const secret of ['EXTRACK778899', 'Example Couriers', 'oco-rider@example.test', 'Custom Rider', 'evening calls', 'Material unavailable', main, advanced, unpaid]) {
                 assert.equal(output.includes(secret), false, 'logs leaked a protected value');
             }
         });

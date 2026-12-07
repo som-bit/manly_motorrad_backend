@@ -136,7 +136,9 @@ async function applyPayment(order, stage, payment) {
         filter = { _id: order._id, [state]: 'awaiting_payment', status: { $ne: 'canceled' } };
         set = { [state]: 'processing', [field(stage, 'razorpayPaymentId')]: payment.id };
     }
-    const saved = await CustomOrder.findOneAndUpdate(filter, { $set: set }, { ...durable, new: true }).lean();
+    const update = { $set: set };
+    if (set.status) update.$push = { statusHistory: { status: set.status, at: set[field(stage, 'paidAt')] } };
+    const saved = await CustomOrder.findOneAndUpdate(filter, update, { ...durable, new: true }).lean();
     if (saved) {
         log('info', 'custom_order.payment_applied', { stage, state: saved.payments[stage].state, status: saved.status });
         return { order: saved };

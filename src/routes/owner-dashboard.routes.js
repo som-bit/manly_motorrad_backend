@@ -6,7 +6,7 @@ import {
     updateOwnerProductPrice
 } from '../controllers/owner-products.controller.js';
 import {
-    getOwnerCustomOrder, listOwnerCustomOrders, updateOwnerCustomOrderStatus
+    addOwnerCustomOrderNote, cancelOwnerCustomOrder, getOwnerCustomOrder, listOwnerCustomOrders, updateOwnerCustomOrderStatus
 } from '../controllers/owner-custom-orders.controller.js';
 import { getOwnerOrder, listOwnerOrders, updateOwnerFulfillment } from '../controllers/owner-orders.controller.js';
 import {
@@ -32,6 +32,8 @@ router.patch('/orders/:orderId/fulfillment', browserMutation, authenticate, auth
 router.get('/custom-orders', authenticate, authorize(), listOwnerCustomOrders);
 router.get('/custom-orders/:customOrderId', authenticate, authorize(), getOwnerCustomOrder);
 router.patch('/custom-orders/:customOrderId/status', ownerWrite, jsonBody, updateOwnerCustomOrderStatus);
+router.post('/custom-orders/:customOrderId/notes', ownerWrite, jsonBody, addOwnerCustomOrderNote);
+router.post('/custom-orders/:customOrderId/cancel', ownerWrite, jsonBody, cancelOwnerCustomOrder);
 router.get('/enquiries', authenticate, authorize(), listOwnerEnquiries);
 router.get('/enquiries/:enquiryId', authenticate, authorize(), getOwnerEnquiry);
 router.get('/enquiries/:enquiryId/photos/:photoId', authenticate, authorize(), getOwnerEnquiryPhoto);

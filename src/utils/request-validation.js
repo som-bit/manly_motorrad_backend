@@ -44,3 +44,22 @@ export function parseTimestamp(value) {
 export function requireBodyless(req) {
     if (Number(req.get('Content-Length')) > 0 || req.get('Transfer-Encoding')) invalid('body', 'Do not send a request body');
 }
+
+export function escapeRegex(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Query strings: only the allowed keys, each present at most once.
+export function queryKeys(query, allowed) {
+    for (const [key, value] of Object.entries(query)) {
+        if (!allowed.includes(key)) invalid(key, 'Unsupported parameter');
+        if (typeof value !== 'string') invalid(key, 'Must occur once as a string');
+    }
+    return query;
+}
+
+export const objectIdPattern = /^[a-f0-9]{24}$/i;
+export function objectIdParam(value, field) {
+    if (typeof value !== 'string' || !objectIdPattern.test(value)) invalid(field, 'Must be a 24-character hex ID');
+    return value.toLowerCase();
+}

@@ -112,7 +112,9 @@ test('custom orders: accepted quotes become orders paid by Razorpay advance and 
         await t.test('accepting a quote creates one custom order with an address snapshot', async () => {
             const { enquiryId, quoteId, order } = await acceptedOrder();
             main = order;
-            assert.deepEqual({ ...order, id: undefined, createdAt: undefined, updatedAt: undefined }, {
+            assert.equal(order.timeline.length, 1);
+            assert.equal(order.timeline[0].status, 'awaiting_advance');
+            assert.deepEqual({ ...order, id: undefined, createdAt: undefined, updatedAt: undefined, timeline: undefined }, {
                 id: undefined, enquiryId, quoteId, status: 'awaiting_advance', bike: { modelName: 'BMW S 1000 RR', year: 2024 },
                 part: 'Tank cover', finish: 'forged_gloss', finishNote: null, specs: quoted.specs, currency: 'INR', shippingIncluded: true,
                 pricePaise: 2000001, leadTime: { minDays: 20, maxDays: 30 }, paymentTerms: null,
@@ -121,7 +123,7 @@ test('custom orders: accepted quotes become orders paid by Razorpay advance and 
                     landmark: null, city: 'Bengaluru', state: 'Karnataka', pincode: '560034', country: null
                 },
                 payments: { advance: { amountPaise: 1000001, status: 'unpaid', paidAt: null }, balance: { amountPaise: 1000000, status: 'unpaid', paidAt: null } },
-                shipment: null, createdAt: undefined, updatedAt: undefined
+                shipment: null, timeline: undefined, cancellation: null, createdAt: undefined, updatedAt: undefined
             });
             const again = await request(`/api/users/me/enquiries/${enquiryId}/quotes/${quoteId}/accept`, { method: 'POST', cookie: rider, body: { addressId } });
             assert.equal(again.body.data.customOrder.id, order.id);

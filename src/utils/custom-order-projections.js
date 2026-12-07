@@ -18,6 +18,16 @@ function shipmentView(shipment) {
     };
 }
 
+function cancellationView(cancellation) {
+    if (!cancellation) return null;
+    return {
+        reason: cancellation.reason, canceledBy: cancellation.canceledBy,
+        canceledAt: iso(cancellation.canceledAt), refundDuePaise: cancellation.refundDuePaise
+    };
+}
+
+const timelineView = history => (history ?? []).map(entry => ({ status: entry.status, at: iso(entry.at) }));
+
 const balanceDuePaise = order => settledStageStates.includes(order.payments.balance.state) ? 0 : order.payments.balance.amountPaise;
 
 export function deliveryAddressView(address) {
@@ -35,7 +45,9 @@ export function customerCustomOrder(order) {
         leadTime: { minDays: order.leadTime.minDays, maxDays: order.leadTime.maxDays },
         paymentTerms: order.paymentTerms ?? null, deliveryAddress: deliveryAddressView(order.deliveryAddress),
         payments: { advance: stageView(order.payments.advance), balance: stageView(order.payments.balance) },
-        shipment: shipmentView(order.shipment), createdAt: iso(order.createdAt), updatedAt: iso(order.updatedAt)
+        shipment: shipmentView(order.shipment), timeline: timelineView(order.statusHistory),
+        cancellation: cancellationView(order.cancellation),
+        createdAt: iso(order.createdAt), updatedAt: iso(order.updatedAt)
     };
 }
 
@@ -54,6 +66,7 @@ export function ownerCustomOrderSummary(order) {
 export function ownerCustomOrder(order) {
     return {
         ...customerCustomOrder(order), customer: customerContact(order.user, true),
-        balanceDuePaise: balanceDuePaise(order), reconciliationRequired: Boolean(order.reconciliationRequiredAt)
+        balanceDuePaise: balanceDuePaise(order), reconciliationRequired: Boolean(order.reconciliationRequiredAt),
+        notes: (order.ownerNotes ?? []).map(note => ({ id: String(note._id), text: note.text, createdAt: iso(note.createdAt) }))
     };
 }

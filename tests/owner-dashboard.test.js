@@ -65,8 +65,13 @@ test('dashboard protects inventory and reports actual catalog activity', async (
         assert.equal(response.headers.get('cache-control'), 'no-store');
         const { data } = await response.json();
         assert.deepEqual(data.inventory, { published: 4, shelfUnits: 10, lowStock: 1, outOfStock: 1, madeToOrder: 1 });
-        assert.deepEqual(data.activity.at(-1), { date: utcDay, productsAdded: 4 });
-        assert.ok(data.activity.slice(0, -1).every(day => day.productsAdded === 0));
+        // The server reads the clock after the fixtures; across IST midnight its day is the next one.
+        const dayAfter = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+        }).format(new Date());
+        if (dayAfter === utcDay) assert.deepEqual(data.activity.at(-1), { date: utcDay, productsAdded: 4 });
+        else assert.equal(data.activity.find(day => day.date === utcDay)?.productsAdded, 4);
+        assert.equal(data.activity.reduce((sum, day) => sum + day.productsAdded, 0), 4, 'the 8-day-old product is outside the window');
         // No orders exist yet; the two published shelf products at or below 5 units are low stock.
         assert.deepEqual(data.sales, {
             status: 'ready', totalRevenuePaise: 0, paidOrdersCount: 0, pendingPaymentCount: 0,

@@ -14,7 +14,7 @@ export async function ensureCustomOrder(enquiry, address) {
             bike: { modelName: enquiry.bike.modelName, year: enquiry.bike.year }, part: enquiry.part,
             finish: enquiry.finish, finishNote: enquiry.finishNote ?? null, specs: quote.specs,
             pricePaise: quote.pricePaise, leadTime: quote.leadTime, paymentTerms: quote.paymentTerms ?? null,
-            deliveryAddress,
+            deliveryAddress, statusHistory: [{ status: 'awaiting_advance', at: new Date() }],
             payments: {
                 advance: { amountPaise: quote.advancePaise, state: 'unpaid' },
                 balance: { amountPaise: quote.balancePaise, state: quote.balancePaise ? 'unpaid' : 'not_required' }

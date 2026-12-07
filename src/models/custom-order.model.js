@@ -34,6 +34,28 @@ const shipmentSchema = new Schema({
     deliveredAt: { type: Date, default: null }
 }, { _id: false });
 
+export const maxCustomOrderNotes = 200;
+// Statuses from which the owner may still cancel: nothing has shipped.
+export const cancelableCustomOrderStatuses = ['awaiting_advance', 'accepted', 'in_production', 'quality_check', 'ready_for_dispatch'];
+
+const historySchema = new Schema({
+    status: { type: String, enum: customOrderStatuses, required: true },
+    at: { type: Date, required: true }
+}, { _id: false });
+
+const noteSchema = new Schema({
+    text: { type: String, required: true, trim: true, maxlength: 2000 },
+    createdAt: { type: Date, required: true }
+});
+
+const cancellationSchema = new Schema({
+    reason: { type: String, required: true, trim: true, maxlength: 500 },
+    canceledBy: { type: String, enum: ['owner', 'customer'], required: true },
+    canceledAt: { type: Date, required: true },
+    // What was paid when the order was canceled and must be returned.
+    refundDuePaise: { type: Number, required: true, min: 0, validate: Number.isSafeInteger }
+}, { _id: false });
+
 const customOrderSchema = new Schema({
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
     // One order per enquiry: accepting is idempotent through this index.
@@ -61,6 +83,14 @@ const customOrderSchema = new Schema({
         balance: { type: stageSchema, required: true }
     },
     shipment: { type: shipmentSchema, default: null },
+    // Every status the order reached, oldest first. Orders created before the
+    // history existed start with an empty list.
+    statusHistory: { type: [historySchema], default: [] },
+    ownerNotes: {
+        type: [noteSchema], default: [],
+        validate: { validator: notes => notes.length <= maxCustomOrderNotes, message: 'Too many notes' }
+    },
+    cancellation: { type: cancellationSchema, default: null },
     // Set when a payment arrives that cannot be applied automatically.
     reconciliationRequiredAt: { type: Date, default: null }
 }, { timestamps: true });
