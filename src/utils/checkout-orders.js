@@ -10,6 +10,8 @@ import { paymentUnavailable, supportedPaymentAmount } from './razorpay-checkout.
 import { shelfStockUpdate } from './shelf-inventory.js';
 import { StockMovement } from '../models/stock-movement.model.js';
 import { recordStockMovements } from '../services/inventory.service.js';
+import { Coupon } from '../models/coupon.model.js';
+import { claimCouponUse, couponAdjuster, releaseCouponUse } from '../services/coupon.service.js';
 
 const conflictMessages = {
     quote_changed: 'The checkout quote changed',
@@ -38,7 +40,9 @@ export async function ensureCheckoutIndexes() {
     if (!database) throw paymentUnavailable();
     if (indexedDatabase !== database || !indexSetup) {
         indexedDatabase = database;
-        const setup = Promise.all([Order.createIndexes(), PaymentEvent.createCollection(), StockMovement.createCollection()]);
+        const setup = Promise.all([
+            Order.createIndexes(), PaymentEvent.createCollection(), StockMovement.createCollection(), Coupon.createCollection()
+        ]);
         indexSetup = setup;
         try {
             await setup;
@@ -82,7 +86,8 @@ export async function requireNoActiveOrder(user, session = null) {
 }
 
 export async function evaluatePaymentQuote(req, inputs, session = null) {
-    const details = await evaluateCheckout(req, inputs.addressId, session, { buyNow: inputs.buyNow ?? null });
+    const adjust = inputs.couponCode ? couponAdjuster(inputs.couponCode, req.user._id) : null;
+    const details = await evaluateCheckout(req, inputs.addressId, session, { buyNow: inputs.buyNow ?? null, adjust });
     const { quote, insufficientStock } = details;
     if (quote.status !== 'quoted') {
         throw checkoutConflict(insufficientStock && quote.reason === 'cart_unavailable'
@@ -119,6 +124,7 @@ export async function reserveCheckout(req, inputs, durationMs, keyId) {
                 movements.push(await stockMovement(stored._id, -quantity, 'order_reserved', _id, session));
             }
             await recordStockMovements(movements, session);
+            if (quote.coupon) await claimCouponUse(quote.coupon.code, session);
 
             const expiresAt = new Date(Date.now() + durationMs);
             const [order] = await Order.create([{
@@ -126,6 +132,8 @@ export async function reserveCheckout(req, inputs, durationMs, keyId) {
                 source: inputs.buyNow ? 'buy_now' : 'cart',
                 deliveryAddress: address, cartRevision, items: snapshots,
                 currency: quote.currency, subtotalPaise: quote.subtotalPaise, shippingPaise: quote.shippingPaise,
+                discountPaise: quote.discountPaise,
+                ...(quote.coupon && { coupon: { code: quote.coupon.code, kind: quote.coupon.kind, value: quote.coupon.value } }),
                 totalPaise: quote.totalPaise, status: 'pending_payment', reservationState: 'reserved',
                 expiresAt, nextSweepAt: expiresAt, creationState: 'not_started', paymentRevision: 0,
                 payment: { provider: 'razorpay', keyId }
@@ -194,6 +202,7 @@ export async function transitionOrder(order, status, { session, paymentId }) {
             if (result.matchedCount) movements.push(await stockMovement(item.product, item.quantity, 'order_released', order._id, session));
         }
         await recordStockMovements(movements, session);
+        if (order.coupon?.code) await releaseCouponUse(order.coupon.code, session);
     }
     return saved;
 }

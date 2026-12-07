@@ -14,7 +14,8 @@ const publicReads = [
     ['catalog_reviews', /^\/catalog\/products\/[^/]+\/reviews\/?$/],
     ['store_settings', /^\/store-settings\/?$/],
     ['guest_cart', /^\/cart\/?$/],
-    ['checkout_serviceability', /^\/checkout\/serviceability\/?$/]
+    ['checkout_serviceability', /^\/checkout\/serviceability\/?$/],
+    ['checkout_offers', /^\/checkout\/offers\/?$/]
 ];
 
 const publicPosts = [

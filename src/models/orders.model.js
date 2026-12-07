@@ -88,6 +88,14 @@ const orderSchema = new Schema({
     currency: { type: String, enum: ['INR'], immutable: true, required: checkoutRequired },
     subtotalPaise: money,
     shippingPaise: money,
+    // Absent on orders placed before coupons existed.
+    discountPaise: { type: Number, min: 0, validate: Number.isSafeInteger, immutable: true },
+    coupon: {
+        type: new Schema({
+            code: { type: String, required: true }, kind: { type: String, required: true }, value: { type: Number, required: true }
+        }, { _id: false }),
+        default: undefined, immutable: true
+    },
     totalPaise: money,
     status: { type: String, enum: paymentStatuses },
     fulfillment: { type: fulfillmentSchema },
@@ -117,6 +125,7 @@ orderSchema.index({ user: 1, createdAt: -1, _id: -1 }, { partialFilterExpression
 orderSchema.index({ createdAt: -1, _id: -1 }, { partialFilterExpression: checkoutOrderFilter });
 orderSchema.index({ status: 1, paidAt: 1 }, { partialFilterExpression: checkoutOrderFilter });
 orderSchema.index({ status: 1, nextSweepAt: 1 }, { partialFilterExpression: activeOrderFilter });
+orderSchema.index({ 'coupon.code': 1, user: 1, status: 1 }, { partialFilterExpression: { ...checkoutOrderFilter, 'coupon.code': { $type: 'string' } } });
 
 export const Order = mongoose.model("Order", orderSchema)
 export { checkoutOrderFilter, activeOrderFilter };

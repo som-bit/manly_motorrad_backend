@@ -5,6 +5,7 @@ import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { addressKeys, addressValues, productSlug, requiredAddressKeys } from '../../utils/customer-validation.js';
 import { evaluateCheckout } from '../../services/checkout-quote.service.js';
+import { couponAdjuster, normalizeCouponCode } from '../../services/coupon.service.js';
 import { changeCustomer as change, customer, moveWishlistItemToCart } from '../../services/customer-account.service.js';
 import { cartQuantity, cartView, productIndex, productSummary, published, requireCartLine } from '../../utils/cart-lines.js';
 import { body, invalid } from '../../utils/request-validation.js';
@@ -127,13 +128,23 @@ export function buyNowInput(value) {
     return { slug: productSlug(value.slug), quantity: cartQuantity(value.quantity) };
 }
 
+export function couponCodeInput(value) {
+    if (value === undefined || value === null) return null;
+    const code = normalizeCouponCode(value);
+    if (!code) invalid('couponCode', 'Use a coupon code of 3 to 32 letters, digits, hyphens or underscores');
+    return code;
+}
+
 export const quoteCheckout = asyncHandler(async (req, res) => {
-    const { addressId, buyNow } = body(req, ['addressId', 'buyNow']);
+    const { addressId, buyNow, couponCode } = body(req, ['addressId', 'buyNow', 'couponCode']);
     if (typeof addressId !== 'string' || !/^[0-9a-f]{24}$/i.test(addressId)) {
         log('debug', 'checkout.quote_rejected', { reason: 'invalid_address_id' });
         invalid('addressId', 'Must be an address ID');
     }
-    const { quote } = await evaluateCheckout(req, addressId, null, { buyNow: buyNowInput(buyNow) });
+    const code = couponCodeInput(couponCode);
+    const { quote } = await evaluateCheckout(req, addressId, null, {
+        buyNow: buyNowInput(buyNow), adjust: code ? couponAdjuster(code, req.user._id) : null
+    });
     return ok(res, quote);
 });
 

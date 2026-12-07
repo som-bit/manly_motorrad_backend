@@ -9,6 +9,8 @@ import { productSlug } from '../utils/customer-validation.js';
 import { errorKind, log } from '../utils/logger.js';
 import { body, invalid, queryKeys } from '../utils/request-validation.js';
 import { quoteLines, serviceability } from '../services/checkout-quote.service.js';
+import { couponAdjuster } from '../services/coupon.service.js';
+import { couponCodeInput } from './user_controllers/customer-collections.controller.js';
 import { isIndianPincode } from '../utils/customer-validation.js';
 
 export const guestCartCookie = 'manly_guest_cart';
@@ -169,9 +171,11 @@ function pincodeInput(value) {
 // Prices the guest cart for a destination PIN so a guest sees totals before
 // signing in. Checkout itself needs an account; the cart merges at sign-in.
 export const quoteGuestCart = asyncHandler(async (req, res) => {
-    const pincode = pincodeInput(body(req, ['pincode'], ['pincode']).pincode);
+    const input = body(req, ['pincode', 'couponCode'], ['pincode']);
+    const pincode = pincodeInput(input.pincode);
+    const code = couponCodeInput(input.couponCode);
     const cart = await findCart(cookieToken(req));
-    const { quote } = await quoteLines(cart?.items ?? [], pincode);
+    const { quote } = await quoteLines(cart?.items ?? [], pincode, { adjust: code ? couponAdjuster(code) : null });
     return ok(res, quote);
 });
 

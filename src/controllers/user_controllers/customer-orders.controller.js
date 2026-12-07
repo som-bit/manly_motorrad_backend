@@ -14,20 +14,22 @@ import {
     razorpayPaymentIdPattern, reservationDurationMs
 } from '../../utils/razorpay-checkout.js';
 import { log } from '../../utils/logger.js';
-import { buyNowInput } from './customer-collections.controller.js';
+import { buyNowInput, couponCodeInput } from './customer-collections.controller.js';
 
 const objectId = /^[0-9a-f]{24}$/i;
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const respond = (res, data, status = 200) => res.status(status).json(new ApiResponse(status, data));
 
 function paymentInputs(req) {
-    const { addressId, expectedTotalPaise, attemptKey, buyNow } = body(req, ['addressId', 'expectedTotalPaise', 'attemptKey', 'buyNow']);
+    const { addressId, expectedTotalPaise, attemptKey, buyNow, couponCode } =
+        body(req, ['addressId', 'expectedTotalPaise', 'attemptKey', 'buyNow', 'couponCode']);
     if (typeof addressId !== 'string' || !objectId.test(addressId)) invalid('addressId', 'Must be an address ID');
     if (!Number.isSafeInteger(expectedTotalPaise) || expectedTotalPaise < 0) {
         invalid('expectedTotalPaise', 'Must be a nonnegative safe integer');
     }
     if (typeof attemptKey !== 'string' || !uuidV4.test(attemptKey)) invalid('attemptKey', 'Must be a UUIDv4');
-    return { addressId: addressId.toLowerCase(), expectedTotalPaise, attemptKey: attemptKey.toLowerCase(), buyNow: buyNowInput(buyNow) };
+    return { addressId: addressId.toLowerCase(), expectedTotalPaise, attemptKey: attemptKey.toLowerCase(), buyNow: buyNowInput(buyNow),
+        couponCode: couponCodeInput(couponCode) };
 }
 
 async function findOwnedOrder(req, projection) {

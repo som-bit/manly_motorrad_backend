@@ -27,8 +27,14 @@ every run and time zone tried; it was hardened against the IST-midnight race.
   (`quoteLines`, `evaluateCheckout` with an `adjust` hook for coupons); account CAS
   helpers in `customer-account.service.js`.
 
+- M4 coupons: `Coupon` model (percent/fixed, cap, min subtotal, start/expiry, total
+  and per-customer limits, eligible products/categories, active, public), owner CRUD
+  + redemption totals, `couponCode` on quote/payment/guest quote, usage claimed in the
+  reservation transaction and released on cancel, `Order.discountPaise` + `coupon`,
+  public `GET /api/checkout/offers`.
+
 ## In progress
-- M4 coupons and offers
+- M5 invoices
 
 ## Next (priority order)
 1. Custom orders: status history, owner notes, owner cancel (+refund record), search

@@ -1,4 +1,4 @@
-const summaryFields = 'status currency subtotalPaise shippingPaise totalPaise createdAt items.name items.slug items.quantity items.unitPricePaise';
+const summaryFields = 'status currency subtotalPaise discountPaise coupon.code shippingPaise totalPaise createdAt items.name items.slug items.quantity items.unitPricePaise';
 export const customerOrderFields = summaryFields + ' fulfillment';
 export const ownerOrderFields = customerOrderFields + ' deliveryAddress.recipientName deliveryAddress.cityOrDistrict';
 export const ownerOrderDetailFields = customerOrderFields + ' deliveryAddress';
@@ -7,7 +7,8 @@ export const recentOrderFields = 'status fulfillment.status totalPaise items.qua
 export function summarizeOrder(order) {
     return {
         id: String(order._id), status: order.status, currency: order.currency,
-        subtotalPaise: order.subtotalPaise, shippingPaise: order.shippingPaise, totalPaise: order.totalPaise,
+        subtotalPaise: order.subtotalPaise, discountPaise: order.discountPaise ?? 0, couponCode: order.coupon?.code ?? null,
+        shippingPaise: order.shippingPaise, totalPaise: order.totalPaise,
         createdAt: order.createdAt.toISOString(),
         items: order.items.map(({ name, slug, quantity, unitPricePaise }) => ({ name, slug, quantity, unitPricePaise }))
     };

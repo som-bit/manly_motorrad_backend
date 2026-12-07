@@ -39,3 +39,9 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     still applies, so a Buy Now is refused while another unpaid order holds stock.
 11. **Quote shape.** `discountPaise` and `coupon` are always present (0 / null) so
     clients can render them without feature detection.
+12. **Coupons.** One coupon per order. The discount applies to the eligible lines'
+    subtotal, before shipping, and never makes a line negative. Code, kind and value are
+    fixed after creation (deactivate and make a new one instead) so past orders stay
+    explainable. A rejected code is a 409 with a machine-readable reason; the quote does
+    not silently drop it. "Offers" are public coupons listed at `/api/checkout/offers`;
+    there are no automatic code-less promotions yet.
