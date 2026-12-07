@@ -2,14 +2,43 @@ import mongoose, { Schema } from 'mongoose';
 
 export const enquiryFinishes = ['gloss_twill', 'matte_twill', 'forged_gloss', 'forged_matte', 'other'];
 export const enquiryStatuses = ['submitted', 'quoted', 'accepted', 'declined', 'expired', 'withdrawn', 'closed'];
-// Statuses from which the customer can still withdraw or the owner can close.
-export const openEnquiryStatuses = ['submitted', 'quoted'];
+// Not yet final: the owner can (re)quote or close, the customer can withdraw.
+export const openEnquiryStatuses = ['submitted', 'quoted', 'expired', 'declined'];
+// canceled: the enquiry was withdrawn or closed while the quote was live.
+export const quoteStatuses = ['sent', 'superseded', 'accepted', 'declined', 'expired', 'canceled'];
+export const maxQuotes = 20;
 export const maxEnquiryPhotos = 5;
 export const maxOwnerNotes = 200;
 
 const noteSchema = new Schema({
     text: { type: String, required: true, trim: true, maxlength: 2000 },
     createdAt: { type: Date, required: true }
+});
+
+const paise = { type: Number, required: true, min: 0, validate: Number.isSafeInteger };
+export const quoteLimits = {
+    minPaymentPaise: 5000, minPricePaise: 10000, maxPricePaise: 100000000, maxValidityDays: 90
+};
+
+// Shipping is included in pricePaise. advancePaise + balancePaise = pricePaise;
+// the balance is always due before dispatch.
+const quoteSchema = new Schema({
+    specs: { type: String, required: true, trim: true, maxlength: 4000 },
+    pricePaise: paise,
+    advancePaise: paise,
+    balancePaise: paise,
+    leadTime: {
+        minDays: { type: Number, required: true, min: 1, max: 365, validate: Number.isInteger },
+        maxDays: { type: Number, required: true, min: 1, max: 365, validate: Number.isInteger }
+    },
+    paymentTerms: { type: String, trim: true, maxlength: 500, default: null },
+    validUntil: { type: Date, required: true },
+    status: { type: String, enum: quoteStatuses, required: true, default: 'sent' },
+    createdAt: { type: Date, required: true },
+    decidedAt: { type: Date, default: null },
+    // The customer's saved address chosen on accept; the order snapshots it.
+    addressId: { type: Schema.Types.ObjectId, default: null },
+    declineReason: { type: String, trim: true, maxlength: 500, default: null }
 });
 
 // A customer's request for a custom part. Reference photos live in
@@ -33,6 +62,10 @@ const enquirySchema = new Schema({
     ownerNotes: {
         type: [noteSchema], default: [],
         validate: { validator: notes => notes.length <= maxOwnerNotes, message: 'Too many notes' }
+    },
+    quotes: {
+        type: [quoteSchema], default: [],
+        validate: { validator: quotes => quotes.length <= maxQuotes, message: 'Too many quotes' }
     },
     closedReason: { type: String, trim: true, maxlength: 500, default: null }
 }, { timestamps: true });

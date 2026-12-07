@@ -12659,7 +12659,8 @@
                       ],
                       "closedReason": null,
                       "createdAt": "2026-12-07T10:00:00.000Z",
-                      "updatedAt": "2026-12-07T10:00:00.000Z"
+                      "updatedAt": "2026-12-07T10:00:00.000Z",
+                      "quotes": []
                     }
                   },
                   "message": "Success",
@@ -12926,7 +12927,8 @@
                         ],
                         "closedReason": null,
                         "createdAt": "2026-12-07T10:00:00.000Z",
-                        "updatedAt": "2026-12-07T10:00:00.000Z"
+                        "updatedAt": "2026-12-07T10:00:00.000Z",
+                        "quotes": []
                       }
                     ],
                     "nextCursor": null
@@ -13109,7 +13111,8 @@
                       ],
                       "closedReason": null,
                       "createdAt": "2026-12-07T10:00:00.000Z",
-                      "updatedAt": "2026-12-07T10:00:00.000Z"
+                      "updatedAt": "2026-12-07T10:00:00.000Z",
+                      "quotes": []
                     }
                   },
                   "message": "Success",
@@ -13383,7 +13386,7 @@
             "sessionCookie": []
           }
         ],
-        "description": "Requires a signed-in customer session. Allowed while submitted or quoted. Repeating it returns 200. Send no request body.",
+        "description": "Requires a signed-in customer session. Allowed while the enquiry is open (submitted, quoted, declined or expired); a live quote becomes canceled. Repeating it returns 200. Send no request body.",
         "parameters": [
           {
             "name": "enquiryId",
@@ -13488,7 +13491,8 @@
                       ],
                       "closedReason": null,
                       "createdAt": "2026-12-07T10:00:00.000Z",
-                      "updatedAt": "2026-12-07T10:00:00.000Z"
+                      "updatedAt": "2026-12-07T10:00:00.000Z",
+                      "quotes": []
                     }
                   },
                   "message": "Success",
@@ -13590,7 +13594,7 @@
             }
           },
           "409": {
-            "description": "The enquiry is no longer submitted or quoted",
+            "description": "The enquiry is accepted, withdrawn or closed",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -13750,7 +13754,8 @@
                           "name": "Example Rider"
                         },
                         "createdAt": "2026-12-07T10:00:00.000Z",
-                        "updatedAt": "2026-12-07T10:00:00.000Z"
+                        "updatedAt": "2026-12-07T10:00:00.000Z",
+                        "latestQuoteStatus": null
                       }
                     ],
                     "nextCursor": null
@@ -13945,7 +13950,8 @@
                           "text": "Check tank badge clearance.",
                           "createdAt": "2026-12-07T11:00:00.000Z"
                         }
-                      ]
+                      ],
+                      "quotes": []
                     }
                   },
                   "message": "Success",
@@ -14360,7 +14366,8 @@
                           "text": "Check tank badge clearance.",
                           "createdAt": "2026-12-07T11:00:00.000Z"
                         }
-                      ]
+                      ],
+                      "quotes": []
                     }
                   },
                   "message": "Success",
@@ -14550,7 +14557,7 @@
             "sessionCookie": []
           }
         ],
-        "description": "Requires an owner session. Allowed while submitted or quoted; the reason is shown to the customer. Repeating it returns 200.",
+        "description": "Requires an owner session. Allowed while the enquiry is open (submitted, quoted, declined or expired); a live quote becomes canceled; the reason is shown to the customer. Repeating it returns 200.",
         "parameters": [
           {
             "name": "enquiryId",
@@ -14691,6 +14698,356 @@
                           "text": "Check tank badge clearance.",
                           "createdAt": "2026-12-07T11:00:00.000Z"
                         }
+                      ],
+                      "quotes": []
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Enquiry not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Enquiry not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The enquiry is accepted, withdrawn or closed",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "This enquiry can no longer be closed",
+                  "errors": [
+                    {
+                      "field": "enquiry",
+                      "message": "This enquiry can no longer be closed",
+                      "code": "enquiry_not_open"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner/enquiries/{enquiryId}/quotes": {
+      "post": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Send a quote",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Allowed while the enquiry is open. A live earlier quote becomes superseded and the enquiry becomes quoted. Shipping is included in the price; the balance is due before dispatch. An enquiry holds at most 20 quotes.",
+        "parameters": [
+          {
+            "name": "enquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnquiryQuoteInput"
+              },
+              "example": {
+                "specs": "Matte 2x2 twill radiator guard, 3 layers, stainless fixings.",
+                "pricePaise": 1234500,
+                "leadTime": {
+                  "minDays": 14,
+                  "maxDays": 21
+                },
+                "paymentTerms": "Balance before dispatch.",
+                "validUntil": "2026-12-21T10:00:00.000Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Enquiry with the new quote",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        201
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enquiry": {
+                          "$ref": "#/components/schemas/OwnerEnquiry"
+                        }
+                      },
+                      "required": [
+                        "enquiry"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 201,
+                  "data": {
+                    "enquiry": {
+                      "id": "6650a1b2c3d4e5f601234567",
+                      "status": "quoted",
+                      "bike": {
+                        "modelName": "Royal Enfield Continental GT 650",
+                        "year": 2023
+                      },
+                      "part": "Tank cover",
+                      "finish": "forged_gloss",
+                      "finishNote": null,
+                      "notes": "Match the stock tank lines.",
+                      "photos": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234568",
+                          "url": "/api/owner/enquiries/6650a1b2c3d4e5f601234567/photos/6650a1b2c3d4e5f601234568"
+                        }
+                      ],
+                      "closedReason": null,
+                      "createdAt": "2026-12-07T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z",
+                      "customer": {
+                        "name": "Example Rider",
+                        "email": "rider@example.com",
+                        "phone": null
+                      },
+                      "ownerNotes": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234569",
+                          "text": "Check tank badge clearance.",
+                          "createdAt": "2026-12-07T11:00:00.000Z"
+                        }
+                      ],
+                      "quotes": [
+                        {
+                          "id": "6650a1b2c3d4e5f60123456a",
+                          "status": "sent",
+                          "specs": "Matte 2x2 twill radiator guard, 3 layers, stainless fixings.",
+                          "currency": "INR",
+                          "shippingIncluded": true,
+                          "pricePaise": 1234500,
+                          "advancePaise": 617250,
+                          "balancePaise": 617250,
+                          "leadTime": {
+                            "minDays": 14,
+                            "maxDays": 21
+                          },
+                          "paymentTerms": "Balance before dispatch.",
+                          "validUntil": "2026-12-21T10:00:00.000Z",
+                          "createdAt": "2026-12-07T12:00:00.000Z",
+                          "decidedAt": null,
+                          "addressId": null,
+                          "declineReason": null
+                        }
                       ]
                     }
                   },
@@ -14793,7 +15150,7 @@
             }
           },
           "409": {
-            "description": "The enquiry is no longer submitted or quoted",
+            "description": "The enquiry is accepted, withdrawn or closed, holds 20 quotes, or changed concurrently",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -14809,11 +15166,756 @@
                 },
                 "example": {
                   "success": false,
-                  "message": "This enquiry can no longer be closed",
+                  "message": "This enquiry can no longer be quoted",
                   "errors": [
                     {
                       "field": "enquiry",
-                      "message": "This enquiry can no longer be closed",
+                      "message": "This enquiry can no longer be quoted",
+                      "code": "enquiry_not_open"
+                    },
+                    {
+                      "field": "enquiry",
+                      "message": "An enquiry holds at most 20 quotes",
+                      "code": "quotes_full"
+                    },
+                    {
+                      "field": "enquiry",
+                      "message": "The enquiry changed; reload it and try again",
+                      "code": "enquiry_changed"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/me/enquiries/{enquiryId}/quotes/{quoteId}/accept": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Accept a quote",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires a signed-in customer session. Accepts the enquiry's live quote before validUntil, with one of the customer's saved addresses for delivery. The enquiry becomes accepted. Repeating it with the same address returns 200.",
+        "parameters": [
+          {
+            "name": "enquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "quoteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "addressId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{24}$"
+                  }
+                },
+                "required": [
+                  "addressId"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "addressId": "6650a1b2c3d4e5f60123456b"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted enquiry",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enquiry": {
+                          "$ref": "#/components/schemas/Enquiry"
+                        }
+                      },
+                      "required": [
+                        "enquiry"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "enquiry": {
+                      "id": "6650a1b2c3d4e5f601234567",
+                      "status": "accepted",
+                      "bike": {
+                        "modelName": "Royal Enfield Continental GT 650",
+                        "year": 2023
+                      },
+                      "part": "Tank cover",
+                      "finish": "forged_gloss",
+                      "finishNote": null,
+                      "notes": "Match the stock tank lines.",
+                      "photos": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234568",
+                          "url": "/api/users/me/enquiries/6650a1b2c3d4e5f601234567/photos/6650a1b2c3d4e5f601234568"
+                        }
+                      ],
+                      "closedReason": null,
+                      "createdAt": "2026-12-07T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z",
+                      "quotes": [
+                        {
+                          "id": "6650a1b2c3d4e5f60123456a",
+                          "status": "accepted",
+                          "specs": "Matte 2x2 twill radiator guard, 3 layers, stainless fixings.",
+                          "currency": "INR",
+                          "shippingIncluded": true,
+                          "pricePaise": 1234500,
+                          "advancePaise": 617250,
+                          "balancePaise": 617250,
+                          "leadTime": {
+                            "minDays": 14,
+                            "maxDays": 21
+                          },
+                          "paymentTerms": "Balance before dispatch.",
+                          "validUntil": "2026-12-21T10:00:00.000Z",
+                          "createdAt": "2026-12-07T12:00:00.000Z",
+                          "decidedAt": "2026-12-08T09:00:00.000Z",
+                          "addressId": "6650a1b2c3d4e5f60123456b",
+                          "declineReason": null
+                        }
+                      ]
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Customer account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Customer account required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Enquiry, quote or saved address not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Quote not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The quote is no longer live, or was accepted with another address",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "This quote was replaced by a newer one",
+                  "errors": [
+                    {
+                      "field": "enquiry",
+                      "message": "This quote was replaced by a newer one",
+                      "code": "quote_superseded"
+                    },
+                    {
+                      "field": "enquiry",
+                      "message": "This quote has expired",
+                      "code": "quote_expired"
+                    },
+                    {
+                      "field": "enquiry",
+                      "message": "This quote was declined",
+                      "code": "quote_declined"
+                    },
+                    {
+                      "field": "enquiry",
+                      "message": "This quote was already accepted",
+                      "code": "quote_accepted"
+                    },
+                    {
+                      "field": "enquiry",
+                      "message": "This enquiry is no longer open",
+                      "code": "enquiry_not_open"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/me/enquiries/{enquiryId}/quotes/{quoteId}/decline": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Decline a quote",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires a signed-in customer session. Declines the live quote; the enquiry becomes declined and the owner can send a new quote. Send {} or an optional reason, which the owner sees. Repeating it returns 200.",
+        "parameters": [
+          {
+            "name": "enquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "quoteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              },
+              "example": {
+                "reason": "Over my budget for now."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Declined enquiry",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enquiry": {
+                          "$ref": "#/components/schemas/Enquiry"
+                        }
+                      },
+                      "required": [
+                        "enquiry"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "enquiry": {
+                      "id": "6650a1b2c3d4e5f601234567",
+                      "status": "declined",
+                      "bike": {
+                        "modelName": "Royal Enfield Continental GT 650",
+                        "year": 2023
+                      },
+                      "part": "Tank cover",
+                      "finish": "forged_gloss",
+                      "finishNote": null,
+                      "notes": "Match the stock tank lines.",
+                      "photos": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234568",
+                          "url": "/api/users/me/enquiries/6650a1b2c3d4e5f601234567/photos/6650a1b2c3d4e5f601234568"
+                        }
+                      ],
+                      "closedReason": null,
+                      "createdAt": "2026-12-07T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z",
+                      "quotes": [
+                        {
+                          "id": "6650a1b2c3d4e5f60123456a",
+                          "status": "declined",
+                          "specs": "Matte 2x2 twill radiator guard, 3 layers, stainless fixings.",
+                          "currency": "INR",
+                          "shippingIncluded": true,
+                          "pricePaise": 1234500,
+                          "advancePaise": 617250,
+                          "balancePaise": 617250,
+                          "leadTime": {
+                            "minDays": 14,
+                            "maxDays": 21
+                          },
+                          "paymentTerms": "Balance before dispatch.",
+                          "validUntil": "2026-12-21T10:00:00.000Z",
+                          "createdAt": "2026-12-07T12:00:00.000Z",
+                          "decidedAt": "2026-12-08T09:00:00.000Z",
+                          "addressId": null,
+                          "declineReason": "Over my budget for now."
+                        }
+                      ]
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Customer account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Customer account required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Enquiry or quote not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Quote not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The quote is no longer live",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "This quote was replaced by a newer one",
+                  "errors": [
+                    {
+                      "field": "enquiry",
+                      "message": "This quote was replaced by a newer one",
+                      "code": "quote_superseded"
+                    },
+                    {
+                      "field": "enquiry",
+                      "message": "This quote has expired",
+                      "code": "quote_expired"
+                    },
+                    {
+                      "field": "enquiry",
+                      "message": "This quote was declined",
+                      "code": "quote_declined"
+                    },
+                    {
+                      "field": "enquiry",
+                      "message": "This quote was already accepted",
+                      "code": "quote_accepted"
+                    },
+                    {
+                      "field": "enquiry",
+                      "message": "This enquiry is no longer open",
                       "code": "enquiry_not_open"
                     }
                   ]
@@ -16760,7 +17862,8 @@
               "expired",
               "withdrawn",
               "closed"
-            ]
+            ],
+            "description": "submitted, quoted, declined and expired are open: the owner can quote or close and the customer can withdraw. accepted, withdrawn and closed are final."
           },
           "bike": {
             "$ref": "#/components/schemas/EnquiryBike"
@@ -16809,6 +17912,14 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "quotes": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/EnquiryQuote"
+            },
+            "description": "Oldest first."
           }
         },
         "required": [
@@ -16822,7 +17933,8 @@
           "photos",
           "closedReason",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "quotes"
         ],
         "additionalProperties": false,
         "description": "A custom-part enquiry as its customer sees it. Owner notes are never included."
@@ -16867,7 +17979,8 @@
               "expired",
               "withdrawn",
               "closed"
-            ]
+            ],
+            "description": "submitted, quoted, declined and expired are open: the owner can quote or close and the customer can withdraw. accepted, withdrawn and closed are final."
           },
           "bike": {
             "$ref": "#/components/schemas/EnquiryBike"
@@ -16947,6 +18060,14 @@
               "$ref": "#/components/schemas/OwnerNote"
             },
             "description": "Internal; never shown to the customer."
+          },
+          "quotes": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/EnquiryQuote"
+            },
+            "description": "Oldest first."
           }
         },
         "required": [
@@ -16962,7 +18083,8 @@
           "createdAt",
           "updatedAt",
           "customer",
-          "ownerNotes"
+          "ownerNotes",
+          "quotes"
         ],
         "additionalProperties": false
       },
@@ -16983,7 +18105,8 @@
               "expired",
               "withdrawn",
               "closed"
-            ]
+            ],
+            "description": "submitted, quoted, declined and expired are open: the owner can quote or close and the customer can withdraw. accepted, withdrawn and closed are final."
           },
           "bike": {
             "$ref": "#/components/schemas/EnquiryBike"
@@ -17031,6 +18154,18 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "latestQuoteStatus": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "superseded",
+              "accepted",
+              "declined",
+              "expired",
+              "canceled"
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -17043,7 +18178,8 @@
           "noteCount",
           "customer",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "latestQuoteStatus"
         ],
         "additionalProperties": false
       },
@@ -17099,6 +18235,184 @@
               "format": "binary"
             },
             "description": "JPEG, PNG or WebP, at most 4 MiB and 16 megapixels each."
+          }
+        }
+      },
+      "EnquiryQuote": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "superseded",
+              "accepted",
+              "declined",
+              "expired",
+              "canceled"
+            ],
+            "description": "expired is applied when the quote is read or decided after validUntil; canceled when the enquiry is withdrawn or closed while the quote was live."
+          },
+          "specs": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "INR"
+            ]
+          },
+          "shippingIncluded": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Shipping is always included in pricePaise."
+          },
+          "pricePaise": {
+            "type": "integer",
+            "minimum": 10000
+          },
+          "advancePaise": {
+            "type": "integer",
+            "minimum": 5000,
+            "description": "Paid on acceptance."
+          },
+          "balancePaise": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "pricePaise − advancePaise; due before dispatch. 0 or at least 5000."
+          },
+          "leadTime": {
+            "type": "object",
+            "properties": {
+              "minDays": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 365
+              },
+              "maxDays": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 365
+              }
+            },
+            "required": [
+              "minDays",
+              "maxDays"
+            ],
+            "additionalProperties": false
+          },
+          "paymentTerms": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "addressId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "description": "Saved address chosen on accept.",
+            "nullable": true
+          },
+          "declineReason": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "specs",
+          "currency",
+          "shippingIncluded",
+          "pricePaise",
+          "advancePaise",
+          "balancePaise",
+          "leadTime",
+          "paymentTerms",
+          "validUntil",
+          "createdAt",
+          "decidedAt",
+          "addressId",
+          "declineReason"
+        ],
+        "additionalProperties": false
+      },
+      "EnquiryQuoteInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "specs",
+          "pricePaise",
+          "leadTime",
+          "validUntil"
+        ],
+        "properties": {
+          "specs": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "pricePaise": {
+            "type": "integer",
+            "minimum": 10000,
+            "maximum": 100000000,
+            "description": "Whole paise, shipping included."
+          },
+          "advancePaise": {
+            "type": "integer",
+            "minimum": 5000,
+            "description": "Defaults to half the price rounded up to whole paise. At most pricePaise; the remaining balance must be 0 or at least 5000."
+          },
+          "leadTime": {
+            "type": "object",
+            "properties": {
+              "minDays": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 365
+              },
+              "maxDays": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 365
+              }
+            },
+            "required": [
+              "minDays",
+              "maxDays"
+            ],
+            "additionalProperties": false
+          },
+          "paymentTerms": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "nullable": true
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "In the future and at most 90 days ahead."
           }
         }
       }

@@ -127,7 +127,7 @@ test('custom-order enquiries: customer submission, photos, owner inbox and notes
             assert.deepEqual({ ...first, id: undefined, photos: undefined, createdAt: undefined, updatedAt: undefined }, {
                 id: undefined, status: 'submitted', bike: { modelName: valid.modelName, year: 2023 }, part: 'Tank cover',
                 finish: 'other', finishNote: 'Satin clear over twill', notes: 'Match the stock tank lines.', photos: undefined,
-                closedReason: null, createdAt: undefined, updatedAt: undefined
+                quotes: [], closedReason: null, createdAt: undefined, updatedAt: undefined
             });
             assert.equal(first.photos.length, 2);
             assert.equal(first.photos[0].url, `/api/users/me/enquiries/${first.id}/photos/${first.photos[0].id}`);
@@ -176,7 +176,7 @@ test('custom-order enquiries: customer submission, photos, owner inbox and notes
             assert.deepEqual([newest.id, oldest.id], [second.id, first.id]);
             assert.deepEqual({ ...oldest, createdAt: undefined, updatedAt: undefined }, {
                 id: first.id, status: 'submitted', bike: { modelName: valid.modelName, year: 2023 }, part: 'Tank cover',
-                finish: 'other', photoCount: 2, noteCount: 0, customer: { name: 'Asha Rider' }, createdAt: undefined, updatedAt: undefined
+                finish: 'other', photoCount: 2, noteCount: 0, latestQuoteStatus: null, customer: { name: 'Asha Rider' }, createdAt: undefined, updatedAt: undefined
             });
             const paged = await request('/api/owner/enquiries?limit=1', { cookie: ownerCookie });
             const rest = await request(`/api/owner/enquiries?limit=1&cursor=${paged.body.data.nextCursor}`, { cookie: ownerCookie });

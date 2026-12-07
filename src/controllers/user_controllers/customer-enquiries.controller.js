@@ -7,6 +7,8 @@ import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { cursorFilter, cursorPage, newestFirst, pageLimit } from '../../utils/cursor-page.js';
 import { customerEnquiry } from '../../utils/enquiry-projections.js';
+import { expireQuotes, quoteConflict } from '../../utils/enquiry-quotes.js';
+import { User } from '../../models/user.model.js';
 import { decodedImageMime } from '../../utils/image-upload.js';
 import { errorKind, log } from '../../utils/logger.js';
 import { body, invalid, requireBodyless, text } from '../../utils/request-validation.js';
@@ -91,6 +93,7 @@ function enquiryId(req) {
 }
 
 async function ownedEnquiry(req) {
+    await expireQuotes({ _id: enquiryId(req), user: req.user._id });
     const enquiry = await Enquiry.findOne({ _id: enquiryId(req), user: req.user._id }).lean();
     if (!enquiry) throw new ApiError(404, 'Enquiry not found');
     return enquiry;
@@ -104,6 +107,7 @@ export const listEnquiries = asyncHandler(async (req, res) => {
     const limit = pageLimit(req.query.limit, 50, 20);
     const filter = { user: req.user._id };
     if (req.query.cursor !== undefined) filter.$or = cursorFilter(req.query.cursor);
+    await expireQuotes({ user: req.user._id });
     const rows = await Enquiry.find(filter).sort(newestFirst).limit(limit + 1).lean();
     const { page, nextCursor } = cursorPage(rows, limit);
     return respond(res, { enquiries: page.map(customerEnquiry), nextCursor });
@@ -128,8 +132,10 @@ export const getEnquiryPhoto = asyncHandler(async (req, res) =>
 export const withdrawEnquiry = asyncHandler(async (req, res) => {
     requireBodyless(req);
     const filter = { _id: enquiryId(req), user: req.user._id };
+    await expireQuotes(filter);
     const saved = await Enquiry.findOneAndUpdate({ ...filter, status: { $in: openEnquiryStatuses } },
-        { $set: { status: 'withdrawn' } }, { new: true }).lean();
+        { $set: { status: 'withdrawn', 'quotes.$[live].status': 'canceled' } },
+        { new: true, arrayFilters: [{ 'live.status': 'sent' }] }).lean();
     if (saved) {
         log('info', 'enquiry.withdrawn');
         return respond(res, { enquiry: customerEnquiry(saved) });
@@ -138,4 +144,52 @@ export const withdrawEnquiry = asyncHandler(async (req, res) => {
     if (current.status === 'withdrawn') return respond(res, { enquiry: customerEnquiry(current) });
     const message = 'This enquiry can no longer be withdrawn';
     throw new ApiError(409, message, [{ field: 'enquiry', message, code: 'enquiry_not_open' }]);
+});
+
+function quoteId(req) {
+    if (!objectId.test(req.params.quoteId)) invalid('quoteId', 'Must be a quote ID');
+    return req.params.quoteId.toLowerCase();
+}
+
+// Records the customer's decision on a live quote. The quote must still be
+// the enquiry's open quote and within its validity when the write lands.
+async function decideQuote(req, decision, fields, alreadyDone) {
+    const id = enquiryId(req);
+    const qid = quoteId(req);
+    const now = new Date();
+    await expireQuotes({ _id: id, user: req.user._id }, now);
+    const set = { status: decision, 'quotes.$.status': decision, 'quotes.$.decidedAt': now };
+    for (const [key, value] of Object.entries(fields)) set[`quotes.$.${key}`] = value;
+    const saved = await Enquiry.findOneAndUpdate({
+        _id: id, user: req.user._id, status: 'quoted',
+        quotes: { $elemMatch: { _id: qid, status: 'sent', validUntil: { $gt: now } } }
+    }, { $set: set }, { new: true, runValidators: true }).lean();
+    if (saved) {
+        log('info', `enquiry.quote_${decision}`);
+        return saved;
+    }
+    const current = await ownedEnquiry(req);
+    const quote = current.quotes?.find(entry => String(entry._id) === qid);
+    if (!quote) throw new ApiError(404, 'Quote not found');
+    if (quote.status === decision && alreadyDone(quote)) return current;
+    throw quoteConflict(current, quote);
+}
+
+export const acceptQuote = asyncHandler(async (req, res) => {
+    const { addressId } = body(req, ['addressId'], ['addressId']);
+    if (!objectId.test(addressId)) invalid('addressId', 'Must be an address ID');
+    const address = addressId.toLowerCase();
+    enquiryId(req);
+    quoteId(req);
+    const user = await User.findById(req.user._id).select('+savedAddresses').lean();
+    if (!user?.savedAddresses?.some(entry => String(entry._id) === address)) throw new ApiError(404, 'Address not found');
+    const saved = await decideQuote(req, 'accepted', { addressId: address }, quote => String(quote.addressId) === address);
+    return respond(res, { enquiry: customerEnquiry(saved) });
+});
+
+export const declineQuote = asyncHandler(async (req, res) => {
+    const input = body(req, ['reason']);
+    const declineReason = optional(input.reason, 'reason', 500);
+    const saved = await decideQuote(req, 'declined', { declineReason }, () => true);
+    return respond(res, { enquiry: customerEnquiry(saved) });
 });

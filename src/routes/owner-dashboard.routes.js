@@ -7,7 +7,7 @@ import {
 } from '../controllers/owner-products.controller.js';
 import { getOwnerOrder, listOwnerOrders, updateOwnerFulfillment } from '../controllers/owner-orders.controller.js';
 import {
-    addOwnerEnquiryNote, closeOwnerEnquiry, getOwnerEnquiry, getOwnerEnquiryPhoto, listOwnerEnquiries
+    addOwnerEnquiryNote, closeOwnerEnquiry, createOwnerQuote, getOwnerEnquiry, getOwnerEnquiryPhoto, listOwnerEnquiries
 } from '../controllers/owner-enquiries.controller.js';
 import { previewInstagram } from '../controllers/owner-instagram.controller.js';
 import { authenticate, authorize } from '../middlewares/authentication_middleware/authentication.middleware.js';
@@ -31,6 +31,7 @@ router.get('/enquiries/:enquiryId', authenticate, authorize(), getOwnerEnquiry);
 router.get('/enquiries/:enquiryId/photos/:photoId', authenticate, authorize(), getOwnerEnquiryPhoto);
 router.post('/enquiries/:enquiryId/notes', ownerWrite, jsonBody, addOwnerEnquiryNote);
 router.post('/enquiries/:enquiryId/close', ownerWrite, jsonBody, closeOwnerEnquiry);
+router.post('/enquiries/:enquiryId/quotes', ownerWrite, jsonBody, createOwnerQuote);
 router.post('/instagram/preview', browserMutation, authenticate, authorize(), jsonBody,
     rateLimit('instagram-preview', 15, 60_000), previewInstagram);
 
