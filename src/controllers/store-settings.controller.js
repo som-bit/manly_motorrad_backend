@@ -2,6 +2,7 @@ import { StoreSettings, storeDefaults } from '../models/store-settings.model.js'
 import { body, text, email, invalid } from '../utils/request-validation.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
+import { log } from '../utils/logger.js';
 
 const fields = Object.keys(storeDefaults);
 const publicSettings = value => Object.fromEntries(fields.map(field => [field, value?.[field] ?? storeDefaults[field]]));
@@ -39,5 +40,7 @@ export const updateStoreSettings = asyncHandler(async (req, res) => {
         if (error.code !== 11000) throw error;
         settings = await StoreSettings.findOneAndUpdate({ _id: 'store' }, { $set: updates }, { new: true, runValidators: true });
     }
+    // Field count only: the values are contact details and stay out of logs.
+    log('debug', 'store.settings_updated', { fieldCount: Object.keys(updates).length });
     res.json(new ApiResponse(200, publicSettings(settings), 'Store settings updated successfully'));
 });

@@ -2754,14 +2754,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/StoreSettings"
-                  },
-                  {
-                    "minProperties": 1
-                  }
-                ]
+                "$ref": "#/components/schemas/StoreSettingsPatch"
               }
             }
           }
@@ -12570,26 +12563,47 @@
         "type": "object",
         "properties": {
           "businessDisplayName": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
           },
           "supportEmail": {
             "type": "string",
-            "nullable": true
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true,
+            "description": "Trimmed and lowercased on save."
           },
           "whatsappNumber": {
             "type": "string",
-            "nullable": true
+            "pattern": "^\\+[1-9][0-9]{7,14}$",
+            "nullable": true,
+            "description": "International E.164 number, for example +919876543210."
           },
           "instagram": {
             "type": "string",
-            "nullable": true
+            "format": "uri",
+            "maxLength": 2048,
+            "nullable": true,
+            "description": "HTTPS URL on instagram.com or www.instagram.com, without credentials or port."
           },
           "youtube": {
             "type": "string",
-            "nullable": true
+            "format": "uri",
+            "maxLength": 2048,
+            "nullable": true,
+            "description": "HTTPS URL on youtube.com, www.youtube.com or youtu.be, without credentials or port."
           }
         },
-        "additionalProperties": false
+        "required": [
+          "businessDisplayName",
+          "supportEmail",
+          "whatsappNumber",
+          "instagram",
+          "youtube"
+        ],
+        "additionalProperties": false,
+        "description": "Public storefront contact settings. Unset contacts are null; businessDisplayName defaults to \"Manly Motorrad\"."
       },
       "CatalogProduct": {
         "type": "object",
@@ -14240,6 +14254,46 @@
           "pricePaise"
         ],
         "additionalProperties": false
+      },
+      "StoreSettingsPatch": {
+        "type": "object",
+        "properties": {
+          "businessDisplayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "supportEmail": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true,
+            "description": "Trimmed and lowercased on save."
+          },
+          "whatsappNumber": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{7,14}$",
+            "nullable": true,
+            "description": "International E.164 number, for example +919876543210."
+          },
+          "instagram": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "nullable": true,
+            "description": "HTTPS URL on instagram.com or www.instagram.com, without credentials or port."
+          },
+          "youtube": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "nullable": true,
+            "description": "HTTPS URL on youtube.com, www.youtube.com or youtu.be, without credentials or port."
+          }
+        },
+        "minProperties": 1,
+        "additionalProperties": false,
+        "description": "Send only the settings to change. null clears a contact; businessDisplayName cannot be cleared."
       }
     }
   }

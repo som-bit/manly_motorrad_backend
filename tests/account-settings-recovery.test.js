@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import net from 'node:net';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { app } from '../src/app.js';
@@ -111,6 +111,52 @@ test('password change, single-store settings and durable SMTP recovery', async t
                 assert.equal(result.body.message, 'Invalid request'); assert.ok(result.body.errors.length);
             }
             assert.equal((await request('/api/store-settings')).body.data.businessDisplayName, 'Parts Shop');
+        });
+        await t.test('store settings trace requests, normalize contacts and keep them out of logs', async () => {
+            const previousDebug = { MANLY_DEBUG: process.env.MANLY_DEBUG, MANLY_LOG_FORMAT: process.env.MANLY_LOG_FORMAT };
+            const logged = [];
+            const consoleLog = console.log, consoleError = console.error;
+            try {
+                Object.assign(process.env, { MANLY_DEBUG: '1', MANLY_LOG_FORMAT: 'json' });
+                console.log = (...args) => logged.push(args.join(' '));
+                console.error = (...args) => logged.push(args.join(' '));
+                const readId = randomUUID();
+                const read = await request('/api/store-settings', { headers: { 'X-Request-Id': readId } });
+                assert.equal(read.headers.get('x-request-id'), readId);
+                const generated = await request('/api/store-settings', { headers: { 'X-Request-Id': 'not-a-uuid' } });
+                assert.match(generated.headers.get('x-request-id'), /^[0-9a-f-]{36}$/);
+                assert.notEqual(generated.headers.get('x-request-id'), 'not-a-uuid');
+
+                const writeId = randomUUID();
+                const saved = await request('/api/store-settings', {
+                    method: 'PATCH', cookie: ownerCookie, headers: { 'X-Request-Id': writeId },
+                    body: { supportEmail: ' Help@Example.COM ', whatsappNumber: '+919812345678', instagram: 'https://instagram.com/manlymotorrad' }
+                });
+                assert.equal(saved.status, 200);
+                assert.equal(saved.headers.get('x-request-id'), writeId);
+                assert.equal(saved.headers.get('cache-control'), 'no-store');
+                assert.equal(saved.body.data.supportEmail, 'help@example.com');
+                assert.equal(saved.body.data.instagram, 'https://instagram.com/manlymotorrad');
+                assert.deepEqual((await request('/api/store-settings')).body.data, saved.body.data);
+
+                const denied = await request('/api/store-settings', { method: 'PATCH', cookie: customerCookie, headers: { 'X-Request-Id': writeId }, body: { supportEmail: null } });
+                assert.equal(denied.status, 403);
+                assert.equal(denied.headers.get('x-request-id'), writeId);
+                assert.equal((await request('/api/store-settings')).body.data.supportEmail, 'help@example.com');
+
+                const output = logged.join('\n');
+                assert.ok(output.includes('store.settings_updated'), 'debug events are emitted');
+                for (const value of ['help@example.com', 'Help@Example.COM', '9812345678', 'manlymotorrad']) {
+                    assert.equal(output.includes(value), false, 'log output leaked a store contact');
+                }
+            } finally {
+                console.log = consoleLog;
+                console.error = consoleError;
+                for (const [key, value] of Object.entries(previousDebug)) {
+                    if (value === undefined) delete process.env[key];
+                    else process.env[key] = value;
+                }
+            }
         });
         await t.test('password change guest denial, incorrect current password and existing validation', async () => {
             assert.equal((await change()).status, 401);
