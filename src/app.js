@@ -3,7 +3,6 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import mongoose from 'mongoose';
 import productRoutes from './routes/product_routes/product.routes.js';
-import categoriesRoutes from './routes/categories_routes/categories.routes.js';
 import userRoutes from './routes/user_routes/user.routes.js';
 import storeSettingsRoutes from './routes/store-settings.routes.js';
 import catalogRoutes from './routes/catalog_routes/catalog.routes.js';
@@ -20,6 +19,9 @@ import { createLocalMailAdapter } from './utils/recovery-mail.js';
 
 const app = express();
 app.disable('x-powered-by');
+// Paths match exactly: /api/Catalog/Products is not /api/catalog/products. Every
+// router is created with { caseSensitive: true } as well; tests enforce it.
+app.set('case sensitive routing', true);
 const apiDocs = process.env.NODE_ENV !== 'production' && process.env.ENABLE_SWAGGER === '1'
     ? (await import('./routes/api-docs.routes.js')).default : null;
 if (process.env.AUTH_MAIL_MODE === 'smtp') app.locals.recoveryMailer = createEnvironmentMailAdapter();
@@ -83,7 +85,6 @@ mountApi('/api/store-settings', storeSettingsRoutes);
 mountApi('/api/users', userRoutes);
 mountApi('/api/cart', guestCartRoutes);
 mountApi('/api/products', productRoutes);
-mountApi('/api/categories', categoriesRoutes);
 mountApi('/api/catalog/products', catalogRoutes);
 
 // Anything no route answered, inside or outside /api, is a JSON 404.

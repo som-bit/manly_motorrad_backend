@@ -10,7 +10,7 @@ import { previewInstagram } from '../controllers/owner-instagram.controller.js';
 import { authenticate, authorize } from '../middlewares/authentication_middleware/authentication.middleware.js';
 import { browserMutation, jsonBody, rateLimit } from '../middlewares/authentication_middleware/browser-security.middleware.js';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.get('/dashboard', authenticate, authorize(), getOwnerDashboard);
 const ownerWrite = [browserMutation, authenticate, authorize()];
 router.get('/products', authenticate, authorize(), listOwnerProducts);

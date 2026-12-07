@@ -71,6 +71,20 @@ test('unknown /api routes return 404 before authentication; wrong methods return
             }
         });
 
+        await t.test('mixed-case paths and retired routes are 404 for every role', async () => {
+            for (const [path, method] of [
+                ['/api/Catalog/Products', 'GET'], ['/api/catalog/Products/', 'GET'], ['/API/catalog/products', 'GET'],
+                ['/api/Store-Settings', 'GET'], ['/api/OWNER/orders', 'GET'], ['/api/users/ME', 'GET'], ['/api/Cart', 'GET'],
+                ['/api/users/Login', 'POST'], ['/api/webhooks/Razorpay', 'POST'],
+                ['/api/products/all', 'GET'], ['/api/products/test', 'GET'], ['/api/products/create', 'POST'],
+                ['/api/categories/create', 'POST'], ['/api/categories/delete/0123456789abcdef01234567', 'DELETE']
+            ]) {
+                expectNotFound(await request(path, { method }), `${method} ${path} guest`);
+                expectNotFound(await request(path, { method, cookie: ownerCookie, csrf: true }), `${method} ${path} owner`);
+            }
+            assert.equal((await request('/api/catalog/products/Bad_Slug')).status, 400, 'case in a parameter is data, not routing');
+        });
+
         await t.test('the API docs are 404 while disabled', async () => {
             for (const path of ['/api/docs', '/api/docs/openapi.json', '/api/docs/init.js']) {
                 expectNotFound(await request(path), path);

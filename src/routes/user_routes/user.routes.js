@@ -9,7 +9,7 @@ import { cancelOrder, getOrder, listOrders, resumeOrder, startPayment, verifyOrd
 import { authenticate, requireCustomer } from '../../middlewares/authentication_middleware/authentication.middleware.js';
 import { browserMutation, jsonBody, rateLimit } from '../../middlewares/authentication_middleware/browser-security.middleware.js';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 router.use(browserMutation);
 router.post('/register', jsonBody, rateLimit('register', 5, 3600000), createUser);

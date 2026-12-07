@@ -4,7 +4,7 @@ import swaggerAssets from 'swagger-ui-dist';
 
 const spec = readFileSync(new URL('../../docs/openapi.json', import.meta.url), 'utf8');
 const assets = swaggerAssets.getAbsoluteFSPath();
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');

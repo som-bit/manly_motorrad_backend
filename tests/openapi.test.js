@@ -1,23 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { apiMounts } from '../src/app.js';
+import { app, apiMounts } from '../src/app.js';
 import { listRoutes } from '../src/utils/api-routes.js';
 
 const spec = JSON.parse(readFileSync(new URL('../docs/openapi.json', import.meta.url), 'utf8'));
 const methods = ['get', 'put', 'post', 'delete', 'patch', 'head', 'options'];
 const key = (method, path) => `${method.toUpperCase()} ${path}`;
 
-// Legacy owner routes predating the documented contract. They stay mounted
-// for older clients until you decide to document or retire them. Remove an
-// entry here when its route is documented or deleted.
-const legacyUndocumented = new Set([
-    'GET /api/products/all',
-    'POST /api/products/create',
-    'GET /api/products/test',
-    'POST /api/categories/create',
-    'DELETE /api/categories/delete/{id}'
-]);
 // Documented routes registered on the app itself, outside the /api routers.
 const appLevel = new Set(['GET /healthz', 'GET /readyz']);
 
@@ -34,7 +24,7 @@ test('the OpenAPI document parses as OpenAPI 3.0', () => {
 test('every registered /api route is documented', () => {
     const missing = [...registered].filter(route => {
         const [method, path] = route.split(' ');
-        return !legacyUndocumented.has(route) && !spec.paths[path]?.[method.toLowerCase()];
+        return !spec.paths[path]?.[method.toLowerCase()];
     });
     assert.deepEqual(missing, [], 'add these routes to docs/openapi.json');
 });
@@ -45,11 +35,17 @@ test('every documented operation is a registered route', () => {
     assert.deepEqual(stale, [], 'these documented operations have no route');
 });
 
-test('the legacy allow-list only names routes that are still registered and undocumented', () => {
-    for (const route of legacyUndocumented) {
-        assert.ok(registered.has(route), `${route} is no longer registered; remove it from the allow-list`);
-        const [method, path] = route.split(' ');
-        assert.equal(spec.paths[path]?.[method.toLowerCase()], undefined, `${route} is now documented; remove it from the allow-list`);
+test('routing is case-sensitive in the app and every mounted router', () => {
+    assert.equal(app.enabled('case sensitive routing'), true);
+    for (const [prefix, router] of apiMounts) {
+        assert.equal(router.caseSensitive, true, `${prefix} router must be created with { caseSensitive: true }`);
+    }
+});
+
+test('retired legacy owner routes stay unregistered', () => {
+    for (const route of ['GET /api/products/all', 'POST /api/products/create', 'GET /api/products/test',
+        'POST /api/categories/create', 'DELETE /api/categories/delete/{id}']) {
+        assert.equal(registered.has(route), false, `${route} was retired`);
     }
 });
 

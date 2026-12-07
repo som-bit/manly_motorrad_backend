@@ -1,12 +1,11 @@
 // Route table for the /api routers, read from their Express 4 route layers so
 // it always matches what is actually registered. mounts is [prefix, router][].
 
+// Routing is case-sensitive (see app.js), so prefixes compare exactly.
 function routerPath(mounts, path) {
-    const lower = path.toLowerCase();
     const matches = [];
     for (const [prefix, router] of mounts) {
-        const base = prefix.toLowerCase();
-        if (lower !== base && !lower.startsWith(base + '/')) continue;
+        if (path !== prefix && !path.startsWith(prefix + '/')) continue;
         matches.push([router, path.slice(prefix.length) || '/']);
     }
     return matches;

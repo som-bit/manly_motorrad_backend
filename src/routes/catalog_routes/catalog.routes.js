@@ -4,7 +4,7 @@ import { getCatalogueImage } from '../../controllers/catalog_controllers/catalog
 
 import { listProductReviews } from '../../controllers/catalog_controllers/product-reviews.controller.js';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.get('/', listCatalogProducts);
 router.get('/:slug/image', getCatalogueImage);
 router.get('/:slug/reviews', listProductReviews);

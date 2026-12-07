@@ -159,7 +159,7 @@ test('public catalogue through real HTTP and isolated MongoDB', async t => {
             }
         });
         await t.test('existing list and owner writes retain guest and role protection', async () => {
-            assert.equal((await request('/api/products/all')).status, 401);
+            assert.equal((await request('/api/owner/products')).status, 401);
             const headers = { Origin: 'http://localhost:3000', 'X-Requested-With': 'manly-storefront' };
             const registration = await fetch(origin + '/api/users/register', {
                 method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
@@ -168,10 +168,10 @@ test('public catalogue through real HTTP and isolated MongoDB', async t => {
             });
             assert.equal(registration.status, 201);
             const cookie = registration.headers.getSetCookie()[0].split(';')[0];
-            assert.equal((await request('/api/products/all', { headers: { Cookie: cookie } })).status, 403);
+            assert.equal((await request('/api/owner/products', { headers: { Cookie: cookie } })).status, 403);
             for (const [path, method] of [
-                ['/api/products/create', 'POST'], ['/api/products/delete/' + demo._id, 'DELETE'],
-                ['/api/categories/create', 'POST'], ['/api/categories/delete/' + category._id, 'DELETE']
+                ['/api/products/publish', 'POST'], ['/api/products/delete/' + demo._id, 'DELETE'],
+                ['/api/owner/products/' + demo._id, 'PATCH'], ['/api/owner/products/' + demo._id, 'DELETE']
             ]) {
                 assert.equal((await request(path, { method, headers })).status, 401);
                 assert.equal((await request(path, { method, headers: { ...headers, Cookie: cookie } })).status, 403);

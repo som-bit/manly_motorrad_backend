@@ -171,15 +171,15 @@ test('customer/owner auth through a same-origin proxy and disposable MongoDB', a
             expectError(await request('/api/users/me'), 401, 'Authentication required');
             expectError(await request('/api/users/me', { cookie: 'manly_session=malformed' }), 401, 'Authentication required');
             const bearer = jwt.sign({ _id: customerId, isAdmin: true }, 'legacy-test-secret');
-            expectError(await request('/api/products/all', { headers: { Authorization: `Bearer ${bearer}` } }), 401, 'Authentication required');
+            expectError(await request('/api/owner/products', { headers: { Authorization: `Bearer ${bearer}` } }), 401, 'Authentication required');
         });
         await run('customers cannot access any owner route or mutate owner data', async () => {
             const category = await Categories.create({ name: 'Protected category' });
             const product = await Product.create({ name: 'Protected product', category: category._id, price: 0, stock: 0 });
             for (const [path, method] of [
-                ['/api/products/all', 'GET'], ['/api/products/create', 'POST'],
-                [`/api/products/delete/${product._id}`, 'DELETE'], ['/api/categories/create', 'POST'],
-                [`/api/categories/delete/${category._id}`, 'DELETE']
+                ['/api/owner/products', 'GET'], [`/api/owner/products/${product._id}`, 'PATCH'],
+                [`/api/owner/products/${product._id}`, 'DELETE'], [`/api/products/delete/${product._id}`, 'DELETE'],
+                ['/api/products/publish', 'POST']
             ]) {
                 expectError(await request(path, { method }), 401, 'Authentication required');
                 expectError(await request(path, { method, cookie: customerCookie }), 403, 'You do not have permission to perform this action');
@@ -199,27 +199,26 @@ test('customer/owner auth through a same-origin proxy and disposable MongoDB', a
             const result = await login('owner', 'owner-password');
             assert.equal(result.body.data.user.role, 'owner');
             ownerCookie = result.cookie;
-            assert.equal((await request('/api/products/all', { cookie: ownerCookie })).status, 200);
+            assert.equal((await request('/api/owner/products', { cookie: ownerCookie })).status, 200);
             const stored = await User.findById(customerId).select('+password');
             assert.equal(stored.password, customerHash);
         });
-        await run('owner CRUD sends correct envelopes and errors instead of hanging', async () => {
-            const create = await request('/api/categories/create', { method: 'POST', cookie: ownerCookie, body: { name: 'Owner created' } });
-            assert.equal(create.status, 201);
-            assert.equal(create.body.statusCode, 201);
-            assert.equal(create.body.message, 'Category created successfully');
-            expectError(await request('/api/categories/create', { method: 'POST', cookie: ownerCookie, body: { name: 'Owner created' } }), 400, 'Category with this name already exists');
-            expectError(await request('/api/products/create', { method: 'POST', cookie: ownerCookie, body: {} }), 400, 'Product name is required');
+        await run('retired legacy owner routes are gone; the deprecated delete still validates', async () => {
+            const category = await Categories.create({ name: 'Retired route category' });
+            for (const [path, method, body] of [
+                ['/api/products/all', 'GET'], ['/api/products/test', 'GET'], ['/api/products/create', 'POST', {}],
+                ['/api/categories/create', 'POST', { name: 'Owner created' }], [`/api/categories/delete/${category._id}`, 'DELETE']
+            ]) {
+                expectError(await request(path, { method, body }), 404, 'Not found');
+                expectError(await request(path, { method, body, cookie: ownerCookie }), 404, 'Not found');
+            }
+            assert.ok(await Categories.findById(category._id));
+            assert.equal(await Categories.countDocuments({ name: 'Owner created' }), 0);
             expectError(await request('/api/products/delete/bad', { method: 'DELETE', cookie: ownerCookie }), 400, 'Invalid product ID');
-            expectError(await request('/api/categories/delete/bad', { method: 'DELETE', cookie: ownerCookie }), 400, 'Invalid category ID');
-            const removed = await request(`/api/categories/delete/${create.body.data._id}`, { method: 'DELETE', cookie: ownerCookie });
-            assert.equal(removed.status, 200);
-            assert.deepEqual(removed.body, { statusCode: 200, data: null, message: 'Category deleted successfully', success: true });
-            expectError(await request(`/api/categories/delete/${create.body.data._id}`, { method: 'DELETE', cookie: ownerCookie }), 404, 'Category not found');
         });
         await run('current database role is enforced without trusting old cookie claims', async () => {
             await User.updateOne({ _id: ownerId }, { $set: { isAdmin: false } });
-            expectError(await request('/api/products/all', { cookie: ownerCookie }), 403, 'You do not have permission to perform this action');
+            expectError(await request('/api/owner/products', { cookie: ownerCookie }), 403, 'You do not have permission to perform this action');
             assert.equal((await request('/api/users/me', { cookie: ownerCookie })).body.data.user.role, 'customer');
             await provisionOwner(ownerId);
         });
