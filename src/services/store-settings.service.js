@@ -3,17 +3,26 @@ import { recordAudit } from './audit.service.js';
 import { defaultLowStockThreshold } from './inventory.service.js';
 
 // Owner-only settings. Public settings stay on /api/store-settings.
-export const ownerSettingDefaults = Object.freeze({ lowStockThreshold: defaultLowStockThreshold });
+export const invoiceDefaults = Object.freeze({
+    legalName: null, gstin: null, addressLines: [], stateCode: null, email: null, phone: null,
+    hsnCode: null, shippingSac: null, gstRatePercent: null, prefix: 'MM', terms: null
+});
+export const ownerSettingDefaults = Object.freeze({ lowStockThreshold: defaultLowStockThreshold, invoice: invoiceDefaults });
 const ownerFields = Object.keys(ownerSettingDefaults);
 
 function ownerView(settings) {
-    return Object.fromEntries(ownerFields.map(field => [field, settings?.[field] ?? ownerSettingDefaults[field]]));
+    const invoice = settings?.invoice ?? {};
+    return {
+        lowStockThreshold: settings?.lowStockThreshold ?? defaultLowStockThreshold,
+        invoice: Object.fromEntries(Object.entries(invoiceDefaults).map(([key, value]) => [key, invoice[key] ?? value]))
+    };
 }
 
 export async function getOwnerSettings() {
     return ownerView(await StoreSettings.findById('store').select(ownerFields.join(' ')).lean());
 }
 
+// updates uses dotted paths for invoice fields, e.g. { 'invoice.gstin': ... }.
 export async function updateOwnerSettings(actor, updates) {
     let settings;
     const options = { new: true, runValidators: true };

@@ -33,8 +33,15 @@ every run and time zone tried; it was hardened against the IST-midnight race.
   reservation transaction and released on cancel, `Order.discountPaise` + `coupon`,
   public `GET /api/checkout/offers`.
 
+- M5 invoices: `Invoice` (immutable, numbered PREFIX/FY/000001 via `Counter` in a
+  transaction, no gaps), GST lines (CGST+SGST intra-state, IGST otherwise, from
+  `utils/gst.js`), discount allocation, shipping line, invoice settings under
+  `PATCH /api/owner/settings { invoice }`, JSON + PDF for customers and owner, packing
+  slips, owner invoice list. PDF writer `utils/pdf.js` (no dependency).
+- Security fix: coupon attempts rate limited; private coupon windows hidden.
+
 ## In progress
-- M5 invoices
+- M6 after-sales
 
 ## Next (priority order)
 1. Custom orders: status history, owner notes, owner cancel (+refund record), search

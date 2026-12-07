@@ -45,3 +45,12 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     explainable. A rejected code is a 409 with a machine-readable reason; the quote does
     not silently drop it. "Offers" are public coupons listed at `/api/checkout/offers`;
     there are no automatic code-less promotions yet.
+13. **Invoices are issued lazily** on first request for a paid order (or a fully paid
+    custom order) rather than inside the payment transaction, which keeps the
+    payment path unchanged. Issuing is idempotent (unique source index) and numbering
+    is gap-free per financial year (counter + invoice in one transaction).
+14. **GST.** Prices are tax-inclusive (`CHECKOUT_PRICE_MODE=final_inr`). The rate, HSN and
+    SAC are owner settings and default to none: no tax rate is assumed, because the rate
+    for these parts is the owner's call with their accountant. With no rate, invoices show
+    no tax breakdown. Place of supply comes from the delivery state; an unrecognised
+    state is treated as inter-state (IGST). Credit notes for refunds are not built yet.

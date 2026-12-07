@@ -10,6 +10,7 @@ import {
     getCustomOrder, listCustomOrders, resumeCustomOrderPayment, verifyCustomOrderPayment
 } from '../../controllers/user_controllers/customer-custom-orders.controller.js';
 import { cancelOrder, getOrder, listOrders, resumeOrder, startPayment, verifyOrder } from '../../controllers/user_controllers/customer-orders.controller.js';
+import { customerCustomOrderInvoice, customerOrderInvoice } from '../../controllers/invoices.controller.js';
 import { authenticate, requireCustomer } from '../../middlewares/authentication_middleware/authentication.middleware.js';
 import { browserMutation, couponAttemptLimit, jsonBody, rateLimit } from '../../middlewares/authentication_middleware/browser-security.middleware.js';
 
@@ -41,6 +42,8 @@ router.post('/me/checkout/quote', customerOnly, jsonBody, rateLimit('checkout-qu
 router.post('/me/checkout/payment', customerOnly, jsonBody, rateLimit('checkout-payment', 20, 60_000), couponAttemptLimit(), startPayment);
 router.get('/me/orders', customerOnly, listOrders);
 router.get('/me/orders/:orderId', customerOnly, getOrder);
+router.get('/me/orders/:orderId/invoice', customerOnly, customerOrderInvoice.json);
+router.get('/me/orders/:orderId/invoice/pdf', customerOnly, customerOrderInvoice.pdf);
 router.post('/me/orders/:orderId/resume', customerOnly, resumeOrder);
 router.post('/me/orders/:orderId/verify', customerOnly, jsonBody, verifyOrder);
 router.post('/me/orders/:orderId/cancel', customerOnly, cancelOrder);
@@ -53,6 +56,8 @@ router.post('/me/enquiries/:enquiryId/quotes/:quoteId/accept', customerOnly, jso
 router.post('/me/enquiries/:enquiryId/quotes/:quoteId/decline', customerOnly, jsonBody, declineQuote);
 router.get('/me/custom-orders', customerOnly, listCustomOrders);
 router.get('/me/custom-orders/:customOrderId', customerOnly, getCustomOrder);
+router.get('/me/custom-orders/:customOrderId/invoice', customerOnly, customerCustomOrderInvoice.json);
+router.get('/me/custom-orders/:customOrderId/invoice/pdf', customerOnly, customerCustomOrderInvoice.pdf);
 router.post('/me/custom-orders/:customOrderId/payments/:stage/resume', customerOnly, resumeCustomOrderPayment);
 router.post('/me/custom-orders/:customOrderId/payments/:stage/verify', customerOnly, jsonBody, verifyCustomOrderPayment);
 router.get('/me/reviews/:slug', customerOnly, getOwnReview);

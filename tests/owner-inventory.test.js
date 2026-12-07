@@ -172,7 +172,7 @@ test('owner inventory: editor, gallery, categories, collections, stock history a
         await t.test('the low-stock threshold is configurable per store and per product', async () => {
             await assertOwnerGuards(ctx, '/api/owner/settings');
             await assertOwnerGuards(ctx, '/api/owner/settings', { method: 'PATCH', body: { lowStockThreshold: 2 } });
-            assert.deepEqual((await owner('/api/owner/settings')).body.data.settings, { lowStockThreshold: 5 });
+            assert.equal((await owner('/api/owner/settings')).body.data.settings.lowStockThreshold, 5);
             for (const body of [{}, { lowStockThreshold: -1 }, { lowStockThreshold: 'x' }, { supportEmail: 'a@b.co' }]) {
                 assert.equal((await send('PATCH', '/api/owner/settings', body)).status, 400, JSON.stringify(body));
             }
@@ -186,7 +186,7 @@ test('owner inventory: editor, gallery, categories, collections, stock history a
             assert.deepEqual(await lowStock(), [], 'stock 6 is above the store default of 5');
             assert.equal(await dashboardCount(), 0);
             const updated = await send('PATCH', '/api/owner/settings', { lowStockThreshold: 10 });
-            assert.deepEqual(updated.body.data.settings, { lowStockThreshold: 10 });
+            assert.equal(updated.body.data.settings.lowStockThreshold, 10);
             assert.deepEqual(await lowStock(), ['forged-tank-cover']);
             assert.equal(await dashboardCount(), 1);
             const publicSettings = (await request('/api/store-settings')).body.data;

@@ -18,6 +18,9 @@ import { getOwnerOrder, listOwnerOrders, updateOwnerFulfillment } from '../contr
 import {
     addOwnerEnquiryNote, closeOwnerEnquiry, createOwnerQuote, getOwnerEnquiry, getOwnerEnquiryPhoto, listOwnerEnquiries
 } from '../controllers/owner-enquiries.controller.js';
+import {
+    listOwnerInvoices, ownerCustomOrderInvoice, ownerCustomOrderPackingSlip, ownerOrderInvoice, ownerOrderPackingSlip
+} from '../controllers/invoices.controller.js';
 import { previewInstagram } from '../controllers/owner-instagram.controller.js';
 import { createOwnerCoupon, getOwnerCoupon, listOwnerCoupons, updateOwnerCoupon } from '../controllers/owner-coupons.controller.js';
 import { authenticate, authorize } from '../middlewares/authentication_middleware/authentication.middleware.js';
@@ -58,6 +61,13 @@ router.get('/settings', ownerRead, getOwnerStoreSettings);
 router.patch('/settings', ownerWrite, jsonBody, updateOwnerStoreSettings);
 router.get('/orders', authenticate, authorize(), listOwnerOrders);
 router.get('/orders/:orderId', authenticate, authorize(), getOwnerOrder);
+router.get('/orders/:orderId/invoice', ownerRead, ownerOrderInvoice.json);
+router.get('/orders/:orderId/invoice/pdf', ownerRead, ownerOrderInvoice.pdf);
+router.get('/orders/:orderId/packing-slip', ownerRead, ownerOrderPackingSlip);
+router.get('/custom-orders/:customOrderId/invoice', ownerRead, ownerCustomOrderInvoice.json);
+router.get('/custom-orders/:customOrderId/invoice/pdf', ownerRead, ownerCustomOrderInvoice.pdf);
+router.get('/custom-orders/:customOrderId/packing-slip', ownerRead, ownerCustomOrderPackingSlip);
+router.get('/invoices', ownerRead, listOwnerInvoices);
 router.patch('/orders/:orderId/fulfillment', browserMutation, authenticate, authorize(), jsonBody, updateOwnerFulfillment);
 router.get('/custom-orders', authenticate, authorize(), listOwnerCustomOrders);
 router.get('/custom-orders/:customOrderId', authenticate, authorize(), getOwnerCustomOrder);

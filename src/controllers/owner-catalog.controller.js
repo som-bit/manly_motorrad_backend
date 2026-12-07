@@ -10,7 +10,8 @@ import { getOwnerSettings, updateOwnerSettings } from '../services/store-setting
 import { ApiError } from '../utils/api_error.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
-import { body, invalid, objectIdParam, requireBodyless, text } from '../utils/request-validation.js';
+import { body, email, invalid, objectIdParam, requireBodyless, text } from '../utils/request-validation.js';
+import { gstinPattern, gstStates } from '../utils/gst.js';
 
 const respond = (res, data, status = 200) => res.status(status).json(new ApiResponse(status, data));
 
@@ -150,10 +151,49 @@ export const reorderOwnerProductImages = asyncHandler(async (req, res) => {
 // Owner settings
 export const getOwnerStoreSettings = asyncHandler(async (req, res) =>
     respond(res, { settings: await getOwnerSettings() }));
+export const gstRates = [0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 12, 18, 28];
+
+function invoiceSettingsInput(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('invoice', 'Must be an object');
+    const out = {};
+    const nullableText = (key, max) => value[key] === null ? null : text(value[key], `invoice.${key}`, max);
+    for (const key of Object.keys(value)) {
+        const field = `invoice.${key}`;
+        if (key === 'legalName') out[field] = nullableText(key, 200);
+        else if (key === 'terms') out[field] = nullableText(key, 1000);
+        else if (key === 'phone') out[field] = nullableText(key, 20);
+        else if (key === 'email') out[field] = value.email === null ? null : email(value.email, field);
+        else if (key === 'gstin') {
+            const gstin = value.gstin === null ? null : text(value.gstin, field, 15).toUpperCase();
+            if (gstin && !gstinPattern.test(gstin)) invalid(field, 'Must be a 15-character GSTIN');
+            out[field] = gstin;
+        } else if (key === 'stateCode') {
+            if (value.stateCode !== null && !Object.hasOwn(gstStates, value.stateCode)) invalid(field, 'Must be a two-digit GST state code');
+            out[field] = value.stateCode;
+        } else if (key === 'hsnCode' || key === 'shippingSac') {
+            if (value[key] !== null && (typeof value[key] !== 'string' || !/^[0-9]{4,8}$/.test(value[key]))) invalid(field, 'Use 4 to 8 digits, or null');
+            out[field] = value[key];
+        } else if (key === 'gstRatePercent') {
+            if (value.gstRatePercent !== null && !gstRates.includes(value.gstRatePercent)) invalid(field, `Use one of ${gstRates.join(', ')}, or null`);
+            out[field] = value.gstRatePercent;
+        } else if (key === 'prefix') {
+            if (typeof value.prefix !== 'string' || !/^[A-Z0-9]{1,8}$/.test(value.prefix)) invalid(field, 'Use 1 to 8 capital letters or digits');
+            out[field] = value.prefix;
+        } else if (key === 'addressLines') {
+            if (!Array.isArray(value.addressLines) || value.addressLines.length > 5) invalid(field, 'Use at most 5 lines');
+            out[field] = value.addressLines.map((line, index) => text(line, `${field}.${index}`, 200));
+        } else invalid(field, 'Unsupported field');
+    }
+    const gstin = out['invoice.gstin'], stateCode = out['invoice.stateCode'];
+    if (gstin && stateCode && gstin.slice(0, 2) !== stateCode) invalid('invoice.stateCode', 'Must match the GSTIN state');
+    return out;
+}
+
 export const updateOwnerStoreSettings = asyncHandler(async (req, res) => {
-    const input = body(req, ['lowStockThreshold']);
+    const input = body(req, ['lowStockThreshold', 'invoice']);
     if (!Object.keys(input).length) invalid('body', 'At least one setting is required');
     const updates = {};
     if ('lowStockThreshold' in input) updates.lowStockThreshold = whole(input.lowStockThreshold, 'lowStockThreshold', 0, 100000);
+    if ('invoice' in input) Object.assign(updates, invoiceSettingsInput(input.invoice));
     return respond(res, { settings: await updateOwnerSettings(req.user, updates) });
 });
