@@ -1,10 +1,16 @@
 import { Router } from 'express';
 import { getOwnerDashboard } from '../controllers/owner-dashboard.controller.js';
-import { updateProductStock } from '../controllers/owner-inventory.controller.js';
+import { getProductStockHistory, updateProductStock } from '../controllers/owner-inventory.controller.js';
 import {
-    archiveOwnerProduct, getOwnerProduct, listOwnerProducts, setOwnerProductPublication, updateOwnerProduct,
+    archiveOwnerProduct, createOwnerProduct, getOwnerProduct, listOwnerProducts, setOwnerProductPublication, updateOwnerProduct,
     updateOwnerProductPrice
 } from '../controllers/owner-products.controller.js';
+import {
+    addOwnerProductImage, createOwnerCategory, createOwnerCollection, deleteOwnerCategory, deleteOwnerCollection,
+    getCollectionForOwner, getOwnerStoreSettings, listCollectionsForOwner, listOwnerCategories, readProductImageUpload,
+    removeOwnerProductImage, reorderOwnerProductImages, setOwnerCollectionProducts, updateOwnerCategory,
+    updateOwnerCollection, updateOwnerProductImage, updateOwnerStoreSettings
+} from '../controllers/owner-catalog.controller.js';
 import {
     addOwnerCustomOrderNote, cancelOwnerCustomOrder, getOwnerCustomOrder, listOwnerCustomOrders, updateOwnerCustomOrderStatus
 } from '../controllers/owner-custom-orders.controller.js';
@@ -19,13 +25,32 @@ import { browserMutation, jsonBody, rateLimit } from '../middlewares/authenticat
 const router = Router({ caseSensitive: true });
 router.get('/dashboard', authenticate, authorize(), getOwnerDashboard);
 const ownerWrite = [browserMutation, authenticate, authorize()];
+const ownerRead = [authenticate, authorize()];
 router.get('/products', authenticate, authorize(), listOwnerProducts);
+router.post('/products', ownerWrite, jsonBody, createOwnerProduct);
 router.get('/products/:productId', authenticate, authorize(), getOwnerProduct);
 router.patch('/products/:productId', ownerWrite, jsonBody, updateOwnerProduct);
 router.delete('/products/:productId', ownerWrite, archiveOwnerProduct);
 router.patch('/products/:productId/publication', ownerWrite, jsonBody, setOwnerProductPublication);
 router.patch('/products/:productId/price', ownerWrite, jsonBody, updateOwnerProductPrice);
 router.patch('/products/:productId/stock', ownerWrite, jsonBody, updateProductStock);
+router.get('/products/:productId/stock-history', ownerRead, getProductStockHistory);
+router.post('/products/:productId/images', ownerWrite, rateLimit('owner-upload', 60, 60_000), readProductImageUpload, addOwnerProductImage);
+router.put('/products/:productId/images/order', ownerWrite, jsonBody, reorderOwnerProductImages);
+router.patch('/products/:productId/images/:imageId', ownerWrite, jsonBody, updateOwnerProductImage);
+router.delete('/products/:productId/images/:imageId', ownerWrite, removeOwnerProductImage);
+router.get('/categories', ownerRead, listOwnerCategories);
+router.post('/categories', ownerWrite, jsonBody, createOwnerCategory);
+router.patch('/categories/:categoryId', ownerWrite, jsonBody, updateOwnerCategory);
+router.delete('/categories/:categoryId', ownerWrite, deleteOwnerCategory);
+router.get('/collections', ownerRead, listCollectionsForOwner);
+router.post('/collections', ownerWrite, jsonBody, createOwnerCollection);
+router.get('/collections/:collectionId', ownerRead, getCollectionForOwner);
+router.patch('/collections/:collectionId', ownerWrite, jsonBody, updateOwnerCollection);
+router.delete('/collections/:collectionId', ownerWrite, deleteOwnerCollection);
+router.put('/collections/:collectionId/products', ownerWrite, jsonBody, setOwnerCollectionProducts);
+router.get('/settings', ownerRead, getOwnerStoreSettings);
+router.patch('/settings', ownerWrite, jsonBody, updateOwnerStoreSettings);
 router.get('/orders', authenticate, authorize(), listOwnerOrders);
 router.get('/orders/:orderId', authenticate, authorize(), getOwnerOrder);
 router.patch('/orders/:orderId/fulfillment', browserMutation, authenticate, authorize(), jsonBody, updateOwnerFulfillment);

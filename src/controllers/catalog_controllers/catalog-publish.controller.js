@@ -1,12 +1,15 @@
 import multer from 'multer';
 import { Product } from '../../models/product.models.js';
-import { Categories } from '../../models/categories.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { canonicalInstagramUrl, instagramUrlError } from '../../utils/instagram-url.js';
 import { log } from '../../utils/logger.js';
 import { decodedImageMime } from '../../utils/image-upload.js';
+import { keyFor } from '../../utils/slug.js';
+import { findOrCreateCategory } from '../../services/category.service.js';
+
+export { keyFor, findOrCreateCategory };
 
 const publishFields = ['name', 'category', 'description', 'model', 'availability', 'stock', 'price', 'minDays', 'maxDays', 'alt',
     'instagramUrl', 'instagramCredit', 'instagramEmbedEnabled'];
@@ -21,19 +24,6 @@ export function readCatalogueUpload(req, res, next) {
         const code = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
         next(new ApiError(code, code === 413 ? 'Photo must be 4 MiB or smaller' : 'Invalid product upload'));
     });
-}
-
-// Two simultaneous writes may introduce the same new category.
-export async function findOrCreateCategory(name) {
-    try {
-        return await Categories.findOneAndUpdate({ name },
-            { $setOnInsert: { name } }, { upsert: true, new: true, runValidators: true });
-    } catch (error) {
-        if (error.code !== 11000) throw error;
-        const category = await Categories.findOne({ name });
-        if (!category) throw error;
-        return category;
-    }
 }
 
 function fieldError(field, message) {
@@ -73,10 +63,6 @@ function whole(body, key, max) {
     return Number(value);
 }
 
-export function keyFor(value) {
-    return value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '')
-        .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
 
 async function imageType(bytes) {
     if (!bytes?.length) fieldError('photo', 'Upload a JPEG, PNG, or WebP photo');
@@ -145,6 +131,7 @@ export const getCatalogueImage = asyncHandler(async (req, res) => {
         .select('slug +catalogueImage');
     const image = product?.catalogueImage;
     if (!image?.bytes) throw new ApiError(404, 'Photo not found');
-    res.set('Content-Type', image.mime).set('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Content-Type', image.mime);
+    res.set('X-Content-Type-Options', 'nosniff')
         .set('Cache-Control', 'no-store').send(image.bytes);
 });

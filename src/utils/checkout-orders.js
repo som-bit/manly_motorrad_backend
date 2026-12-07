@@ -8,6 +8,8 @@ import { ApiError } from './api_error.js';
 import { log } from './logger.js';
 import { paymentUnavailable, supportedPaymentAmount } from './razorpay-checkout.js';
 import { shelfStockUpdate } from './shelf-inventory.js';
+import { StockMovement } from '../models/stock-movement.model.js';
+import { recordStockMovements } from '../services/inventory.service.js';
 
 const conflictMessages = {
     quote_changed: 'The checkout quote changed',
@@ -36,7 +38,7 @@ export async function ensureCheckoutIndexes() {
     if (!database) throw paymentUnavailable();
     if (indexedDatabase !== database || !indexSetup) {
         indexedDatabase = database;
-        const setup = Promise.all([Order.createIndexes(), PaymentEvent.createCollection()]);
+        const setup = Promise.all([Order.createIndexes(), PaymentEvent.createCollection(), StockMovement.createCollection()]);
         indexSetup = setup;
         try {
             await setup;
@@ -101,7 +103,8 @@ export async function reserveCheckout(req, inputs, durationMs, keyId) {
             await requireNoActiveOrder(user, session);
             const { quote, products, items, address, cartRevision } = await evaluatePaymentQuote(req, inputs, session);
 
-            const snapshots = [];
+            const _id = new mongoose.Types.ObjectId();
+            const snapshots = [], movements = [];
             for (const { product, quantity } of items) {
                 const stored = products.get(product.slug);
                 const { name, price } = stored.publicCatalog;
@@ -113,9 +116,10 @@ export async function reserveCheckout(req, inputs, durationMs, keyId) {
                 }, shelfStockUpdate({ $subtract: ['$stock', quantity] }), { session });
                 if (result.matchedCount !== 1) throw checkoutConflict('insufficient_stock');
                 snapshots.push({ product: stored._id, name, slug: product.slug, quantity, unitPricePaise: product.pricePaise });
+                movements.push(await stockMovement(stored._id, -quantity, 'order_reserved', _id, session));
             }
+            await recordStockMovements(movements, session);
 
-            const _id = new mongoose.Types.ObjectId();
             const expiresAt = new Date(Date.now() + durationMs);
             const [order] = await Order.create([{
                 ...checkoutOrderFilter, _id, user, attemptKey: inputs.attemptKey, addressId: inputs.addressId,
@@ -139,6 +143,11 @@ export async function reserveCheckout(req, inputs, durationMs, keyId) {
         log('warn', 'payment.reservation_unavailable');
         throw paymentUnavailable();
     }
+}
+
+async function stockMovement(product, delta, reason, orderId, session) {
+    const after = await Product.findById(product).select('stock').session(session).lean();
+    return { product, delta, stockAfter: after?.stock ?? null, reason, refType: 'order', refId: String(orderId) };
 }
 
 export function versionFilter(order) {
@@ -170,6 +179,7 @@ export async function transitionOrder(order, status, { session, paymentId }) {
     if (!saved) return null;
     if (status === 'paid') await clearPurchasedCart(order, session);
     if (status === 'canceled') {
+        const movements = [];
         for (const item of order.items) {
             // A deleted product has no shelf to restock; never credit a replacement slug.
             const result = await Product.updateOne({
@@ -178,7 +188,9 @@ export async function transitionOrder(order, status, { session, paymentId }) {
             if (!result.matchedCount && await Product.exists({ _id: item.product }).session(session)) {
                 throw paymentUnavailable();
             }
+            if (result.matchedCount) movements.push(await stockMovement(item.product, item.quantity, 'order_released', order._id, session));
         }
+        await recordStockMovements(movements, session);
     }
     return saved;
 }

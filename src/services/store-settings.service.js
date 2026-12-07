@@ -1,0 +1,28 @@
+import { StoreSettings } from '../models/store-settings.model.js';
+import { recordAudit } from './audit.service.js';
+import { defaultLowStockThreshold } from './inventory.service.js';
+
+// Owner-only settings. Public settings stay on /api/store-settings.
+export const ownerSettingDefaults = Object.freeze({ lowStockThreshold: defaultLowStockThreshold });
+const ownerFields = Object.keys(ownerSettingDefaults);
+
+function ownerView(settings) {
+    return Object.fromEntries(ownerFields.map(field => [field, settings?.[field] ?? ownerSettingDefaults[field]]));
+}
+
+export async function getOwnerSettings() {
+    return ownerView(await StoreSettings.findById('store').select(ownerFields.join(' ')).lean());
+}
+
+export async function updateOwnerSettings(actor, updates) {
+    let settings;
+    const options = { new: true, runValidators: true };
+    try {
+        settings = await StoreSettings.findOneAndUpdate({ _id: 'store' }, { $set: updates }, { ...options, upsert: true, setDefaultsOnInsert: true }).lean();
+    } catch (error) {
+        if (error.code !== 11000) throw error;
+        settings = await StoreSettings.findOneAndUpdate({ _id: 'store' }, { $set: updates }, options).lean();
+    }
+    await recordAudit(actor, 'settings.updated', { type: 'settings', id: 'store' }, { fieldCount: Object.keys(updates).length });
+    return ownerView(settings);
+}

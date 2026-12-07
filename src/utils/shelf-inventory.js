@@ -1,11 +1,3 @@
-const shelfAvailability = ['in_stock', 'out_of_stock'];
-
-export const lowStockFilter = {
-    publicationState: 'published',
-    'publicCatalog.availability': { $in: shelfAvailability },
-    stock: { $gte: 0, $lte: 5 }
-};
-
 export const stockProductFields = 'slug name stock publicCatalog.name publicCatalog.availability publicCatalog.price';
 
 export function inrPricePaise(price) {

@@ -14,7 +14,7 @@ import { provisionOwner } from '../scripts/provision-owner.js';
 
 const base = { name: 'Review carbon panel', category: 'Review panels', description: 'Synthetic review part.',
     price: '1250.50', availability: 'in_stock', stock: '7', model: 'Interceptor 650', minDays: '2', maxDays: '5', alt: 'Review panel photo' };
-const listKeys = ['slug', 'name', 'category', 'media', 'price', 'availability', 'leadTime'];
+const listKeys = ['slug', 'name', 'category', 'media', 'price', 'availability', 'leadTime', 'featured'];
 
 test('owner multipart publish through public list, detail, and photo with disposable MongoDB', async t => {
     const previousOrigin = process.env.STOREFRONT_ORIGINS;
@@ -170,7 +170,7 @@ test('owner multipart publish through public list, detail, and photo with dispos
             assert.equal(detail.status, 200);
             const product = (await detail.json()).data;
             assert.deepEqual(Object.keys(product).sort(), [...listKeys, 'description', 'fitment', 'installationNotes',
-                'instagramUrl', 'instagramCredit', 'instagramEmbedEnabled'].sort());
+                'instagramUrl', 'instagramCredit', 'instagramEmbedEnabled', 'sku', 'specs'].sort());
             assert.equal(product.instagramUrl, 'https://www.instagram.com/p/Demo_Post/');
             assert.equal(product.instagramCredit, 'Rider <Carbon> & Team');
             assert.equal(product.instagramEmbedEnabled, true);

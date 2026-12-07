@@ -121,7 +121,10 @@ test('owner product edit, publication, price, stock and archive', async t => {
                 id: panelId, slug: 'carbon-panel', publicationState: 'published', name: 'Carbon panel', description: null,
                 category: { id: String(category._id), name: 'Side panels' }, model: null, availability: 'in_stock', stock: 5,
                 price: { amount: 1000, currency: 'INR' }, leadTime: null, imageUrl: '/api/catalog/products/x/image', alt: 'Photo',
-                instagramUrl: null, instagramCredit: null, instagramEmbedEnabled: false, createdAt: undefined, updatedAt: undefined
+                instagramUrl: null, instagramCredit: null, instagramEmbedEnabled: false, createdAt: undefined, updatedAt: undefined,
+                sku: null, featured: false, featuredRank: null, lowStockThreshold: null, reservedStock: 0, onHandStock: 5,
+                fitment: { status: 'unknown', entries: [], notes: null }, specs: null, installationNotes: null,
+                media: [{ id: 'legacy', url: '/api/catalog/products/x/image', alt: 'Photo' }]
             });
             assert.equal((await request('/api/owner/products/not-an-id', { cookie: ownerCookie })).status, 400);
             assert.equal((await request(`/api/owner/products/${new mongoose.Types.ObjectId()}`, { cookie: ownerCookie })).status, 404);

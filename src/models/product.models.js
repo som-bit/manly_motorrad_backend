@@ -1,6 +1,32 @@
 import mongoose, { Schema } from "mongoose";
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const skuPattern = /^[A-Z0-9][A-Z0-9_-]{0,39}$/;
+export const productWeaves = ['twill_2x2', 'plain_1x1', 'forged', 'unidirectional', 'other'];
+export const productFinishes = ['gloss', 'matte', 'satin', 'other'];
+export const maxProductImages = 10;
+export const maxFitmentEntries = 50;
+
+const specsSchema = new Schema({
+    weave: { type: String, enum: [...productWeaves, null], default: null },
+    finish: { type: String, enum: [...productFinishes, null], default: null },
+    dimensions: {
+        type: new Schema({
+            lengthMm: { type: Number, min: 0, default: null },
+            widthMm: { type: Number, min: 0, default: null },
+            heightMm: { type: Number, min: 0, default: null },
+            weightGrams: { type: Number, min: 0, default: null }
+        }, { _id: false }),
+        default: null
+    },
+    warranty: {
+        type: new Schema({
+            months: { type: Number, min: 0, max: 120, validate: Number.isInteger, required: true },
+            terms: { type: String, trim: true, maxlength: 1000, default: null }
+        }, { _id: false }),
+        default: null
+    }
+}, { _id: false });
 const publicCatalogSchema = new Schema({
     name: { type: String, trim: true },
     description: { type: String, default: null },
@@ -20,8 +46,11 @@ const publicCatalogSchema = new Schema({
     instagramCredit: { type: String, trim: true, maxlength: 80, default: null },
     instagramEmbedEnabled: { type: Boolean, default: false },
     installationNotes: { type: String, default: null },
+    specs: { type: specsSchema, default: null },
     media: [{
         _id: false,
+        // Gallery photos live in ProductImage; the legacy catalogue photo has none.
+        imageId: { type: Schema.Types.ObjectId, default: null },
         url: { type: String, required: true },
         alt: { type: String, required: true },
         credit: {
@@ -95,6 +124,12 @@ const productSchema = new Schema({
         default: 0
     },
     automaticSellout: { type: Boolean, select: false },
+    sku: { type: String, match: skuPattern, default: undefined },
+    featured: { type: Boolean, default: false },
+    // Published products sort by featuredRank (ascending) in the featured order.
+    featuredRank: { type: Number, default: null },
+    // null uses the store-wide threshold from StoreSettings.
+    lowStockThreshold: { type: Number, min: 0, validate: value => value === null || Number.isSafeInteger(value), default: null },
     availability: {
         type: Boolean,
         default: true,
@@ -117,6 +152,9 @@ const productSchema = new Schema({
 }, { timestamps: true });
 
 productSchema.index({ slug: 1 }, { unique: true, partialFilterExpression: { slug: { $type: 'string' } } });
+productSchema.index({ sku: 1 }, { unique: true, partialFilterExpression: { sku: { $type: 'string' } } });
+productSchema.index({ featured: -1, featuredRank: 1, slug: 1, _id: 1 }, { partialFilterExpression: { publicationState: 'published' } });
+productSchema.index({ updatedAt: -1, _id: -1 });
 productSchema.index({ 'publicCatalog.availability': 1, stock: 1, _id: 1 }, {
     partialFilterExpression: { publicationState: 'published' }
 });

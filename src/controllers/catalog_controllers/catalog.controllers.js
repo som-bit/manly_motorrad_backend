@@ -4,10 +4,11 @@ import { Categories } from '../../models/categories.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
+import { productSpecsView } from '../../services/owner-product.service.js';
 
 const keyPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const published = { publicationState: 'published' };
-const projection = 'slug publicCatalog';
+const projection = 'slug sku featured publicCatalog';
 
 function invalid(field, message) {
     throw new ApiError(400, 'Invalid catalogue query', [{ field, message }]);
@@ -15,8 +16,9 @@ function invalid(field, message) {
 
 // Products without a price sort after priced ones in both price orders. Each
 // order ends with _id so paging is stable when the leading keys tie.
+// featured: owner-featured products first (by featuredRank, unranked last), then by slug.
 const sortOrders = {
-    featured: { slug: 1, _id: 1 },
+    featured: { unfeatured: 1, rank: 1, slug: 1, _id: 1 },
     newest: { createdAt: -1, _id: -1 },
     price_asc: { unpriced: 1, 'publicCatalog.price.amount': 1, _id: 1 },
     price_desc: { unpriced: 1, 'publicCatalog.price.amount': -1, _id: 1 }
@@ -25,7 +27,7 @@ const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function parseQuery(query) {
     for (const [key, value] of Object.entries(query)) {
-        if (!['model', 'category', 'q', 'sort', 'page', 'limit'].includes(key)) invalid(key, 'Unsupported parameter');
+        if (!['model', 'category', 'q', 'sort', 'page', 'limit', 'featured'].includes(key)) invalid(key, 'Unsupported parameter');
         if (typeof value !== 'string') invalid(key, 'Must occur once as a string');
     }
     const integer = (key, fallback, max) => {
@@ -46,6 +48,10 @@ function parseQuery(query) {
     const filter = { ...published };
     if (query.model) filter['publicCatalog.fitment.entries.model'] = query.model;
     if (query.category) filter['publicCatalog.category'] = new mongoose.Types.ObjectId(query.category);
+    if (query.featured !== undefined) {
+        if (query.featured !== 'true') invalid('featured', 'Use true to list featured products only');
+        filter.featured = true;
+    }
     if (query.q !== undefined) {
         const term = query.q.trim();
         if (!term || term.length > 100) invalid('q', 'Must be 1 to 100 characters');
@@ -56,7 +62,7 @@ function parseQuery(query) {
 }
 
 // Explicit field mapping is deliberate: newly added storage fields stay private.
-function serialize(product, detail = false) {
+export function serialize(product, detail = false) {
     const p = product.publicCatalog || {};
     const category = p.category;
     const result = {
@@ -69,7 +75,8 @@ function serialize(product, detail = false) {
         })),
         price: p.price ? { amount: p.price.amount, currency: p.price.currency } : null,
         availability: p.availability ?? null,
-        leadTime: p.leadTime ? { minDays: p.leadTime.minDays, maxDays: p.leadTime.maxDays, note: p.leadTime.note ?? null } : null
+        leadTime: p.leadTime ? { minDays: p.leadTime.minDays, maxDays: p.leadTime.maxDays, note: p.leadTime.note ?? null } : null,
+        featured: product.featured === true
     };
     if (detail) Object.assign(result, {
         description: p.description ?? null,
@@ -83,7 +90,9 @@ function serialize(product, detail = false) {
         installationNotes: p.installationNotes ?? null,
         instagramUrl: p.instagramUrl ?? null,
         instagramCredit: p.instagramCredit ?? null,
-        instagramEmbedEnabled: p.instagramEmbedEnabled === true
+        instagramEmbedEnabled: p.instagramEmbedEnabled === true,
+        sku: product.sku ?? null,
+        specs: productSpecsView(p.specs)
     });
     return result;
 }
@@ -120,10 +129,14 @@ export const listCatalogProducts = asyncHandler(async (req, res) => {
             ...(sort.startsWith('price_') ? [{ $addFields: {
                 unpriced: { $cond: [{ $isNumber: '$publicCatalog.price.amount' }, 0, 1] }
             } }] : []),
+            ...(sort === 'featured' ? [{ $addFields: {
+                unfeatured: { $cond: [{ $eq: ['$featured', true] }, 0, 1] },
+                rank: { $cond: [{ $isNumber: '$featuredRank' }, '$featuredRank', Number.MAX_SAFE_INTEGER] }
+            } }] : []),
             { $sort: sortOrders[sort] },
             { $skip: (page - 1) * limit },
             { $limit: limit },
-            { $project: { slug: 1, publicCatalog: 1 } }
+            { $project: { slug: 1, featured: 1, publicCatalog: 1 } }
         ]).then(rows => Product.populate(rows, { path: 'publicCatalog.category', select: 'name', options: { lean: true } })),
         Product.countDocuments(filter),
         filterOptions()

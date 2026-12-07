@@ -8,6 +8,8 @@ const schema = new Schema({
     supportEmail: { type: String, default: null },
     whatsappNumber: { type: String, default: null },
     instagram: { type: String, default: null },
-    youtube: { type: String, default: null }
+    youtube: { type: String, default: null },
+    // Owner-only settings below; never part of the public store settings.
+    lowStockThreshold: { type: Number, min: 0, max: 100000, validate: Number.isSafeInteger, default: 5 }
 }, { timestamps: true });
 export const StoreSettings = mongoose.model('StoreSettings', schema);

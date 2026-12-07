@@ -48,7 +48,7 @@ test('public catalogue through real HTTP and isolated MongoDB', async t => {
             assert.equal(body.data.filters.categories.length, 2);
             assert.equal(body.data.filters.categories.find(c => c.id === String(category._id)).count, 1);
             assert.doesNotMatch(JSON.stringify(body), /PRIVATE_SENTINEL|manufacturingCost|internalNotes|private\.jpg|private-model|Internal product name/);
-            assert.deepEqual(Object.keys(body.data.products[0]).sort(), ['slug', 'name', 'category', 'media', 'price', 'availability', 'leadTime'].sort());
+            assert.deepEqual(Object.keys(body.data.products[0]).sort(), ['slug', 'name', 'category', 'media', 'price', 'availability', 'leadTime', 'featured'].sort());
         });
         await t.test('guest detail includes credited media and explicit unknown fitment; zero stock stays public', async () => {
             const { status, body } = await request('/api/catalog/products/carbon-cafe-racer-side-panels');

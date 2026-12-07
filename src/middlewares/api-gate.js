@@ -7,6 +7,10 @@ const publicReads = [
     ['catalog_products', /^\/catalog\/products\/?$/],
     ['catalog_product', /^\/catalog\/products\/[^/]+\/?$/],
     ['catalog_image', /^\/catalog\/products\/[^/]+\/image\/?$/],
+    ['catalog_gallery_image', /^\/catalog\/products\/[^/]+\/images\/[^/]+\/?$/],
+    ['catalog_categories', /^\/catalog\/categories\/?$/],
+    ['catalog_collections', /^\/catalog\/collections\/?$/],
+    ['catalog_collection', /^\/catalog\/collections\/[^/]+\/?$/],
     ['catalog_reviews', /^\/catalog\/products\/[^/]+\/reviews\/?$/],
     ['store_settings', /^\/store-settings\/?$/],
     ['guest_cart', /^\/cart\/?$/]

@@ -4,7 +4,8 @@ import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
 import { log } from '../utils/logger.js';
 import { recentOrderFields, summarizeRecentOrder } from '../utils/order-projections.js';
-import { lowStockFilter, stockProduct, stockProductFields } from '../utils/shelf-inventory.js';
+import { stockProduct, stockProductFields } from '../utils/shelf-inventory.js';
+import { lowStockFilter, storeLowStockThreshold, thresholdExpression } from '../services/inventory.service.js';
 
 const timeZone = 'Asia/Kolkata';
 const dateFormat = new Intl.DateTimeFormat('en-CA', {
@@ -53,6 +54,8 @@ export const getOwnerDashboard = asyncHandler(async (_req, res) => {
     const firstDay = new Date(today.getTime() - 6 * dayMs);
     const firstSaleDay = new Date(today.getTime() - 29 * dayMs);
     const nextDay = new Date(today.getTime() + dayMs);
+    const threshold = await storeLowStockThreshold();
+    const lowStock = lowStockFilter(threshold);
 
     const [
         [inventory = emptyInventory], activity, recent, [salesTotals], dailySales,
@@ -65,7 +68,7 @@ export const getOwnerDashboard = asyncHandler(async (_req, res) => {
                 _id: null,
                 published: { $sum: 1 },
                 shelfUnits: { $sum: '$shelfStock' },
-                lowStock: countWhen({ $and: [countedStock, { $gt: ['$shelfStock', 0] }, { $lte: ['$shelfStock', 5] }] }),
+                lowStock: countWhen({ $and: [countedStock, { $gt: ['$shelfStock', 0] }, { $lte: ['$shelfStock', thresholdExpression(threshold)] }] }),
                 outOfStock: countWhen({ $and: [countedStock, { $eq: ['$shelfStock', 0] }] }),
                 madeToOrder: countWhen({ $eq: ['$publicCatalog.availability', 'made_to_order'] }),
             } },
@@ -101,8 +104,8 @@ export const getOwnerDashboard = asyncHandler(async (_req, res) => {
         Order.countDocuments({ ...checkoutOrderFilter, status: { $in: ['pending_payment', 'payment_processing'] } }),
         Order.countDocuments({ ...paid, 'fulfillment.status': { $in: ['unfulfilled', 'packed', null] } }),
         Order.find(checkoutOrderFilter).select(recentOrderFields).sort({ createdAt: -1, _id: -1 }).limit(8).lean(),
-        Product.countDocuments(lowStockFilter),
-        Product.find(lowStockFilter).select(stockProductFields).sort({ stock: 1, _id: 1 }).limit(10).lean()
+        Product.countDocuments(lowStock),
+        Product.find(lowStock).select(stockProductFields).sort({ stock: 1, _id: 1 }).limit(10).lean()
     ]);
 
     const counts = new Map(activity.map(row => [row._id, row.productsAdded]));

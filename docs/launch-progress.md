@@ -11,8 +11,18 @@ every run and time zone tried; it was hardened against the IST-midnight race.
 - M1 custom orders: status timeline (owner + customer), owner notes, owner cancel
   with refundDuePaise, list search `q`, audit log model/service (`recordAudit`)
 
+- M2 owner inventory: draft create, extended editor (SKU, fitment entries, specs:
+  weave/finish/dimensions/warranty, installation notes, featured + rank, per-product
+  low-stock threshold), gallery (ProductImage, max 10, order, alt, remove), stock
+  history (StockMovement: owner_set, order_reserved, order_released), reserved vs
+  on-hand, categories CRUD + public list, collections CRUD + public pages, owner
+  settings (`/api/owner/settings`, lowStockThreshold). Logic moved to
+  `owner-product.service.js`, `inventory.service.js`, `category.service.js`,
+  `collection.service.js`, `product-media.service.js`. Test harness:
+  `tests/helpers/harness.js` (`withApi`, guard helpers).
+
 ## In progress
-- M2 owner inventory
+- M3 Buy Now, wishlist-to-cart, guest checkout readiness
 
 ## Next (priority order)
 1. Custom orders: status history, owner notes, owner cancel (+refund record), search

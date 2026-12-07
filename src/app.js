@@ -6,6 +6,7 @@ import productRoutes from './routes/product_routes/product.routes.js';
 import userRoutes from './routes/user_routes/user.routes.js';
 import storeSettingsRoutes from './routes/store-settings.routes.js';
 import catalogRoutes from './routes/catalog_routes/catalog.routes.js';
+import { categoryRoutes, collectionRoutes } from './routes/catalog_routes/catalog-browse.routes.js';
 import ownerDashboardRoutes from './routes/owner-dashboard.routes.js';
 import guestCartRoutes from './routes/guest-cart.routes.js';
 import razorpayWebhookRoutes from './routes/razorpay-webhook.routes.js';
@@ -86,6 +87,8 @@ mountApi('/api/users', userRoutes);
 mountApi('/api/cart', guestCartRoutes);
 mountApi('/api/products', productRoutes);
 mountApi('/api/catalog/products', catalogRoutes);
+mountApi('/api/catalog/categories', categoryRoutes);
+mountApi('/api/catalog/collections', collectionRoutes);
 
 // Anything no route answered, inside or outside /api, is a JSON 404.
 app.use((req, res, next) => {
