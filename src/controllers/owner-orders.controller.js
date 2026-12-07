@@ -7,26 +7,10 @@ import {
     fulfillmentSummary, ownerOrderDetail, ownerOrderDetailFields, ownerOrderFields, summarizeOwnerOrder
 } from '../utils/order-projections.js';
 import { body, invalid, parseTimestamp, text } from '../utils/request-validation.js';
+import { cursorFilter, cursorPage, newestFirst } from '../utils/cursor-page.js';
 
 const orderIdPattern = /^[a-f0-9]{24}$/i;
-const newestFirst = { createdAt: -1, _id: -1 };
 const respond = (res, data) => res.status(200).json(new ApiResponse(200, data));
-
-function cursorFilter(cursor) {
-    if (typeof cursor !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(cursor)) invalid('cursor', 'Invalid order cursor');
-    const decoded = Buffer.from(cursor, 'base64url');
-    let value;
-    try {
-        value = JSON.parse(decoded.toString('utf8'));
-    } catch {
-        invalid('cursor', 'Invalid order cursor');
-    }
-    if (decoded.toString('base64url') !== cursor || !Array.isArray(value) || value.length !== 2 ||
-        typeof value[1] !== 'string' || !orderIdPattern.test(value[1])) invalid('cursor', 'Invalid order cursor');
-    const createdAt = parseTimestamp(value[0]);
-    if (!createdAt) invalid('cursor', 'Invalid order cursor');
-    return [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: value[1] } }];
-}
 
 export const listOwnerOrders = asyncHandler(async (req, res) => {
     const { status, paymentStatus, fulfillmentStatus, cursor, limit = '30' } = req.query;
@@ -43,12 +27,9 @@ export const listOwnerOrders = asyncHandler(async (req, res) => {
     if (typeof limit !== 'string' || !/^[1-9][0-9]*$/.test(limit) || Number(limit) > 100) {
         invalid('limit', 'Must be a whole number from 1 to 100');
     }
-    if (cursor !== undefined) filter.$or = cursorFilter(cursor);
+    if (cursor !== undefined) filter.$or = cursorFilter(cursor, 'Invalid order cursor');
     const rows = await Order.find(filter).select(ownerOrderFields).sort(newestFirst).limit(Number(limit) + 1).lean();
-    const page = rows.slice(0, Number(limit));
-    const last = page.at(-1);
-    const nextCursor = rows.length > page.length
-        ? Buffer.from(JSON.stringify([last.createdAt.toISOString(), String(last._id)])).toString('base64url') : null;
+    const { page, nextCursor } = cursorPage(rows, Number(limit));
     return respond(res, { orders: page.map(summarizeOwnerOrder), nextCursor });
 });
 

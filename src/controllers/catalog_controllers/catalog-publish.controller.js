@@ -1,5 +1,4 @@
 import multer from 'multer';
-import sharp from 'sharp';
 import { Product } from '../../models/product.models.js';
 import { Categories } from '../../models/categories.model.js';
 import { ApiError } from '../../utils/api_error.js';
@@ -7,6 +6,7 @@ import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { canonicalInstagramUrl, instagramUrlError } from '../../utils/instagram-url.js';
 import { log } from '../../utils/logger.js';
+import { decodedImageMime } from '../../utils/image-upload.js';
 
 const publishFields = ['name', 'category', 'description', 'model', 'availability', 'stock', 'price', 'minDays', 'maxDays', 'alt',
     'instagramUrl', 'instagramCredit', 'instagramEmbedEnabled'];
@@ -80,18 +80,9 @@ export function keyFor(value) {
 
 async function imageType(bytes) {
     if (!bytes?.length) fieldError('photo', 'Upload a JPEG, PNG, or WebP photo');
-    try {
-        // Decode the pixels as well as the header: MIME labels and signatures alone
-        // accept corrupt/truncated files. Bound decoded size independently of bytes.
-        const image = sharp(bytes, { failOn: 'warning', limitInputPixels: 16000000 });
-        const metadata = await image.metadata();
-        const mime = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[metadata.format];
-        if (!mime || (metadata.pages ?? 1) !== 1) throw new Error('Unsupported photo');
-        await image.stats();
-        return mime;
-    } catch {
-        fieldError('photo', 'Upload a valid JPEG, PNG, or WebP photo, up to 16 megapixels');
-    }
+    const mime = await decodedImageMime(bytes);
+    if (!mime) fieldError('photo', 'Upload a valid JPEG, PNG, or WebP photo, up to 16 megapixels');
+    return mime;
 }
 
 export const publishCatalogueProduct = asyncHandler(async (req, res) => {

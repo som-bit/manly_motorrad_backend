@@ -6,6 +6,9 @@ import {
     updateOwnerProductPrice
 } from '../controllers/owner-products.controller.js';
 import { getOwnerOrder, listOwnerOrders, updateOwnerFulfillment } from '../controllers/owner-orders.controller.js';
+import {
+    addOwnerEnquiryNote, closeOwnerEnquiry, getOwnerEnquiry, getOwnerEnquiryPhoto, listOwnerEnquiries
+} from '../controllers/owner-enquiries.controller.js';
 import { previewInstagram } from '../controllers/owner-instagram.controller.js';
 import { authenticate, authorize } from '../middlewares/authentication_middleware/authentication.middleware.js';
 import { browserMutation, jsonBody, rateLimit } from '../middlewares/authentication_middleware/browser-security.middleware.js';
@@ -23,6 +26,11 @@ router.patch('/products/:productId/stock', ownerWrite, jsonBody, updateProductSt
 router.get('/orders', authenticate, authorize(), listOwnerOrders);
 router.get('/orders/:orderId', authenticate, authorize(), getOwnerOrder);
 router.patch('/orders/:orderId/fulfillment', browserMutation, authenticate, authorize(), jsonBody, updateOwnerFulfillment);
+router.get('/enquiries', authenticate, authorize(), listOwnerEnquiries);
+router.get('/enquiries/:enquiryId', authenticate, authorize(), getOwnerEnquiry);
+router.get('/enquiries/:enquiryId/photos/:photoId', authenticate, authorize(), getOwnerEnquiryPhoto);
+router.post('/enquiries/:enquiryId/notes', ownerWrite, jsonBody, addOwnerEnquiryNote);
+router.post('/enquiries/:enquiryId/close', ownerWrite, jsonBody, closeOwnerEnquiry);
 router.post('/instagram/preview', browserMutation, authenticate, authorize(), jsonBody,
     rateLimit('instagram-preview', 15, 60_000), previewInstagram);
 

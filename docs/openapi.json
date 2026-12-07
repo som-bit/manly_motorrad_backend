@@ -12541,6 +12541,2334 @@
           }
         }
       }
+    },
+    "/api/users/me/enquiries": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Submit a custom-part enquiry",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires a signed-in customer session. multipart/form-data with the enquiry fields and up to five reference photos in the photos field. Every photo is decoded before anything is stored. Rate limited to 10 submissions per hour per client.",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/EnquiryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Enquiry submitted",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        201
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enquiry": {
+                          "$ref": "#/components/schemas/Enquiry"
+                        }
+                      },
+                      "required": [
+                        "enquiry"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 201,
+                  "data": {
+                    "enquiry": {
+                      "id": "6650a1b2c3d4e5f601234567",
+                      "status": "submitted",
+                      "bike": {
+                        "modelName": "Royal Enfield Continental GT 650",
+                        "year": 2023
+                      },
+                      "part": "Tank cover",
+                      "finish": "forged_gloss",
+                      "finishNote": null,
+                      "notes": "Match the stock tank lines.",
+                      "photos": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234568",
+                          "url": "/api/users/me/enquiries/6650a1b2c3d4e5f601234567/photos/6650a1b2c3d4e5f601234568"
+                        }
+                      ],
+                      "closedReason": null,
+                      "createdAt": "2026-12-07T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z"
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Customer account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Customer account required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "description": "Each photo must be 4 MiB or smaller",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Each photo must be 4 MiB or smaller",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use multipart/form-data",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Use multipart/form-data",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many requests",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "List the customer's enquiries",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires a signed-in customer session. Newest first.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enquiries",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enquiries": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Enquiry"
+                          }
+                        },
+                        "nextCursor": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "enquiries",
+                        "nextCursor"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "enquiries": [
+                      {
+                        "id": "6650a1b2c3d4e5f601234567",
+                        "status": "submitted",
+                        "bike": {
+                          "modelName": "Royal Enfield Continental GT 650",
+                          "year": 2023
+                        },
+                        "part": "Tank cover",
+                        "finish": "forged_gloss",
+                        "finishNote": null,
+                        "notes": "Match the stock tank lines.",
+                        "photos": [
+                          {
+                            "id": "6650a1b2c3d4e5f601234568",
+                            "url": "/api/users/me/enquiries/6650a1b2c3d4e5f601234567/photos/6650a1b2c3d4e5f601234568"
+                          }
+                        ],
+                        "closedReason": null,
+                        "createdAt": "2026-12-07T10:00:00.000Z",
+                        "updatedAt": "2026-12-07T10:00:00.000Z"
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Customer account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Customer account required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/users/me/enquiries/{enquiryId}": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Get one of the customer's enquiries",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires a signed-in customer session.",
+        "parameters": [
+          {
+            "name": "enquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enquiry",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enquiry": {
+                          "$ref": "#/components/schemas/Enquiry"
+                        }
+                      },
+                      "required": [
+                        "enquiry"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "enquiry": {
+                      "id": "6650a1b2c3d4e5f601234567",
+                      "status": "submitted",
+                      "bike": {
+                        "modelName": "Royal Enfield Continental GT 650",
+                        "year": 2023
+                      },
+                      "part": "Tank cover",
+                      "finish": "forged_gloss",
+                      "finishNote": null,
+                      "notes": "Match the stock tank lines.",
+                      "photos": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234568",
+                          "url": "/api/users/me/enquiries/6650a1b2c3d4e5f601234567/photos/6650a1b2c3d4e5f601234568"
+                        }
+                      ],
+                      "closedReason": null,
+                      "createdAt": "2026-12-07T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z"
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Customer account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Customer account required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Enquiry not found, or it belongs to another customer",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Enquiry not found",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/me/enquiries/{enquiryId}/photos/{photoId}": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Get a reference photo of the customer's enquiry",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires a signed-in customer session. Only the enquiry's customer can read it.",
+        "parameters": [
+          {
+            "name": "enquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Photo bytes. Cache-Control: no-store; X-Content-Type-Options: nosniff.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Customer account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Customer account required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Photo not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Photo not found",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/me/enquiries/{enquiryId}/withdraw": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Withdraw an open enquiry",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires a signed-in customer session. Allowed while submitted or quoted. Repeating it returns 200. Send no request body.",
+        "parameters": [
+          {
+            "name": "enquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Withdrawn enquiry",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enquiry": {
+                          "$ref": "#/components/schemas/Enquiry"
+                        }
+                      },
+                      "required": [
+                        "enquiry"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "enquiry": {
+                      "id": "6650a1b2c3d4e5f601234567",
+                      "status": "withdrawn",
+                      "bike": {
+                        "modelName": "Royal Enfield Continental GT 650",
+                        "year": 2023
+                      },
+                      "part": "Tank cover",
+                      "finish": "forged_gloss",
+                      "finishNote": null,
+                      "notes": "Match the stock tank lines.",
+                      "photos": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234568",
+                          "url": "/api/users/me/enquiries/6650a1b2c3d4e5f601234567/photos/6650a1b2c3d4e5f601234568"
+                        }
+                      ],
+                      "closedReason": null,
+                      "createdAt": "2026-12-07T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z"
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Customer account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Customer account required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Enquiry not found, or it belongs to another customer",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Enquiry not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The enquiry is no longer submitted or quoted",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "This enquiry can no longer be withdrawn",
+                  "errors": [
+                    {
+                      "field": "enquiry",
+                      "message": "This enquiry can no longer be withdrawn",
+                      "code": "enquiry_not_open"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner/enquiries": {
+      "get": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Enquiry inbox",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Newest first.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "submitted",
+                "quoted",
+                "accepted",
+                "declined",
+                "expired",
+                "withdrawn",
+                "closed"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enquiries",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enquiries": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/OwnerEnquirySummary"
+                          }
+                        },
+                        "nextCursor": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "enquiries",
+                        "nextCursor"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "enquiries": [
+                      {
+                        "id": "6650a1b2c3d4e5f601234567",
+                        "status": "submitted",
+                        "bike": {
+                          "modelName": "Royal Enfield Continental GT 650",
+                          "year": 2023
+                        },
+                        "part": "Tank cover",
+                        "finish": "forged_gloss",
+                        "photoCount": 1,
+                        "noteCount": 1,
+                        "customer": {
+                          "name": "Example Rider"
+                        },
+                        "createdAt": "2026-12-07T10:00:00.000Z",
+                        "updatedAt": "2026-12-07T10:00:00.000Z"
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/owner/enquiries/{enquiryId}": {
+      "get": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Open an enquiry",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Includes customer contact and internal notes.",
+        "parameters": [
+          {
+            "name": "enquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enquiry",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enquiry": {
+                          "$ref": "#/components/schemas/OwnerEnquiry"
+                        }
+                      },
+                      "required": [
+                        "enquiry"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "enquiry": {
+                      "id": "6650a1b2c3d4e5f601234567",
+                      "status": "submitted",
+                      "bike": {
+                        "modelName": "Royal Enfield Continental GT 650",
+                        "year": 2023
+                      },
+                      "part": "Tank cover",
+                      "finish": "forged_gloss",
+                      "finishNote": null,
+                      "notes": "Match the stock tank lines.",
+                      "photos": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234568",
+                          "url": "/api/owner/enquiries/6650a1b2c3d4e5f601234567/photos/6650a1b2c3d4e5f601234568"
+                        }
+                      ],
+                      "closedReason": null,
+                      "createdAt": "2026-12-07T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z",
+                      "customer": {
+                        "name": "Example Rider",
+                        "email": "rider@example.com",
+                        "phone": null
+                      },
+                      "ownerNotes": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234569",
+                          "text": "Check tank badge clearance.",
+                          "createdAt": "2026-12-07T11:00:00.000Z"
+                        }
+                      ]
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Enquiry not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Enquiry not found",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner/enquiries/{enquiryId}/photos/{photoId}": {
+      "get": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Get an enquiry reference photo",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session.",
+        "parameters": [
+          {
+            "name": "enquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Photo bytes. Cache-Control: no-store; X-Content-Type-Options: nosniff.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Photo not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Photo not found",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner/enquiries/{enquiryId}/notes": {
+      "post": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Add an internal note",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Notes are never shown to the customer. An enquiry holds at most 200 notes.",
+        "parameters": [
+          {
+            "name": "enquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "text": "Check tank badge clearance."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Enquiry with the new note",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        201
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enquiry": {
+                          "$ref": "#/components/schemas/OwnerEnquiry"
+                        }
+                      },
+                      "required": [
+                        "enquiry"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 201,
+                  "data": {
+                    "enquiry": {
+                      "id": "6650a1b2c3d4e5f601234567",
+                      "status": "submitted",
+                      "bike": {
+                        "modelName": "Royal Enfield Continental GT 650",
+                        "year": 2023
+                      },
+                      "part": "Tank cover",
+                      "finish": "forged_gloss",
+                      "finishNote": null,
+                      "notes": "Match the stock tank lines.",
+                      "photos": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234568",
+                          "url": "/api/owner/enquiries/6650a1b2c3d4e5f601234567/photos/6650a1b2c3d4e5f601234568"
+                        }
+                      ],
+                      "closedReason": null,
+                      "createdAt": "2026-12-07T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z",
+                      "customer": {
+                        "name": "Example Rider",
+                        "email": "rider@example.com",
+                        "phone": null
+                      },
+                      "ownerNotes": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234569",
+                          "text": "Check tank badge clearance.",
+                          "createdAt": "2026-12-07T11:00:00.000Z"
+                        }
+                      ]
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Enquiry not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Enquiry not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The enquiry already holds 200 notes",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "An enquiry holds at most 200 notes",
+                  "errors": [
+                    {
+                      "field": "enquiry",
+                      "message": "An enquiry holds at most 200 notes",
+                      "code": "notes_full"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner/enquiries/{enquiryId}/close": {
+      "post": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Close an open enquiry",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Allowed while submitted or quoted; the reason is shown to the customer. Repeating it returns 200.",
+        "parameters": [
+          {
+            "name": "enquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "reason": "We do not make this part for that model."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed enquiry",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enquiry": {
+                          "$ref": "#/components/schemas/OwnerEnquiry"
+                        }
+                      },
+                      "required": [
+                        "enquiry"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "enquiry": {
+                      "id": "6650a1b2c3d4e5f601234567",
+                      "status": "closed",
+                      "bike": {
+                        "modelName": "Royal Enfield Continental GT 650",
+                        "year": 2023
+                      },
+                      "part": "Tank cover",
+                      "finish": "forged_gloss",
+                      "finishNote": null,
+                      "notes": "Match the stock tank lines.",
+                      "photos": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234568",
+                          "url": "/api/owner/enquiries/6650a1b2c3d4e5f601234567/photos/6650a1b2c3d4e5f601234568"
+                        }
+                      ],
+                      "closedReason": "We do not make this part for that model.",
+                      "createdAt": "2026-12-07T10:00:00.000Z",
+                      "updatedAt": "2026-12-07T10:00:00.000Z",
+                      "customer": {
+                        "name": "Example Rider",
+                        "email": "rider@example.com",
+                        "phone": null
+                      },
+                      "ownerNotes": [
+                        {
+                          "id": "6650a1b2c3d4e5f601234569",
+                          "text": "Check tank badge clearance.",
+                          "createdAt": "2026-12-07T11:00:00.000Z"
+                        }
+                      ]
+                    }
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "You do not have permission to perform this action",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Enquiry not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Enquiry not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The enquiry is no longer submitted or quoted",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "This enquiry can no longer be closed",
+                  "errors": [
+                    {
+                      "field": "enquiry",
+                      "message": "This enquiry can no longer be closed",
+                      "code": "enquiry_not_open"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14378,6 +16706,401 @@
         "minProperties": 1,
         "additionalProperties": false,
         "description": "Send only the settings to change. null clears a contact; businessDisplayName cannot be cleared."
+      },
+      "EnquiryBike": {
+        "type": "object",
+        "properties": {
+          "modelName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1950
+          }
+        },
+        "required": [
+          "modelName",
+          "year"
+        ],
+        "additionalProperties": false
+      },
+      "EnquiryPhotoRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          },
+          "url": {
+            "type": "string",
+            "description": "Authenticated URL of the photo bytes."
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "Enquiry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "quoted",
+              "accepted",
+              "declined",
+              "expired",
+              "withdrawn",
+              "closed"
+            ]
+          },
+          "bike": {
+            "$ref": "#/components/schemas/EnquiryBike"
+          },
+          "part": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "finish": {
+            "type": "string",
+            "enum": [
+              "gloss_twill",
+              "matte_twill",
+              "forged_gloss",
+              "forged_matte",
+              "other"
+            ]
+          },
+          "finishNote": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200,
+            "description": "Set only when finish is other."
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "photos": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/EnquiryPhotoRef"
+            }
+          },
+          "closedReason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "bike",
+          "part",
+          "finish",
+          "finishNote",
+          "notes",
+          "photos",
+          "closedReason",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "description": "A custom-part enquiry as its customer sees it. Owner notes are never included."
+      },
+      "OwnerNote": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "OwnerEnquiry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "quoted",
+              "accepted",
+              "declined",
+              "expired",
+              "withdrawn",
+              "closed"
+            ]
+          },
+          "bike": {
+            "$ref": "#/components/schemas/EnquiryBike"
+          },
+          "part": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "finish": {
+            "type": "string",
+            "enum": [
+              "gloss_twill",
+              "matte_twill",
+              "forged_gloss",
+              "forged_matte",
+              "other"
+            ]
+          },
+          "finishNote": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200,
+            "description": "Set only when finish is other."
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "photos": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/EnquiryPhotoRef"
+            }
+          },
+          "closedReason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "customer": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "nullable": true
+              },
+              "email": {
+                "type": "string",
+                "nullable": true
+              },
+              "phone": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": [
+              "name",
+              "email",
+              "phone"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "ownerNotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerNote"
+            },
+            "description": "Internal; never shown to the customer."
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "bike",
+          "part",
+          "finish",
+          "finishNote",
+          "notes",
+          "photos",
+          "closedReason",
+          "createdAt",
+          "updatedAt",
+          "customer",
+          "ownerNotes"
+        ],
+        "additionalProperties": false
+      },
+      "OwnerEnquirySummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "quoted",
+              "accepted",
+              "declined",
+              "expired",
+              "withdrawn",
+              "closed"
+            ]
+          },
+          "bike": {
+            "$ref": "#/components/schemas/EnquiryBike"
+          },
+          "part": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "finish": {
+            "type": "string",
+            "enum": [
+              "gloss_twill",
+              "matte_twill",
+              "forged_gloss",
+              "forged_matte",
+              "other"
+            ]
+          },
+          "photoCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "noteCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "customer": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "bike",
+          "part",
+          "finish",
+          "photoCount",
+          "noteCount",
+          "customer",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "EnquiryInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "modelName",
+          "year",
+          "part",
+          "finish"
+        ],
+        "properties": {
+          "modelName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "year": {
+            "type": "string",
+            "pattern": "^\\d{4}$",
+            "description": "1950 to next year."
+          },
+          "part": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "finish": {
+            "type": "string",
+            "enum": [
+              "gloss_twill",
+              "matte_twill",
+              "forged_gloss",
+              "forged_matte",
+              "other"
+            ]
+          },
+          "finishNote": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Required when finish is other; rejected otherwise."
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "photos": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "description": "JPEG, PNG or WebP, at most 4 MiB and 16 megapixels each."
+          }
+        }
       }
     },
     "responses": {

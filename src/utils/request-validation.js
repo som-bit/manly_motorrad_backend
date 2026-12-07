@@ -39,3 +39,8 @@ export function parseTimestamp(value) {
     if (!Number.isFinite(calendar.getTime()) || calendar.toISOString() !== local + 'Z') return null;
     return zone === 'Z' ? calendar : new Date(local + zone);
 }
+
+// For actions whose URL says everything: any request body is rejected.
+export function requireBodyless(req) {
+    if (Number(req.get('Content-Length')) > 0 || req.get('Transfer-Encoding')) invalid('body', 'Do not send a request body');
+}

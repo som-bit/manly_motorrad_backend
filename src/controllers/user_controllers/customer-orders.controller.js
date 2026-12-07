@@ -3,7 +3,7 @@ import { Order, checkoutOrderFilter } from '../../models/orders.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
-import { body, invalid } from '../../utils/request-validation.js';
+import { body, invalid, requireBodyless } from '../../utils/request-validation.js';
 import {
     evaluatePaymentQuote, existingAttempt, ownedOrder, requireNoActiveOrder, reserveCheckout
 } from '../../utils/checkout-orders.js';
@@ -34,10 +34,6 @@ async function findOwnedOrder(req, projection) {
     const order = await ownedOrder(req.user._id, req.params.orderId, projection);
     if (!order) throw new ApiError(404, 'Order not found');
     return order;
-}
-
-function requireBodyless(req) {
-    if (Number(req.get('Content-Length')) > 0 || req.get('Transfer-Encoding')) invalid('body', 'Do not send a request body');
 }
 
 async function paymentOperation(work) {
