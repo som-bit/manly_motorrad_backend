@@ -13,7 +13,7 @@ export function clearSessionCookie(res) {
 }
 export async function startSession(req, res, user) {
     const token = randomSecret();
-    const maxAge = 7 * 24 * 60 * 60 * 1000;
+    const maxAge = (user.isAdmin === true ? 8 : 7 * 24) * 60 * 60 * 1000;
     await Session.create({ tokenHash: hashSecret(token), user: user._id,
         authVersion: user.authVersion ?? 0, expiresAt: new Date(Date.now() + maxAge) });
     const old = req.cookies?.[cookieName];

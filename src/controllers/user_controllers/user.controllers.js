@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt';
+import { indianMobile, normalizeIndianMobile } from '../../utils/customer-validation.js';
 import { invalid, body, text, email, password } from '../../utils/request-validation.js';
 import { User } from '../../models/user.model.js';
 import { Session } from '../../models/session.model.js';
@@ -58,11 +59,20 @@ export const currentUser = asyncHandler(async (req, res) =>
     userResponse(res, 200, req.user, 'Current user retrieved successfully'));
 
 export const updateProfile = asyncHandler(async (req, res) => {
-    const b = body(req, ['fullname', 'phone', 'address']);
+    const b = body(req, ['fullname', 'phone', 'address', 'accountDetails']);
     if (!Object.keys(b).length) invalid('body', 'At least one profile field is required');
     const updates = {};
-    if (b.fullname !== undefined) updates.fullname = text(b.fullname, 'fullname', 200);
-    for (const field of ['phone', 'address']) if (b[field] !== undefined) updates[field] = optional(b[field], field);
+    if (b.accountDetails !== undefined && b.accountDetails !== true) {
+        invalid('accountDetails', 'Use true to save account details');
+    }
+    if (b.accountDetails === true) {
+        updates.fullname = text(b.fullname, 'fullname', 200);
+        updates.phone = indianMobile(b.phone);
+    } else {
+        if (b.fullname !== undefined) updates.fullname = text(b.fullname, 'fullname', 200);
+        if (b.phone !== undefined) updates.phone = normalizeIndianMobile(b.phone) ?? optional(b.phone, 'phone');
+    }
+    if (b.address !== undefined) updates.address = optional(b.address, 'address');
     const user = await User.findByIdAndUpdate(req.user._id, { $set: updates }, { new: true, runValidators: true });
     if (!user) throw new ApiError(401, 'Authentication required');
     return userResponse(res, 200, user, 'Profile updated successfully');

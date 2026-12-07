@@ -1,3 +1,4 @@
+import { log } from './logger.js';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { RecoveryJob } from '../models/recovery-job.model.js';
@@ -87,7 +88,7 @@ export function startRecoveryWorker(adapter) {
     const tick = () => {
         if (stopped || running) return;
         running = adapter.processNext().catch(() => {
-            console.error('Recovery worker queue unavailable');
+            log('error', 'auth.recovery_queue_unavailable');
         }).finally(() => { running = undefined; });
     };
     const timer = setInterval(tick, 1000);

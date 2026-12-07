@@ -1,6 +1,12 @@
 import { Router } from 'express';
 import { createUser, login, logout, currentUser, updateProfile, forgotPassword, resetPassword, changePassword } from '../../controllers/user_controllers/user.controllers.js';
-import { authenticate } from '../../middlewares/authentication_middleware/authentication.middleware.js';
+import {
+    listAddresses, createAddress, updateAddress, deleteAddress, setDefaultAddress,
+    getWishlist, addToWishlist, removeFromWishlist, getCart, setCartItem, removeCartItem, quoteCheckout
+} from '../../controllers/user_controllers/customer-collections.controller.js';
+import { getOwnReview, saveOwnReview, deleteOwnReview } from '../../controllers/catalog_controllers/product-reviews.controller.js';
+import { cancelOrder, getOrder, listOrders, resumeOrder, startPayment, verifyOrder } from '../../controllers/user_controllers/customer-orders.controller.js';
+import { authenticate, requireCustomer } from '../../middlewares/authentication_middleware/authentication.middleware.js';
 import { browserMutation, jsonBody, rateLimit } from '../../middlewares/authentication_middleware/browser-security.middleware.js';
 
 const router = Router();
@@ -14,6 +20,28 @@ router.post('/logout', (req, res, next) => {
 }, logout);
 router.get('/me', authenticate, currentUser);
 router.patch('/me', authenticate, jsonBody, updateProfile);
+const customerOnly = [authenticate, requireCustomer];
+router.get('/me/addresses', customerOnly, listAddresses);
+router.post('/me/addresses', customerOnly, jsonBody, createAddress);
+router.patch('/me/addresses/:addressId', customerOnly, jsonBody, updateAddress);
+router.delete('/me/addresses/:addressId', customerOnly, deleteAddress);
+router.put('/me/addresses/:addressId/default', customerOnly, setDefaultAddress);
+router.get('/me/wishlist', customerOnly, getWishlist);
+router.put('/me/wishlist/:slug', customerOnly, addToWishlist);
+router.delete('/me/wishlist/:slug', customerOnly, removeFromWishlist);
+router.get('/me/cart', customerOnly, getCart);
+router.put('/me/cart/:slug', customerOnly, jsonBody, setCartItem);
+router.delete('/me/cart/:slug', customerOnly, removeCartItem);
+router.post('/me/checkout/quote', customerOnly, jsonBody, quoteCheckout);
+router.post('/me/checkout/payment', customerOnly, jsonBody, startPayment);
+router.get('/me/orders', customerOnly, listOrders);
+router.get('/me/orders/:orderId', customerOnly, getOrder);
+router.post('/me/orders/:orderId/resume', customerOnly, resumeOrder);
+router.post('/me/orders/:orderId/verify', customerOnly, jsonBody, verifyOrder);
+router.post('/me/orders/:orderId/cancel', customerOnly, cancelOrder);
+router.get('/me/reviews/:slug', customerOnly, getOwnReview);
+router.put('/me/reviews/:slug', customerOnly, jsonBody, saveOwnReview);
+router.delete('/me/reviews/:slug', customerOnly, deleteOwnReview);
 router.post('/change-password', authenticate, jsonBody, rateLimit('change-password', 10, 900000), changePassword);
 router.post('/forgot-password', jsonBody, rateLimit('forgot', 5, 3600000), forgotPassword);
 router.post('/reset-password', jsonBody, rateLimit('reset', 10, 900000), resetPassword);

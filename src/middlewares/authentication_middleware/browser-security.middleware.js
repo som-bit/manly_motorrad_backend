@@ -2,17 +2,23 @@ import { ApiError } from '../../utils/api_error.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { AuthRateLimit } from '../../models/auth-rate-limit.model.js';
 import { hashSecret } from '../../utils/auth-session.js';
+import { log } from '../../utils/logger.js';
+
+const mutationChecked = Symbol('mutationChecked');
 
 export function browserMutation(req, res, next) {
     res.set('Cache-Control', 'no-store');
-    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    if (req[mutationChecked] || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
     const origins = (process.env.STOREFRONT_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
     if (!req.get('Origin') || !origins.includes(req.get('Origin'))) {
+        log('debug', 'security.csrf_rejected', { method: req.method, reason: 'origin_not_allowed' });
         return next(new ApiError(403, 'Request origin is not allowed'));
     }
     if (req.get('X-Requested-With') !== 'manly-storefront') {
+        log('debug', 'security.csrf_rejected', { method: req.method, reason: 'missing_header' });
         return next(new ApiError(403, 'Required request header is missing'));
     }
+    req[mutationChecked] = true;
     next();
 }
 

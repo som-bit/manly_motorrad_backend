@@ -5,9 +5,13 @@ import { Categories } from '../../models/categories.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
+import { canonicalInstagramUrl, instagramUrlError } from '../../utils/instagram-url.js';
+import { log } from '../../utils/logger.js';
 
+const publishFields = ['name', 'category', 'description', 'model', 'availability', 'stock', 'price', 'minDays', 'maxDays', 'alt',
+    'instagramUrl', 'instagramCredit', 'instagramEmbedEnabled'];
 const upload = multer({ storage: multer.memoryStorage(), limits: {
-    fileSize: 4 * 1024 * 1024, files: 1, fields: 10, fieldSize: 4096
+    fileSize: 4 * 1024 * 1024, files: 1, fields: publishFields.length, fieldSize: 4096
 } }).single('photo');
 
 export function readCatalogueUpload(req, res, next) {
@@ -30,6 +34,23 @@ function label(body, key, max, required = false) {
         fieldError(key, `Use ${required ? '1 to' : 'up to'} ${max} characters`);
     }
     return value.trim();
+}
+
+function instagramFields(body) {
+    const value = label(body, 'instagramUrl', 2048);
+    const instagramUrl = value ? canonicalInstagramUrl(value) : null;
+    if (value && !instagramUrl) fieldError('instagramUrl', instagramUrlError);
+    const instagramCredit = label(body, 'instagramCredit', 80) || null;
+    const embed = body.instagramEmbedEnabled;
+    if (embed !== undefined && embed !== 'true' && embed !== 'false') {
+        fieldError('instagramEmbedEnabled', 'Use true or false');
+    }
+    const instagramEmbedEnabled = embed === 'true';
+    if (!instagramUrl) {
+        if (instagramCredit) fieldError('instagramCredit', 'Instagram credit requires an Instagram URL');
+        if (instagramEmbedEnabled) fieldError('instagramEmbedEnabled', 'Enabling an Instagram embed requires an Instagram URL');
+    }
+    return { instagramUrl, instagramCredit, instagramEmbedEnabled };
 }
 
 function whole(body, key, max) {
@@ -63,7 +84,7 @@ async function imageType(bytes) {
 export const publishCatalogueProduct = asyncHandler(async (req, res) => {
     const body = req.body;
     for (const key of Object.keys(body)) {
-        if (!['name', 'category', 'description', 'model', 'availability', 'stock', 'price', 'minDays', 'maxDays', 'alt'].includes(key)) {
+        if (!publishFields.includes(key)) {
             fieldError(key, 'Unsupported field');
         }
     }
@@ -89,6 +110,7 @@ export const publishCatalogueProduct = asyncHandler(async (req, res) => {
         fieldError('minDays', 'Enter both lead times, with the minimum no greater than the maximum');
     }
     const alt = label(body, 'alt', 150) || name;
+    const instagram = instagramFields(body);
     const bytes = req.file?.buffer;
     const mime = await imageType(bytes);
     if (await Product.exists({ slug })) throw new ApiError(409, 'A product with that name already exists');
@@ -107,7 +129,7 @@ export const publishCatalogueProduct = asyncHandler(async (req, res) => {
             name, slug, description, category: category._id, price: Number(amount), stock, availability: availability === 'in_stock',
             publicationState: 'published',
             publicCatalog: {
-                name, category: category._id, description: description || null, availability,
+                name, category: category._id, description: description || null, availability, ...instagram,
                 price: amount ? { amount: Number(amount), currency: 'INR' } : null,
                 fitment: { status: model ? 'known' : 'unknown', entries: model ? [{ model, modelName }] : [] },
                 leadTime: minDays === null ? null : { minDays, maxDays },
@@ -119,6 +141,7 @@ export const publishCatalogueProduct = asyncHandler(async (req, res) => {
         if (error.code === 11000) throw new ApiError(409, 'A product with that name already exists');
         throw error;
     }
+    log('info', 'catalog.product_published');
     res.status(201).json(new ApiResponse(201, { slug }, 'Product published'));
 });
 

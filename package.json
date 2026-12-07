@@ -13,7 +13,7 @@
     "catalog:demo": "node scripts/catalog-demo.js",
     "catalog:import": "node scripts/import-catalog.js",
     "start": "node src/index.js",
-    "dev": "nodemon  -r dotenv/config --experimental-json-modules src/index.js"
+    "dev": "node --watch src/index.js"
   },
   "keywords": [
     "motorcycle",
@@ -25,7 +25,6 @@
   "license": "ISC",
   "devDependencies": {
     "mongodb-memory-server": "^11.4.0",
-    "nodemon": "^3.1.0",
     "prettier": "^3.2.5"
   },
   "dependencies": {
@@ -40,6 +39,8 @@
     "mongoose-aggregate-paginate-v2": "^1.0.7",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.1",
-    "sharp": "^0.35.5"
+    "razorpay": "^2.9.8",
+    "sharp": "^0.35.5",
+    "swagger-ui-dist": "5.36.0"
   }
 }

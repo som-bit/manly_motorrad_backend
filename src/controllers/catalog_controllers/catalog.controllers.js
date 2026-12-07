@@ -61,7 +61,10 @@ function serialize(product, detail = false) {
             })),
             notes: p.fitment?.notes ?? null
         },
-        installationNotes: p.installationNotes ?? null
+        installationNotes: p.installationNotes ?? null,
+        instagramUrl: p.instagramUrl ?? null,
+        instagramCredit: p.instagramCredit ?? null,
+        instagramEmbedEnabled: p.instagramEmbedEnabled === true
     });
     return result;
 }

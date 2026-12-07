@@ -16,6 +16,9 @@ const publicCatalogSchema = new Schema({
         }],
         notes: { type: String, default: null }
     },
+    instagramUrl: { type: String, default: null },
+    instagramCredit: { type: String, trim: true, maxlength: 80, default: null },
+    instagramEmbedEnabled: { type: Boolean, default: false },
     installationNotes: { type: String, default: null },
     media: [{
         _id: false,
@@ -91,6 +94,7 @@ const productSchema = new Schema({
         required: true,
         default: 0
     },
+    automaticSellout: { type: Boolean, select: false },
     availability: {
         type: Boolean,
         default: true,
@@ -113,10 +117,18 @@ const productSchema = new Schema({
 }, { timestamps: true });
 
 productSchema.index({ slug: 1 }, { unique: true, partialFilterExpression: { slug: { $type: 'string' } } });
+productSchema.index({ 'publicCatalog.availability': 1, stock: 1, _id: 1 }, {
+    partialFilterExpression: { publicationState: 'published' }
+});
 productSchema.pre('validate', function () {
     if (this.publicationState === 'published') {
         if (!this.slug) this.invalidate('slug', 'Published products require a stable slug');
         if (!this.publicCatalog?.name) this.invalidate('publicCatalog.name', 'Published products require an approved public name');
+    }
+    const catalog = this.publicCatalog;
+    if (catalog && !catalog.instagramUrl) {
+        if (catalog.instagramCredit) this.invalidate('publicCatalog.instagramCredit', 'Instagram credit requires an Instagram URL');
+        if (catalog.instagramEmbedEnabled) this.invalidate('publicCatalog.instagramEmbedEnabled', 'Enabling an Instagram embed requires an Instagram URL');
     }
     const leadTime = this.publicCatalog?.leadTime;
     if (leadTime && (!Number.isInteger(leadTime.minDays) || !Number.isInteger(leadTime.maxDays) || leadTime.maxDays < leadTime.minDays)) {

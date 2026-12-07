@@ -15,16 +15,21 @@ const reviewSchema = new mongoose.Schema({
         type: Number,
         required: true,
         min: 1,
-        max: 5
+        max: 5,
+        validate: Number.isInteger
     },
     comment: {
         type: String,
-        trim: true
+        trim: true,
+        maxlength: 1000
     },
     createdAt: {
         type: Date,
         default: Date.now
     }
 }, { timestamps: true });
+
+reviewSchema.index({ product: 1, user: 1 }, { unique: true });
+reviewSchema.index({ product: 1, createdAt: -1, _id: -1 });
 
 export const Review = mongoose.model('Review', reviewSchema);

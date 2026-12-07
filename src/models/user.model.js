@@ -1,6 +1,24 @@
 import mongoose, { Schema } from "mongoose";
 import bcrypt from "bcrypt"
 
+const savedAddressSchema = new Schema({
+    recipientName: { type: String, required: true },
+    phone: { type: String, required: true },
+    addressLine1: { type: String, required: true },
+    locality: { type: String, required: true },
+    cityOrDistrict: { type: String, required: true },
+    stateOrUnionTerritory: { type: String, required: true },
+    pincode: { type: String, required: true },
+    label: { type: String, default: null },
+    addressLine2: { type: String, default: null },
+    landmark: { type: String, default: null }
+});
+
+const cartItemSchema = new Schema({
+    slug: { type: String, required: true },
+    quantity: { type: Number, required: true, min: 1, max: 99, validate: Number.isInteger }
+}, { _id: false });
+
 const userSchema = new Schema({
     username: {
         type: String,
@@ -56,6 +74,11 @@ const userSchema = new Schema({
     authVersion: { type: Number, default: 0, select: false },
     resetTokenHash: { type: String, select: false },
     resetTokenExpiresAt: { type: Date, select: false },
+    savedAddresses: { type: [savedAddressSchema], select: false },
+    defaultAddressId: { type: Schema.Types.ObjectId, default: null, select: false },
+    wishlist: { type: [String], select: false },
+    cart: { type: [cartItemSchema], select: false },
+    customerRevision: { type: Number, select: false },
     orders: [
         {
             type: Schema.Types.ObjectId,

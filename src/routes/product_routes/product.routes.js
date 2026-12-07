@@ -41,7 +41,7 @@ router.delete('/delete/:id', authenticate, authorize(true), deleteProduct);
 // router.put('/:id', updateProduct);
 
 // Test route to check if the server is running
-router.get('/test', (req, res) => {
+router.get('/test', authenticate, authorize(true), (req, res) => {
     res.send('Server is running');
 });
 
