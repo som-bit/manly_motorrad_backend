@@ -1,6 +1,7 @@
 import { authenticate } from './authentication_middleware/authentication.middleware.js';
 import { browserMutation } from './authentication_middleware/browser-security.middleware.js';
 import { log } from '../utils/logger.js';
+import { ApiError } from '../utils/api_error.js';
 
 const publicReads = [
     ['catalog_products', /^\/catalog\/products\/?$/],
@@ -27,11 +28,27 @@ const docsReads = [
     ['swagger_docs', /^\/docs(?:\/(?:openapi\.json|swagger-ui\.css|swagger-ui-bundle\.js|init\.js))?\/?$/]
 ];
 
-export function apiGate(docsEnabled) {
+// routeMethods(path) returns the methods registered for a full /api path. The
+// gate answers unknown paths with 404 and other methods with 405 before any
+// authentication or CSRF check, so guests see the same status as owners.
+export function apiGate(docsEnabled, routeMethods = null) {
     const readRules = docsEnabled ? [...publicReads, ...docsReads] : publicReads;
 
     return (req, res, next) => {
         const method = req.method;
+        if (routeMethods) {
+            const allowed = routeMethods(req.baseUrl + req.path);
+            if (!allowed.size) {
+                res.set('Cache-Control', 'no-store');
+                log('debug', 'security.gate_route_not_found', { method });
+                return next(new ApiError(404, 'Not found'));
+            }
+            if (method !== 'OPTIONS' && !allowed.has(method) && !allowed.has('*')) {
+                res.set({ 'Cache-Control': 'no-store', Allow: [...allowed].sort().join(', ') });
+                log('debug', 'security.gate_method_not_allowed', { method });
+                return next(new ApiError(405, 'Method not allowed'));
+            }
+        }
         const isRead = method === 'GET' || method === 'HEAD';
         const rules = isRead ? readRules : publicMutations[method] ?? [];
 

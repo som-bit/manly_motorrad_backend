@@ -3,7 +3,7 @@
   "info": {
     "title": "Manly Motorrad Store API",
     "version": "1.0.0",
-    "description": "Storefront-facing routes and readiness checks. Mutations enforce browser origin and request markers. Owner operations require an owner session."
+    "description": "Storefront-facing routes and readiness checks. Mutations enforce browser origin and request markers. Owner operations require an owner session. Unknown /api paths return a JSON 404 before authentication; a known path with an unsupported method returns 405 with an Allow header."
   },
   "servers": [
     {
@@ -235,6 +235,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "description": "Internal server error",
@@ -627,6 +630,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "Conflict",
             "headers": {
@@ -899,6 +905,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "Conflict",
             "headers": {
@@ -1165,6 +1174,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "413": {
             "description": "Request too large",
             "headers": {
@@ -1378,6 +1390,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "413": {
             "description": "Request too large",
             "headers": {
@@ -1524,6 +1539,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "500": {
             "description": "Internal server error",
             "headers": {
@@ -1651,6 +1669,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "413": {
             "description": "Request too large",
@@ -1928,6 +1949,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "413": {
             "description": "Request too large",
             "headers": {
@@ -2140,6 +2164,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "413": {
             "description": "Request too large",
@@ -2365,6 +2392,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "413": {
             "description": "Request too large",
             "headers": {
@@ -2550,6 +2580,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "500": {
             "description": "Internal server error",
             "headers": {
@@ -2667,6 +2700,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "413": {
             "description": "Request too large",
@@ -2961,6 +2997,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "500": {
             "description": "Internal server error",
             "headers": {
@@ -3154,6 +3193,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "413": {
             "description": "Request body exceeds 16 KiB.",
@@ -3375,6 +3417,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "description": "Internal server error",
@@ -3602,6 +3647,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
             "description": "A concurrent account update exhausted retries.",
@@ -4667,6 +4715,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "500": {
             "description": "Internal server error",
             "headers": {
@@ -5126,6 +5177,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "A concurrent account update exhausted retries.",
             "headers": {
@@ -5303,6 +5357,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "description": "Internal server error",
@@ -5851,6 +5908,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "A concurrent account update exhausted retries.",
             "headers": {
@@ -6099,6 +6159,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "description": "Internal server error",
@@ -6684,6 +6747,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "description": "Internal server error",
@@ -7717,6 +7783,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -8907,6 +8976,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "413": {
             "description": "Request body is too large",
             "headers": {
@@ -9182,6 +9254,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -9802,6 +9877,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -10264,6 +10342,9 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "Cart changed concurrently. Retry the request",
             "headers": {
@@ -10532,6 +10613,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -14294,6 +14378,31 @@
         "minProperties": 1,
         "additionalProperties": false,
         "description": "Send only the settings to change. null clears a contact; businessDisplayName cannot be cleared."
+      }
+    },
+    "responses": {
+      "NotFound": {
+        "description": "No route matches this path. Unknown /api paths return 404 before authentication or CSRF checks, so the status is the same with or without a session. A known path with another method returns 405 with an Allow header.",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "success": false,
+              "message": "Not found",
+              "errors": []
+            }
+          }
+        }
       }
     }
   }

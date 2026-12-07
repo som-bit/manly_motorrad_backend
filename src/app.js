@@ -9,11 +9,12 @@ import storeSettingsRoutes from './routes/store-settings.routes.js';
 import catalogRoutes from './routes/catalog_routes/catalog.routes.js';
 import ownerDashboardRoutes from './routes/owner-dashboard.routes.js';
 import guestCartRoutes from './routes/guest-cart.routes.js';
-import { razorpayWebhook } from './controllers/razorpay-webhook.controller.js';
+import razorpayWebhookRoutes from './routes/razorpay-webhook.routes.js';
 import { apiGate } from './middlewares/api-gate.js';
 import { traceRequest, routePrefix } from './middlewares/request-tracing.js';
 import { ApiError } from './utils/api_error.js';
 import { errorKind, log } from './utils/logger.js';
+import { routeMethods } from './utils/api-routes.js';
 import { createEnvironmentMailAdapter } from './utils/recovery-delivery.js';
 import { createLocalMailAdapter } from './utils/recovery-mail.js';
 
@@ -51,11 +52,17 @@ app.use(cors((req, callback) => {
     });
 }));
 
-app.post(/^\/api\/webhooks\/razorpay$/, routePrefix('/api/webhooks/razorpay'),
-    (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); },
-    express.raw({ type: 'application/json', limit: '64kb' }), razorpayWebhook);
+// Every /api router is mounted through mountApi so the gate can answer
+// unknown paths with 404 (and wrong methods with 405) before authentication.
+export const apiMounts = [];
+function mountApi(prefix, router) {
+    apiMounts.push([prefix, router]);
+    app.use(prefix, routePrefix(prefix), router);
+}
+
+mountApi('/api/webhooks/razorpay', razorpayWebhookRoutes);
 app.use(cookieParser());
-app.use('/api', apiGate(!!apiDocs));
+app.use('/api', apiGate(!!apiDocs, path => routeMethods(apiMounts, path)));
 app.use(express.json({ limit: '16kb' }));
 app.use(express.urlencoded({ extended: true, limit: '16kb' }));
 
@@ -70,14 +77,20 @@ app.get('/readyz', async (req, res) => {
         return res.status(503).json({ status: 'unavailable' });
     }
 });
-if (apiDocs) app.use('/api/docs', routePrefix('/api/docs'), apiDocs);
-app.use('/api/owner', routePrefix('/api/owner'), ownerDashboardRoutes);
-app.use('/api/store-settings', routePrefix('/api/store-settings'), storeSettingsRoutes);
-app.use('/api/users', routePrefix('/api/users'), userRoutes);
-app.use('/api/cart', routePrefix('/api/cart'), guestCartRoutes);
-app.use('/api/products', routePrefix('/api/products'), productRoutes);
-app.use('/api/categories', routePrefix('/api/categories'), categoriesRoutes);
-app.use('/api/catalog/products', routePrefix('/api/catalog/products'), catalogRoutes);
+if (apiDocs) mountApi('/api/docs', apiDocs);
+mountApi('/api/owner', ownerDashboardRoutes);
+mountApi('/api/store-settings', storeSettingsRoutes);
+mountApi('/api/users', userRoutes);
+mountApi('/api/cart', guestCartRoutes);
+mountApi('/api/products', productRoutes);
+mountApi('/api/categories', categoriesRoutes);
+mountApi('/api/catalog/products', catalogRoutes);
+
+// Anything no route answered, inside or outside /api, is a JSON 404.
+app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next(new ApiError(404, 'Not found'));
+});
 
 app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
