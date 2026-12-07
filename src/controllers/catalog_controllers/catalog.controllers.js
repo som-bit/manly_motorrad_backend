@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Product } from '../../models/product.models.js';
 import { Categories } from '../../models/categories.model.js';
 import { ApiError } from '../../utils/api_error.js';
@@ -12,9 +13,19 @@ function invalid(field, message) {
     throw new ApiError(400, 'Invalid catalogue query', [{ field, message }]);
 }
 
+// Products without a price sort after priced ones in both price orders. Each
+// order ends with _id so paging is stable when the leading keys tie.
+const sortOrders = {
+    featured: { slug: 1, _id: 1 },
+    newest: { createdAt: -1, _id: -1 },
+    price_asc: { unpriced: 1, 'publicCatalog.price.amount': 1, _id: 1 },
+    price_desc: { unpriced: 1, 'publicCatalog.price.amount': -1, _id: 1 }
+};
+const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 function parseQuery(query) {
     for (const [key, value] of Object.entries(query)) {
-        if (!['model', 'category', 'page', 'limit'].includes(key)) invalid(key, 'Unsupported parameter');
+        if (!['model', 'category', 'q', 'sort', 'page', 'limit'].includes(key)) invalid(key, 'Unsupported parameter');
         if (typeof value !== 'string') invalid(key, 'Must occur once as a string');
     }
     const integer = (key, fallback, max) => {
@@ -30,10 +41,18 @@ function parseQuery(query) {
     if (!Number.isSafeInteger((page - 1) * limit)) invalid('page', 'Page offset is too large');
     if (query.model !== undefined && !keyPattern.test(query.model)) invalid('model', 'Must be a lowercase model key');
     if (query.category !== undefined && !/^[a-fA-F0-9]{24}$/.test(query.category)) invalid('category', 'Must be a category ID');
+    const sort = query.sort ?? 'featured';
+    if (!Object.hasOwn(sortOrders, sort)) invalid('sort', `Use one of ${Object.keys(sortOrders).join(', ')}`);
     const filter = { ...published };
     if (query.model) filter['publicCatalog.fitment.entries.model'] = query.model;
-    if (query.category) filter['publicCatalog.category'] = query.category;
-    return { page, limit, filter };
+    if (query.category) filter['publicCatalog.category'] = new mongoose.Types.ObjectId(query.category);
+    if (query.q !== undefined) {
+        const term = query.q.trim();
+        if (!term || term.length > 100) invalid('q', 'Must be 1 to 100 characters');
+        const pattern = new RegExp(escapeRegex(term), 'i');
+        filter.$or = [{ 'publicCatalog.name': pattern }, { 'publicCatalog.description': pattern }];
+    }
+    return { page, limit, filter, sort };
 }
 
 // Explicit field mapping is deliberate: newly added storage fields stay private.
@@ -94,10 +113,18 @@ async function filterOptions() {
 }
 
 export const listCatalogProducts = asyncHandler(async (req, res) => {
-    const { page, limit, filter } = parseQuery(req.query);
+    const { page, limit, filter, sort } = parseQuery(req.query);
     const [products, total, filters] = await Promise.all([
-        Product.find(filter).select(projection).sort({ slug: 1 }).skip((page - 1) * limit).limit(limit)
-            .populate('publicCatalog.category', 'name').lean(),
+        Product.aggregate([
+            { $match: filter },
+            ...(sort.startsWith('price_') ? [{ $addFields: {
+                unpriced: { $cond: [{ $isNumber: '$publicCatalog.price.amount' }, 0, 1] }
+            } }] : []),
+            { $sort: sortOrders[sort] },
+            { $skip: (page - 1) * limit },
+            { $limit: limit },
+            { $project: { slug: 1, publicCatalog: 1 } }
+        ]).then(rows => Product.populate(rows, { path: 'publicCatalog.category', select: 'name', options: { lean: true } })),
         Product.countDocuments(filter),
         filterOptions()
     ]);

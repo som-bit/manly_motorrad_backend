@@ -97,6 +97,60 @@ test('public catalogue through real HTTP and isolated MongoDB', async t => {
             }
             assert.equal((await request('/api/catalog/products/Bad_Slug')).status, 400);
         });
+        await t.test('q searches names and descriptions literally; sort orders by price and newest with stable paging', async () => {
+            const guard = (slug, name, amount, createdAt) => ({
+                name: 'Internal', slug, category: category._id, price: amount, stock: 1, availability: true, images: [],
+                publicationState: 'published', createdAt, updatedAt: createdAt,
+                publicCatalog: { name, category: category._id, description: null, availability: 'in_stock', media: [], price: { amount, currency: 'INR' } }
+            });
+            const { insertedIds } = await Product.collection.insertMany([
+                guard('alpha-guard', 'Alpha Guard', 300, new Date('2020-01-01T00:00:00Z')),
+                guard('gamma-guard', 'Gamma Guard', 300, new Date('2021-01-01T00:00:00Z')),
+                guard('beta-guard', 'Beta Guard', 150, new Date(Date.now() + 86_400_000)),
+                { ...guard('draft-guard', 'Draft Guard', 1, new Date()), publicationState: 'draft' }
+            ]);
+            try {
+                const slugs = async query => (await list(query)).body.data.products.map(p => p.slug);
+                const all = ['alpha-guard', 'beta-guard', 'carbon-cafe-racer-side-panels', 'gamma-guard', 'unknown-details'];
+                assert.deepEqual(await slugs(''), all);
+                assert.deepEqual(await slugs('?sort=featured'), all);
+                assert.deepEqual(await slugs('?sort=price_asc'),
+                    ['carbon-cafe-racer-side-panels', 'beta-guard', 'alpha-guard', 'gamma-guard', 'unknown-details']);
+                assert.deepEqual(await slugs('?sort=price_desc'),
+                    ['alpha-guard', 'gamma-guard', 'beta-guard', 'carbon-cafe-racer-side-panels', 'unknown-details']);
+                assert.deepEqual((await slugs('?sort=newest')).filter(slug => slug.endsWith('-guard')), ['beta-guard', 'gamma-guard', 'alpha-guard']);
+                assert.equal((await slugs('?sort=newest'))[0], 'beta-guard');
+
+                for (const sort of ['featured', 'price_asc', 'price_desc', 'newest']) {
+                    const walked = [];
+                    for (let page = 1; page <= 5; page++) walked.push(...await slugs(`?sort=${sort}&limit=1&page=${page}`));
+                    assert.deepEqual(walked, await slugs(`?sort=${sort}`), sort);
+                }
+
+                const search = await list('?q=GUARD&sort=price_asc');
+                assert.deepEqual(search.body.data.products.map(p => p.slug), ['beta-guard', 'alpha-guard', 'gamma-guard']);
+                assert.deepEqual(search.body.data.pagination, { page: 1, limit: 12, total: 3, totalPages: 1 });
+                assert.equal(search.body.data.filters.categories.length, 2, 'facets stay global');
+                assert.deepEqual(await slugs('?q=guard&sort=price_asc&limit=2&page=2'), ['gamma-guard']);
+                assert.deepEqual(await slugs('?q=%20synthetic%20DEMO%20part%20'), ['carbon-cafe-racer-side-panels']);
+                assert.deepEqual(await slugs(`?q=guard&category=${otherCategory._id}`), []);
+                assert.deepEqual(await slugs('?q=guard&model=demo-model'), []);
+                for (const literal of ['.*', '(', 'a+b', '[guard]', '\\']) {
+                    const { status, body } = await list(`?q=${encodeURIComponent(literal)}`);
+                    assert.equal(status, 200, literal);
+                    assert.deepEqual(body.data.products, [], literal);
+                }
+                assert.deepEqual(await slugs('?q=draft'), []);
+                assert.doesNotMatch(JSON.stringify((await list("?sort=price_asc")).body), /Internal|PRIVATE_SENTINEL|"stock"|"unpriced"|catalogueImage|"_id"/);
+                for (const query of ['?q=', '?q=%20%20', `?q=${'x'.repeat(101)}`, '?sort=cheapest', '?sort=price_asc&sort=newest', '?q=a&q=b', '?sort[x]=1']) {
+                    const { status, body } = await list(query);
+                    assert.equal(status, 400, query);
+                    assert.equal(body.message, 'Invalid catalogue query');
+                }
+            } finally {
+                await Product.collection.deleteMany({ _id: { $in: Object.values(insertedIds) } });
+            }
+        });
         await t.test('private and unknown slugs have indistinguishable 404s', async () => {
             const missing = await request('/api/catalog/products/missing-part');
             assert.equal(missing.status, 404);

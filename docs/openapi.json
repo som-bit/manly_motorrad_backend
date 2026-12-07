@@ -292,8 +292,36 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive search of the public name and description. Matched literally (regex characters have no special meaning). Leading and trailing spaces are trimmed; 1 to 100 characters remain.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "featured: by slug (the previous fixed order). price_asc / price_desc: by INR amount, with unpriced products last in both. newest: by creation time. Ties are broken by product id so paging is stable.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "featured",
+                "price_asc",
+                "price_desc",
+                "newest"
+              ],
+              "default": "featured"
+            }
           }
-        ]
+        ],
+        "description": "q and sort combine with model, category and paging. filters stays global and is not narrowed by q."
       }
     },
     "/api/catalog/products/{slug}": {

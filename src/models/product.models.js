@@ -120,6 +120,9 @@ productSchema.index({ slug: 1 }, { unique: true, partialFilterExpression: { slug
 productSchema.index({ 'publicCatalog.availability': 1, stock: 1, _id: 1 }, {
     partialFilterExpression: { publicationState: 'published' }
 });
+// Catalogue sorts: price and newest, restricted to published products.
+productSchema.index({ 'publicCatalog.price.amount': 1, _id: 1 }, { partialFilterExpression: { publicationState: 'published' } });
+productSchema.index({ createdAt: -1, _id: -1 }, { partialFilterExpression: { publicationState: 'published' } });
 productSchema.pre('validate', function () {
     if (this.publicationState === 'published') {
         if (!this.slug) this.invalidate('slug', 'Published products require a stable slug');
