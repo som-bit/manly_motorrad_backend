@@ -35,7 +35,7 @@ export function customerEnquiry(enquiry) {
     return enquiryBase(enquiry, `/api/users/me/enquiries/${enquiry._id}/photos`);
 }
 
-function customerContact(user, detail) {
+export function customerContact(user, detail) {
     if (!user?._id) return null;
     return detail
         ? { name: user.fullname ?? null, email: user.email ?? null, phone: user.phone ?? null }

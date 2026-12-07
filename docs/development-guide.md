@@ -71,3 +71,12 @@ Open work, reviewer and commit links
 ```
 
 `AGENTS.md` holds stable instructions for Codex. API contract docs tell both repos how to interact. Milestone notes capture what changed, why and how to verify it. Keep short summaries in Git alongside the code and use terminal output as supporting evidence when needed.
+
+## Request tracing and Swagger
+
+See [request-tracing.md](request-tracing.md) for the debug switches, request IDs, Swagger UI, and release logging behavior.
+
+## Owner workshop and Atlas
+
+- [Owner workshop](owner-workshop.md) covers the form states, publishing request and review checks.
+- [Local Atlas setup](atlas-local-setup.md) runs a persistent database alongside the disposable demo.

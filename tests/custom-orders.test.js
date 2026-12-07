@@ -121,7 +121,7 @@ test('custom orders: accepted quotes become orders paid by Razorpay advance and 
                     landmark: null, city: 'Bengaluru', state: 'Karnataka', pincode: '560034', country: null
                 },
                 payments: { advance: { amountPaise: 1000001, status: 'unpaid', paidAt: null }, balance: { amountPaise: 1000000, status: 'unpaid', paidAt: null } },
-                createdAt: undefined, updatedAt: undefined
+                shipment: null, createdAt: undefined, updatedAt: undefined
             });
             const again = await request(`/api/users/me/enquiries/${enquiryId}/quotes/${quoteId}/accept`, { method: 'POST', cookie: rider, body: { addressId } });
             assert.equal(again.body.data.customOrder.id, order.id);

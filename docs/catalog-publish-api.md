@@ -13,6 +13,9 @@
 | `model` | Optional motorcycle model display name, up to 100 characters; creates a normalized model filter key. No years/variant claims are inferred. |
 | `minDays`, `maxDays` | Optional pair of whole calendar days 0–365, minimum <= maximum. Both blank/omitted means unknown lead time. |
 | `alt` | Optional photo description, up to 150 characters; defaults to product name. |
+| `instagramUrl` | Optional Instagram post (`/p/<shortcode>`) or Reel (`/reel/<shortcode>`) link over HTTPS on `instagram.com` or `www.instagram.com`. URLs with explicit ports or userinfo are rejected. Blank or omitted means no link. The API stores the `www.instagram.com` form with a trailing slash and removes the query and fragment. |
+| `instagramCredit` | Optional owner-entered display text, trimmed to validate a maximum of 80 characters. Blank or omitted means no credit. A nonblank credit requires `instagramUrl`. Render it as plain text. |
+| `instagramEmbedEnabled` | Optional multipart string `true` or `false`, default `false`. `true` requires `instagramUrl`. This is the owner's opt-in. |
 | `photo` | Exactly one JPEG, PNG, or WebP file, at most 4 MiB (4194304 bytes), single frame, at most 16000000 decoded pixels. Actual image decoding validates the contents independently of extension or supplied MIME label. |
 
 Fields may occur only once; unsupported fields and extra files are rejected. Category names are case-sensitive. Slug collisions, including names differing only in case or punctuation, return 409 and do not overwrite an existing product.
@@ -23,7 +26,7 @@ Success is HTTP 201:
 {"statusCode":201,"data":{"slug":"carbon-panel"},"message":"Product published","success":true}
 ```
 
-The list (`GET /api/catalog/products`) and detail (`GET /api/catalog/products/:slug`) keep their existing response shapes. The uploaded photo is exposed in `media[0].url` as the relative URL `/api/catalog/products/:slug/image`, with alt text and credit name `Manly Motorrad`. A storefront using a same-origin API proxy must forward this GET path as well as the multipart POST. Publication does not require an external media service.
+Public detail (`GET /api/catalog/products/:slug`) includes `instagramUrl`, `instagramCredit`, and `instagramEmbedEnabled`. Older records keep their saved Instagram link, if present, and default to `null` credit and `false` embed opt-in. The uploaded photo is exposed in `media[0].url` as the relative URL `/api/catalog/products/:slug/image`, with alt text and credit name `Manly Motorrad`. A storefront using a same-origin API proxy must forward this GET path as well as the multipart POST. Publication works independently of the preview service; the opt-in records the owner's choice even if the preview returns `link_only`.
 
 `GET /api/catalog/products/:slug/image` is public for published products with an uploaded photo. It returns original validated bytes with detected `Content-Type`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store`. Unknown, unpublished, or deleted products return 404. Stock and stored image bytes are excluded from JSON responses.
 
@@ -38,3 +41,21 @@ Errors follow the existing envelope:
 `errors` can be empty for general failures. Statuses: 400 invalid fields/photo/multipart, 401 no valid session, 403 customer or failed browser security checks, 409 duplicate name/slug, 413 photo exceeds 4 MiB, 415 non-multipart body. Browser security checks run before authentication; a request with an invalid Origin/header gets 403 even without a session.
 
 Verification: `npm test` runs auth, catalogue, catalogue-import and focused `tests/catalog-publish.test.js` using disposable MongoDB, never application database credentials. Local review uses the existing auth review harness on `http://127.0.0.1:8000` for browser origin `http://localhost:3013` and only seeded review accounts.
+
+## Owner Instagram preview
+
+`POST /api/owner/instagram/preview` accepts `application/json` with `{ "instagramUrl": "https://instagram.com/reel/Demo_Reel/?igsh=example" }`. Send the owner session cookie, an allowed `Origin`, and `X-Requested-With: manly-storefront`, as with publish. Same-origin API proxies should forward this POST. Each client IP can make 15 preview requests per minute, with `Retry-After` on HTTP 429.
+
+HTTP 200 returns the canonical link and a status of `embeddable` or `link_only`.
+
+```json
+{"statusCode":200,"data":{"instagramUrl":"https://www.instagram.com/reel/Demo_Reel/","status":"embeddable"},"message":"Instagram preview checked","success":true}
+```
+
+An unavailable preview returns `link_only` in the same envelope. The storefront can show the link and continue to publish with a manual photo. A missing or malformed URL returns HTTP 400 with `errors[0].field` equal to `instagramUrl`.
+
+```json
+{"success":false,"message":"Invalid request","errors":[{"field":"instagramUrl","message":"Use an HTTPS Instagram post or reel link"}]}
+```
+
+The API calls Meta's fixed `https://graph.facebook.com/v27.0/instagram_oembed` endpoint using tokenless access. Preview requires outbound HTTPS to `graph.facebook.com` and uses the existing `STOREFRONT_ORIGINS` setting. It uses a 2.5 second timeout, a 64 KiB response size limit, and a five-minute in-process cache for successful results by canonical URL. See the [Instagram oEmbed reference](https://developers.facebook.com/docs/graph-api/reference/instagram-oembed) and [Meta's tokenless access documentation](https://developers.facebook.com/docs/graph-api/reference/oembed-post/).

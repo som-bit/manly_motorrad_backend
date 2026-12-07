@@ -4,6 +4,9 @@ Approved contract: two additive guest reads. Existing `/api/products` and
 `/api/categories` authentication and write permissions are unchanged. No owner
 editing or publishing endpoint is added in this milestone.
 
+The [customer features contract](customer-features-api.md) documents the public
+reviews endpoint and related signed-in operations.
+
 ## Requests and pagination
 
 - `GET /api/catalog/products?model=demo-model&category=<category-id>&page=1&limit=12`
@@ -67,6 +70,9 @@ All values below are synthetic fixtures, not verified product specifications.
       "notes": null
     },
     "installationNotes": null,
+    "instagramUrl": null,
+    "instagramCredit": null,
+    "instagramEmbedEnabled": false,
     "media": [{
       "url": "https://example.invalid/demo.jpg",
       "alt": "Synthetic demo image",
@@ -90,6 +96,11 @@ Unknown fitment is `{ "status": "unknown", "entries": [], "notes": null }`.
 Unknown years and variant are explicitly `null`, never universal fitment.
 Missing description, notes, price, availability and lead time are `null`; absent
 media is `[]`. The frontend must preserve credits and must not infer facts.
+
+Detail returns `instagramUrl` as the saved link or `null`, `instagramCredit` as
+owner-entered plain text or `null`, and `instagramEmbedEnabled` as the owner's
+opt-in, defaulting to `false` for older records. Render credit as text and use
+the URL for a link when an embed is disabled or unavailable.
 
 Known prices require both a nonnegative amount in major currency units and an
 uppercase three-letter currency. Availability is `in_stock`, `out_of_stock`,

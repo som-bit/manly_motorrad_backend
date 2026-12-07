@@ -51,6 +51,12 @@ test('owner multipart publish through public list, detail, and photo with dispos
         };
         const ownerCookie = await login('upload-owner', 'ReviewOwner!2026');
         const customerCookie = await login('upload-rider', 'ReviewRider!2026');
+        const request = globalThis.fetch;
+        const preview = (cookie, payload, extraHeaders = {}) => request(origin + '/api/owner/instagram/preview', {
+            method: 'POST', body: JSON.stringify(payload), headers: {
+                ...headers, 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...extraHeaders
+            }
+        });
 
         await t.test('guests/customers cannot publish and owner CSRF checks remain enforced', async () => {
             for (const [cookie, expected] of [[undefined, 401], [customerCookie, 403]]) {
@@ -65,8 +71,93 @@ test('owner multipart publish through public list, detail, and photo with dispos
             }
             assert.equal(await Product.countDocuments(), 0);
         });
-        await t.test('publishing immediately exposes stable catalogue fields and exact guest photo, but no stock', async () => {
-            const response = await publish(ownerCookie);
+        await t.test('only owners can preview and malformed URLs fail before calling Meta', async t => {
+            const provider = t.mock.method(globalThis, 'fetch', () => { throw new Error('Unexpected Meta call'); });
+            const instagramUrl = 'https://instagram.com/reel/Test_Reel';
+            for (const [cookie, expected, extraHeaders] of [
+                [undefined, 401], [customerCookie, 403], [ownerCookie, 403, { Origin: 'https://evil.invalid' }],
+                [ownerCookie, 415, { 'Content-Type': 'text/plain' }]
+            ]) {
+                const response = await preview(cookie, { instagramUrl }, extraHeaders);
+                assert.equal(response.status, expected);
+                assert.equal((await response.json()).success, false);
+            }
+            for (const value of [undefined, null, ' ', 'http://instagram.com/p/Test/', 'https://instagram.com.evil.test/p/Test/',
+                'https://@instagram.com/p/Test/', 'https://instagram.com:8443/p/Test/', 'https://instagram.com/explore/',
+                'https://instagram.com/a/../p/Test/', 'https://instagram.com/reel/Test/extra']) {
+                const response = await preview(ownerCookie, { instagramUrl: value });
+                assert.equal(response.status, 400, String(value));
+                const result = await response.json();
+                assert.equal(result.success, false);
+                assert.equal(result.errors[0].field, 'instagramUrl');
+            }
+            assert.equal(provider.mock.callCount(), 0);
+        });
+        await t.test('Meta preview returns status only, caches success, and falls back on provider failure', async t => {
+            await AuthRateLimit.deleteMany({});
+            const canonical = 'https://www.instagram.com/reel/Test_Reel/';
+            const provider = t.mock.method(globalThis, 'fetch', async () => Response.json({ html: '<blockquote>provider markup</blockquote>' }));
+            const checkPreview = async (instagramUrl, expectedUrl, status) => {
+                const response = await preview(ownerCookie, { instagramUrl });
+                assert.equal(response.status, 200);
+                assert.equal(response.headers.get('cache-control'), 'no-store');
+                assert.deepEqual(await response.json(), {
+                    statusCode: 200, data: { instagramUrl: expectedUrl, status }, message: 'Instagram preview checked', success: true
+                });
+            };
+            await checkPreview(' https://INSTAGRAM.COM/reel/Test_Reel?igsh=secret#fragment ', canonical, 'embeddable');
+            await checkPreview(canonical, canonical, 'embeddable');
+            assert.equal(provider.mock.callCount(), 1);
+            const [endpoint, options] = provider.mock.calls[0].arguments;
+            assert.equal(endpoint.origin + endpoint.pathname, 'https://graph.facebook.com/v27.0/instagram_oembed');
+            assert.deepEqual([...endpoint.searchParams], [['url', canonical], ['omitscript', 'true']]);
+            assert.equal(options.redirect, 'error');
+
+            const declaredBody = { getReader: t.mock.fn() };
+            const failures = [
+                () => { throw new TypeError('Network failure'); },
+                () => Response.json({ error: { message: 'Private provider error' } }, { status: 503 }),
+                () => Response.redirect('https://example.test/redirect'),
+                () => new Response('{malformed JSON'),
+                () => Response.json({ html: 'x'.repeat(64 * 1024) }),
+                () => ({ ok: true, headers: new Headers({ 'content-length': String(64 * 1024 + 1) }),
+                    body: declaredBody }),
+                (_url, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+            ];
+            const unavailable = 'https://www.instagram.com/p/Unavailable/';
+            for (const failure of failures) {
+                provider.mock.mockImplementation(failure);
+                await checkPreview(unavailable, unavailable, 'link_only');
+            }
+            assert.equal(provider.mock.callCount(), 1 + failures.length);
+            assert.equal(declaredBody.getReader.mock.callCount(), 0);
+
+            provider.mock.mockImplementation(() => Response.json({ html: '<blockquote>available now</blockquote>' }));
+            await checkPreview(unavailable, unavailable, 'embeddable');
+        });
+        await t.test('preview uses the existing rate limit and Retry-After envelope', async t => {
+            await AuthRateLimit.deleteMany({});
+            const bucketStart = Math.floor(Date.now() / 60_000) * 60_000;
+            t.mock.method(Date, 'now', () => bucketStart);
+            for (let attempt = 0; attempt < 15; attempt++) {
+                const response = await preview(ownerCookie, {});
+                assert.equal(response.status, 400);
+                await response.json();
+            }
+            const response = await preview(ownerCookie, {});
+            assert.equal(response.status, 429);
+            assert.equal(response.headers.get('retry-after'), '60');
+            assert.deepEqual(await response.json(), { success: false, message: 'Too many requests', errors: [] });
+        });
+        await t.test('publish with all Instagram fields keeps the original public photo and works without Meta', async t => {
+            const provider = t.mock.method(globalThis, 'fetch', (url, options) => {
+                if (String(url).startsWith(origin + '/')) return request(url, options);
+                throw new Error('Meta unavailable');
+            });
+            const response = await publish(ownerCookie, form({
+                ...base, instagramUrl: 'https://instagram.com/p/Demo_Post?source=share#photo',
+                instagramCredit: '  Rider <Carbon> & Team  ', instagramEmbedEnabled: 'true'
+            }));
             assert.equal(response.status, 201);
             assert.deepEqual(await response.json(), { statusCode: 201, data: { slug: 'review-carbon-panel' }, message: 'Product published', success: true });
             const list = await get('/api/catalog/products');
@@ -78,7 +169,11 @@ test('owner multipart publish through public list, detail, and photo with dispos
             const detail = await get('/api/catalog/products/review-carbon-panel');
             assert.equal(detail.status, 200);
             const product = (await detail.json()).data;
-            assert.deepEqual(Object.keys(product).sort(), [...listKeys, 'description', 'fitment', 'installationNotes'].sort());
+            assert.deepEqual(Object.keys(product).sort(), [...listKeys, 'description', 'fitment', 'installationNotes',
+                'instagramUrl', 'instagramCredit', 'instagramEmbedEnabled'].sort());
+            assert.equal(product.instagramUrl, 'https://www.instagram.com/p/Demo_Post/');
+            assert.equal(product.instagramCredit, 'Rider <Carbon> & Team');
+            assert.equal(product.instagramEmbedEnabled, true);
             assert.equal(product.description, base.description);
             assert.equal(product.category.name, base.category);
             assert.deepEqual(product.price, { amount: 1250.5, currency: 'INR' });
@@ -95,6 +190,8 @@ test('owner multipart publish through public list, detail, and photo with dispos
             const stored = await Product.findOne({ slug: 'review-carbon-panel' });
             assert.equal(stored.stock, 7);
             assert.equal(stored.catalogueImage, undefined);
+            assert.equal(stored.publicCatalog.instagramCredit, 'Rider <Carbon> & Team');
+            assert.equal(provider.mock.calls.some(call => !String(call.arguments[0]).startsWith(origin + '/')), false);
         });
         await t.test('price on request and optional fitment/lead time retain null/unknown semantics; all three photo types work', async () => {
             for (const format of ['jpeg', 'webp']) {
@@ -105,12 +202,28 @@ test('owner multipart publish through public list, detail, and photo with dispos
                 const { slug } = (await response.json()).data;
                 const detail = (await (await get('/api/catalog/products/' + slug)).json()).data;
                 assert.equal(detail.price, null);
+                assert.equal(detail.instagramUrl, null);
+                assert.equal(detail.instagramCredit, null);
+                assert.equal(detail.instagramEmbedEnabled, false);
                 assert.equal(detail.leadTime, null);
                 assert.deepEqual(detail.fitment, { status: 'unknown', entries: [], notes: null });
                 const photo = await get(detail.media[0].url);
                 assert.equal(photo.status, 200);
                 assert.equal(photo.headers.get('content-type'), `image/${format}`);
                 assert.deepEqual(Buffer.from(await photo.arrayBuffer()), bytes);
+            }
+        });
+        await t.test('Instagram multipart field errors are explicit', async () => {
+            const validUrl = { instagramUrl: 'https://www.instagram.com/p/Demo_Post/' };
+            for (const [fields, field] of [
+                [{ instagramCredit: 'A rider' }, 'instagramCredit'],
+                [{ instagramEmbedEnabled: 'true' }, 'instagramEmbedEnabled'],
+                [{ ...validUrl, instagramCredit: 'x'.repeat(81) }, 'instagramCredit'],
+                [{ ...validUrl, instagramEmbedEnabled: 'yes' }, 'instagramEmbedEnabled']
+            ]) {
+                const response = await publish(ownerCookie, form({ ...base, ...fields }));
+                assert.equal(response.status, 400);
+                assert.equal((await response.json()).errors[0].field, field);
             }
         });
         await t.test('invalid fields and missing/corrupt/disallowed photos leave no listing or category', async () => {
@@ -120,6 +233,9 @@ test('owner multipart publish through public list, detail, and photo with dispos
                 [{ price: '-1' }, png], [{ price: '1.234' }, png], [{ stock: '-1' }, png],
                 [{ availability: 'in_stock', stock: '0' }, png], [{ availability: 'invalid' }, png],
                 [{ minDays: '6', maxDays: '2' }, png], [{ maxDays: '' }, png],
+                [{ instagramUrl: 'https://instagram.com.example.test/p/Demo_Post/' }, png],
+                [{ instagramUrl: 'https://user@instagram.com/p/Demo_Post/' }, png],
+                [{ instagramUrl: 'https://instagram.com:8443/reel/Demo_Reel/' }, png],
                 [{ name: 'x'.repeat(121) }, png], [{ model: '!!!' }, png], [{ extra: 'ignored?' }, png],
                 [{}, null], [{}, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')],
                 [{}, Buffer.from([0xff, 0xd8, 0xff, 0xe0])], [{}, png.subarray(0, 30)]
@@ -171,6 +287,20 @@ test('owner multipart publish through public list, detail, and photo with dispos
             assert.equal((await get('/api/catalog/products/boundary-panel/image')).status, 404);
             await Product.deleteOne({ slug: 'boundary-panel' });
             assert.equal((await get('/api/catalog/products/boundary-panel/image')).status, 404);
+        });
+        await t.test('historical public products retain their existing link and get public defaults', async () => {
+            const { _id: category } = await Categories.findOne({ name: base.category });
+            const instagramUrl = 'https://instagram.com/p/Legacy_Link';
+            for (const [slug, fields] of [['legacy-with-link', { instagramUrl }], ['legacy-without-link', {}]]) {
+                await Product.collection.insertOne({ name: slug, category, price: 0, slug, publicationState: 'published',
+                    publicCatalog: { name: slug, category, ...fields } });
+                const response = await get('/api/catalog/products/' + slug);
+                assert.equal(response.status, 200);
+                const { data } = await response.json();
+                assert.equal(data.instagramUrl, fields.instagramUrl ?? null);
+                assert.equal(data.instagramCredit, null);
+                assert.equal(data.instagramEmbedEnabled, false);
+            }
         });
     } finally {
         if (server) await new Promise(resolve => server.close(resolve));

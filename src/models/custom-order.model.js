@@ -5,11 +5,15 @@ import mongoose, { Schema } from 'mongoose';
 export const customOrderStatuses = [
     'awaiting_advance', 'accepted', 'in_production', 'quality_check', 'ready_for_dispatch', 'shipped', 'delivered', 'canceled'
 ];
+// Statuses the owner sets, in order, one step at a time after accepted.
+export const productionStatuses = ['in_production', 'quality_check', 'ready_for_dispatch', 'shipped', 'delivered'];
 export const paymentStages = ['advance', 'balance'];
 // unpaid: no provider order yet; creating: a provider order is being created;
 // awaiting_payment: linked to a provider order; processing: authorized, not
 // yet captured; paid: captured. not_required: a zero balance.
 export const stageStates = ['not_required', 'unpaid', 'creating', 'awaiting_payment', 'processing', 'paid'];
+// A stage in one of these states needs no further payment.
+export const settledStageStates = ['paid', 'not_required'];
 
 const paise = { type: Number, required: true, min: 0, validate: Number.isSafeInteger, immutable: true };
 
@@ -21,6 +25,13 @@ const stageSchema = new Schema({
     razorpayPaymentId: { type: String, default: null },
     creationStartedAt: { type: Date, default: null },
     paidAt: { type: Date, default: null }
+}, { _id: false });
+
+const shipmentSchema = new Schema({
+    carrier: { type: String, trim: true, maxlength: 80, default: null },
+    trackingNumber: { type: String, trim: true, maxlength: 100, default: null },
+    shippedAt: { type: Date, default: null },
+    deliveredAt: { type: Date, default: null }
 }, { _id: false });
 
 const customOrderSchema = new Schema({
@@ -49,6 +60,7 @@ const customOrderSchema = new Schema({
         advance: { type: stageSchema, required: true },
         balance: { type: stageSchema, required: true }
     },
+    shipment: { type: shipmentSchema, default: null },
     // Set when a payment arrives that cannot be applied automatically.
     reconciliationRequiredAt: { type: Date, default: null }
 }, { timestamps: true });
@@ -56,6 +68,7 @@ const customOrderSchema = new Schema({
 customOrderSchema.index({ user: 1, createdAt: -1, _id: -1 });
 customOrderSchema.index({ status: 1, createdAt: -1, _id: -1 });
 customOrderSchema.index({ createdAt: -1, _id: -1 });
+customOrderSchema.index({ 'payments.balance.state': 1, createdAt: -1, _id: -1 });
 customOrderSchema.index({ 'payments.advance.razorpayOrderId': 1 }, { partialFilterExpression: { 'payments.advance.razorpayOrderId': { $type: 'string' } } });
 customOrderSchema.index({ 'payments.balance.razorpayOrderId': 1 }, { partialFilterExpression: { 'payments.balance.razorpayOrderId': { $type: 'string' } } });
 

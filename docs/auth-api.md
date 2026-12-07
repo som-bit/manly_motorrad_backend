@@ -4,6 +4,9 @@ This is the browser contract for customer accounts and owner access. Public
 catalogue behavior remains exactly as documented in `catalog-api.md`, including
 nullable categories and HTTP 400 for malformed filters.
 
+The account form and nested customer endpoint contracts are documented in
+[Customer account, shopping, and reviews](customer-features-api.md).
+
 ## Same-origin setup: local and production
 
 Local browser origin: `http://localhost:3000` (Next.js storefront).
@@ -49,15 +52,16 @@ A copy-ready App Router auth proxy (`app/api/users/[...path]/route.ts`):
 import { NextRequest } from 'next/server';
 
 export const dynamic = 'force-dynamic';
+const customerPath = /^(?:me\/(?:addresses(?:\/[a-fA-F0-9]{24}(?:\/default)?)?|(?:wishlist|cart)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?|reviews\/[a-z0-9]+(?:-[a-z0-9]+)*))$/;
 const allowed = new Set([
   'register', 'login', 'logout', 'me', 'forgot-password', 'reset-password', 'change-password'
 ]);
 
 async function forward(request: NextRequest) {
   const endpoint = request.nextUrl.pathname.slice('/api/users/'.length);
-  if (!allowed.has(endpoint)) return new Response(null, { status: 404 });
+  if (!allowed.has(endpoint) && !customerPath.test(endpoint)) return new Response(null, { status: 404 });
   const headers = new Headers();
-  for (const name of ['content-type', 'cookie', 'origin', 'x-requested-with']) {
+  for (const name of ['content-type', 'cookie', 'origin', 'x-requested-with', 'x-request-id']) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
@@ -75,7 +79,7 @@ async function forward(request: NextRequest) {
       }
     );
     const outgoing = new Headers({ 'Cache-Control': 'no-store' });
-    for (const name of ['content-type', 'retry-after']) {
+    for (const name of ['content-type', 'retry-after', 'x-request-id']) {
       const value = upstream.headers.get(name);
       if (value !== null) outgoing.set(name, value);
     }
@@ -91,7 +95,7 @@ async function forward(request: NextRequest) {
       { status: 502, headers: { 'Cache-Control': 'no-store' } });
   }
 }
-export { forward as GET, forward as POST, forward as PATCH };
+export { forward as GET, forward as POST, forward as PATCH, forward as PUT, forward as DELETE };
 ```
 
 Use equivalent fixed-path forwarding for owner product/category routes. The
@@ -184,7 +188,7 @@ All auth responses and protected-route responses use Cache-Control: no-store.
 | POST /api/users/login | Required loginField (username or email), password | 200 / {user} / Login successful; sets fresh session cookie | 400 validation; 401 Invalid username or password |
 | POST /api/users/logout | No body or empty JSON object | 200 / null / Logout successful; revokes current session and clears cookie | Idempotent for missing/expired session |
 | GET /api/users/me | No body | 200 / {user} / Current user retrieved successfully | 401 Authentication required |
-| PATCH /api/users/me | At least one of fullname, phone, address | 200 / {user} / Profile updated successfully | 400 validation; 401 Authentication required |
+| PATCH /api/users/me | Legacy partial update, or accountDetails: true with required fullname and Indian mobile | 200 / {user} / Profile updated successfully | 400 validation; 401 Authentication required |
 | POST /api/users/forgot-password | Required email | 202 / null / If an account exists, password reset instructions will be sent | 400 validation; 503 Password recovery is temporarily unavailable |
 | POST /api/users/reset-password | Required token, password | 200 / null / Password reset successful; clears cookie and revokes all account sessions; sign in again | 400 Invalid or expired reset token, or validation; 503 Password recovery is temporarily unavailable |
 
