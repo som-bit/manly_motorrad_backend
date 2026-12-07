@@ -97,9 +97,21 @@ test('reviews: verified purchases, moderation and owner replies', async t => {
             assert.equal((await owner('/api/owner/reviews?status=published')).body.data.reviews.length, 2);
         });
 
-        await t.test('a customer deletes their review', async () => {
+        await t.test('deleting a hidden review and writing again keeps it hidden', async () => {
+            const own = cookie => request('/api/users/me/reviews/tank-cover', { cookie });
             assert.equal((await request('/api/users/me/reviews/tank-cover', { method: 'DELETE', cookie: otherCookie })).body.data.review, null);
-            assert.equal(await Review.countDocuments({ user: other._id }), 0);
+            assert.equal((await own(otherCookie)).body.data.review, null, 'the author sees it as deleted');
+            const rewritten = await save(otherCookie, { rating: 1, comment: 'Back again.' });
+            assert.equal(rewritten.status, 200);
+            assert.equal((await Review.findOne({ user: other._id }).lean()).status, 'hidden', 'moderation survives delete and re-create');
+            const visible = (await publicList()).body.data;
+            assert.equal(visible.reviews.some(review => review.comment === 'Back again.'), false);
+            assert.equal(visible.summary.reviewCount, 2);
+        });
+
+        await t.test('a customer deletes a published review', async () => {
+            assert.equal((await request('/api/users/me/reviews/tank-cover', { method: 'DELETE', cookie: customerCookie })).body.data.review, null);
+            assert.equal(await Review.countDocuments({ user: customer._id }), 0);
         });
     });
 });

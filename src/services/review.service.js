@@ -59,7 +59,7 @@ export async function listPublishedReviews(slug, { page, limit, verified }) {
 
 export async function ownReview(slug, user) {
     const product = await findProduct(slug, false);
-    const review = product ? await Review.findOne({ product: product._id, user: user._id }).lean() : null;
+    const review = product ? await Review.findOne({ product: product._id, user: user._id, deletedByAuthorAt: null }).lean() : null;
     return reviewView(review, user.username);
 }
 
@@ -79,7 +79,10 @@ export async function saveReview(slug, user, { rating, comment }) {
     }
     await Review.init();
     const filter = { product: product._id, user: user._id };
-    const update = { $set: { rating, comment: comment?.trim() || null, verifiedPurchase: await purchased(user._id, product._id) } };
+    const update = {
+        $set: { rating, comment: comment?.trim() || null, verifiedPurchase: await purchased(user._id, product._id) },
+        $unset: { deletedByAuthorAt: 1 }
+    };
     const options = { new: true, runValidators: true };
     let review;
     try {
@@ -95,7 +98,13 @@ export async function saveReview(slug, user, { rating, comment }) {
 
 export async function deleteReview(slug, user) {
     const product = await findProduct(slug, false);
-    if (product) await Review.deleteOne({ product: product._id, user: user._id });
+    if (product) {
+        const filter = { product: product._id, user: user._id };
+        // A hidden review keeps its record (and its status) so it cannot be
+        // deleted and written again as a published one.
+        await Review.updateOne({ ...filter, status: 'hidden' }, { $set: { comment: null, deletedByAuthorAt: new Date() } });
+        await Review.deleteOne({ ...filter, status: { $ne: 'hidden' } });
+    }
     log('info', 'customer.review_deleted');
 }
 

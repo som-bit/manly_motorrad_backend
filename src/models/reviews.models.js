@@ -31,6 +31,9 @@ const reviewSchema = new mongoose.Schema({
     verifiedPurchase: { type: Boolean, default: false },
     // hidden reviews are kept but not shown or counted publicly.
     status: { type: String, enum: ['published', 'hidden'], default: 'published' },
+    // Set when the author deletes a hidden review: the record stays so that
+    // writing again cannot undo the moderation.
+    deletedByAuthorAt: { type: Date, default: undefined },
     ownerReply: {
         type: new mongoose.Schema({
             text: { type: String, trim: true, maxlength: 1000, required: true },
