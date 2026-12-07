@@ -148,7 +148,8 @@ export default {
                 description: 'hidden reviews leave the public list and its rating summary. reply null removes the reply.',
                 params: [pathParam('reviewId')],
                 body: object({ status: { type: 'string', enum: ['published', 'hidden'] }, reply: nullable({ ...text, minLength: 1, maxLength: 1000 }) }, [], { minProperties: 1 }),
-                data: object({ review: ref('OwnerReview') })
+                data: object({ review: ref('OwnerReview') }),
+                errors: [[409, 'errors[0].code is review_deleted_by_author: the author deleted this hidden review, so it cannot be published']]
             })
         }
     },

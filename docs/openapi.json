@@ -31745,6 +31745,29 @@
               }
             }
           },
+          "409": {
+            "description": "errors[0].code is review_deleted_by_author: the author deleted this hidden review, so it cannot be published",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Conflict",
+                  "errors": []
+                }
+              }
+            }
+          },
           "413": {
             "description": "Request body is too large",
             "headers": {

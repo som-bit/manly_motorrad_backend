@@ -109,6 +109,18 @@ test('reviews: verified purchases, moderation and owner replies', async t => {
             assert.equal(visible.summary.reviewCount, 2);
         });
 
+        await t.test('a review its author deleted is never shown or restored', async () => {
+            await request('/api/users/me/reviews/tank-cover', { method: 'DELETE', cookie: otherCookie });
+            const restore = await owner(`/api/owner/reviews/${hiddenId}`, { method: 'PATCH', body: { status: 'published' } });
+            assert.equal(restore.status, 409);
+            assert.equal(restore.body.errors[0].code, 'review_deleted_by_author');
+            await Review.updateOne({ _id: hiddenId }, { $set: { status: 'published' } });
+            const visible = (await publicList()).body.data;
+            assert.equal(visible.summary.reviewCount, 2, 'deleted reviews are not counted even if published');
+            assert.equal((await owner('/api/owner/reviews?status=published')).body.data.reviews.some(review => review.id === hiddenId), false);
+            await Review.updateOne({ _id: hiddenId }, { $set: { status: 'hidden' } });
+        });
+
         await t.test('a customer deletes a published review', async () => {
             assert.equal((await request('/api/users/me/reviews/tank-cover', { method: 'DELETE', cookie: customerCookie })).body.data.review, null);
             assert.equal(await Review.countDocuments({ user: customer._id }), 0);

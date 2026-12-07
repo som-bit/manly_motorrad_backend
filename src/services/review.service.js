@@ -8,7 +8,8 @@ import { log } from '../utils/logger.js';
 import { recordAudit } from './audit.service.js';
 
 // Reviews stored before moderation existed have no status and count as published.
-const visible = { status: { $ne: 'hidden' } };
+// A review its author deleted is never visible.
+const visible = { status: { $ne: 'hidden' }, deletedByAuthorAt: null };
 
 async function findProduct(slug, publishedOnly) {
     return Product.findOne({ slug, ...(publishedOnly && { publicationState: 'published' }) }).select('_id name slug').lean();
@@ -141,8 +142,13 @@ export async function moderateReview(actor, id, changes) {
     const update = { $set: {} };
     if (changes.status !== undefined) update.$set.status = changes.status;
     if (changes.reply !== undefined) update.$set.ownerReply = changes.reply === null ? null : { text: changes.reply, repliedAt: new Date() };
-    const review = await Review.findByIdAndUpdate(id, update, { new: true, runValidators: true }).lean();
-    if (!review) throw new ApiError(404, 'Review not found');
+    const filter = { _id: id, ...(changes.status === 'published' && { deletedByAuthorAt: null }) };
+    const review = await Review.findOneAndUpdate(filter, update, { new: true, runValidators: true }).lean();
+    if (!review) {
+        if (!await Review.exists({ _id: id })) throw new ApiError(404, 'Review not found');
+        const message = 'The author deleted this review; it cannot be published';
+        throw new ApiError(409, message, [{ field: 'status', message, code: 'review_deleted_by_author' }]);
+    }
     await recordAudit(actor, 'review.moderated', { type: 'review', id },
         { status: review.status, replied: changes.reply === undefined ? undefined : changes.reply !== null });
     const [names, product] = await Promise.all([usernames([review]), Product.findById(review.product).select('name slug').lean()]);
