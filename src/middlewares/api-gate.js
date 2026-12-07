@@ -13,7 +13,8 @@ const publicReads = [
     ['catalog_collection', /^\/catalog\/collections\/[^/]+\/?$/],
     ['catalog_reviews', /^\/catalog\/products\/[^/]+\/reviews\/?$/],
     ['store_settings', /^\/store-settings\/?$/],
-    ['guest_cart', /^\/cart\/?$/]
+    ['guest_cart', /^\/cart\/?$/],
+    ['checkout_serviceability', /^\/checkout\/serviceability\/?$/]
 ];
 
 const publicPosts = [
@@ -21,7 +22,8 @@ const publicPosts = [
     ['login', /^\/users\/login\/?$/],
     ['logout', /^\/users\/logout\/?$/],
     ['forgot_password', /^\/users\/forgot-password\/?$/],
-    ['reset_password', /^\/users\/reset-password\/?$/]
+    ['reset_password', /^\/users\/reset-password\/?$/],
+    ['guest_cart_quote', /^\/cart\/quote\/?$/]
 ];
 
 // Guest cart writes need no session but still pass the browser CSRF check.

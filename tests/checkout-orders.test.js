@@ -135,7 +135,8 @@ test('checkout, Razorpay payment, order history and owner fulfillment', async t 
             assert.equal(far.body.data.reason, 'destination_not_serviceable');
             const quoted = await request('/api/users/me/checkout/quote', { method: 'POST', cookie: rider, body: { addressId } });
             assert.deepEqual(quoted.body.data, {
-                status: 'quoted', reason: null, currency: 'INR', subtotalPaise: 200000, shippingPaise: 5000, totalPaise: 205000
+                status: 'quoted', reason: null, currency: 'INR', subtotalPaise: 200000, discountPaise: 0, shippingPaise: 5000,
+                totalPaise: 205000, coupon: null
             });
         });
 

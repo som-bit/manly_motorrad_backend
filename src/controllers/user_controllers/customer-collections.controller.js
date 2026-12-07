@@ -1,46 +1,17 @@
-import { performance } from 'node:perf_hooks';
 import mongoose from 'mongoose';
 import { Product } from '../../models/product.models.js';
-import { User } from '../../models/user.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
-import { addressKeys, addressValues, isIndianPincode, productSlug, requiredAddressKeys } from '../../utils/customer-validation.js';
-import {
-    cartItems, cartQuantity, cartView, productFields, productIndex, productSummary, published, requireCartLine
-} from '../../utils/cart-lines.js';
+import { addressKeys, addressValues, productSlug, requiredAddressKeys } from '../../utils/customer-validation.js';
+import { evaluateCheckout } from '../../services/checkout-quote.service.js';
+import { changeCustomer as change, customer, moveWishlistItemToCart } from '../../services/customer-account.service.js';
+import { cartQuantity, cartView, productIndex, productSummary, published, requireCartLine } from '../../utils/cart-lines.js';
 import { body, invalid } from '../../utils/request-validation.js';
 import { log } from '../../utils/logger.js';
 
 const addressProjection = '+savedAddresses +defaultAddressId';
 const ok = (res, data, status = 200) => res.status(status).json(new ApiResponse(status, data));
-
-async function customer(req, projection, session = null) {
-    const user = await User.findOne({ _id: req.user._id, isAdmin: { $ne: true } })
-        .select(projection).session(session).lean();
-    if (!user) throw new ApiError(401, 'Authentication required');
-    return user;
-}
-
-// Compare and replace the collection on its owning document. A competing write
-// must re-read the collection and reapply its rules before it can commit.
-async function change(req, projection, event, update) {
-    for (let attempt = 0; attempt < 8; attempt++) {
-        const user = await customer(req, projection + ' +customerRevision');
-        const edits = await update(user);
-        const saved = await User.findOneAndUpdate({
-            _id: user._id, isAdmin: { $ne: true },
-            customerRevision: user.customerRevision ?? { $exists: false }
-        }, { $set: edits, $inc: { customerRevision: 1 } }, { new: true, runValidators: true })
-            .select(projection).lean();
-        if (saved) {
-            log('info', event);
-            return saved;
-        }
-    }
-    log('warn', 'customer.write_conflict', { operation: event });
-    throw new ApiError(409, 'Account changed concurrently. Retry the request');
-}
 
 function addressList(user) {
     return {
@@ -126,6 +97,17 @@ function wishlistMutation(add) {
     });
 }
 
+export const moveWishlistToCart = asyncHandler(async (req, res) => {
+    const slug = productSlug(req.params.slug);
+    const hasBody = Number(req.get('Content-Length') ?? 0) > 0 || Boolean(req.get('Transfer-Encoding'));
+    if (hasBody && !req.is('application/json')) throw new ApiError(415, 'Content-Type must be application/json');
+    const input = hasBody ? body(req, ['quantity']) : {};
+    const quantity = input.quantity === undefined ? 1 : cartQuantity(input.quantity);
+    const { cart, wishlistSlugs } = await moveWishlistItemToCart(req, slug, quantity);
+    const products = await productIndex(wishlistSlugs);
+    return ok(res, { cart, wishlist: { items: wishlistSlugs.map(item => productSummary(item, products.get(item))) } });
+});
+
 export const addToWishlist = wishlistMutation(true);
 export const removeFromWishlist = wishlistMutation(false);
 
@@ -134,98 +116,24 @@ const cartData = user => cartView(user.cart ?? []);
 export const getCart = asyncHandler(async (req, res) =>
     ok(res, await cartData(await customer(req, '+cart'))));
 
-function checkoutConfig() {
-    const configured = (process.env.CHECKOUT_SERVICEABLE_PINCODES ?? '').trim();
-    const allIndia = configured.toUpperCase() === 'ALL_INDIA';
-    const pincodes = configured.split(',').map(pin => pin.trim());
-    const serviceablePincodesValid = allIndia || pincodes.every(isIndianPincode);
-    const flatShipping = (process.env.CHECKOUT_FLAT_SHIPPING_PAISE ?? '').trim();
-    const shippingPaise = Number(flatShipping);
-    const flatShippingPaiseValid = /^(?:0|[1-9][0-9]*)$/.test(flatShipping) && Number.isSafeInteger(shippingPaise);
-    const priceModeValid = process.env.CHECKOUT_PRICE_MODE === 'final_inr';
-    log('debug', 'checkout.quote_config_checked', { serviceablePincodesValid, flatShippingPaiseValid, priceModeValid });
-    return { allIndia, pincodes, shippingPaise, shippingValid: serviceablePincodesValid && flatShippingPaiseValid, priceModeValid };
-}
-
-export async function evaluateCheckout(req, addressId, session = null) {
-    const started = performance.now();
-    const user = await customer(req, '+savedAddresses +cart +customerRevision', session);
-    const cart = user.cart ?? [];
-    const itemCount = cart.length;
-    log('debug', 'checkout.quote_started', { itemCount });
-    const addressKey = addressId.toLowerCase();
-    const address = (user.savedAddresses ?? []).find(entry => String(entry._id).toLowerCase() === addressKey);
-    if (!address) {
-        log('debug', 'checkout.quote_rejected', { reason: 'address_not_found' });
-        throw new ApiError(404, 'Address not found');
+// Optional buyNow: { slug, quantity } prices one product instead of the cart.
+export function buyNowInput(value) {
+    if (value === undefined || value === null) return null;
+    if (!value || typeof value !== 'object' || Array.isArray(value) ||
+        Object.keys(value).some(key => key !== 'slug' && key !== 'quantity')) {
+        invalid('buyNow', 'Use { slug, quantity }');
     }
-
-    const products = await productIndex(cart.map(item => item.slug), session, productFields + ' +automaticSellout');
-    const items = cartItems(cart, products);
-    const requestedBySlug = new Map();
-    for (const { product, quantity } of items) {
-        if (Number.isSafeInteger(quantity) && quantity > 0) {
-            requestedBySlug.set(product.slug, (requestedBySlug.get(product.slug) ?? 0) + quantity);
-        }
-    }
-    const insufficientStock = items.some(({ reason, status, product }) => {
-        const stored = products.get(product.slug);
-        return reason === 'insufficient_stock' ||
-            (product.availability === 'out_of_stock' && stored?.automaticSellout === true) ||
-            (status === 'available' && requestedBySlug.get(product.slug) > stored.stock);
-    });
-    const availableItems = items.filter(({ status, product, quantity, lineTotalPaise }) =>
-        status === 'available' && Number.isSafeInteger(quantity) && quantity > 0 &&
-        Number.isSafeInteger(lineTotalPaise) && lineTotalPaise >= 0 &&
-        typeof product.name === 'string' && product.name.trim()
-    );
-    const stockedItems = availableItems.filter(({ product }) => {
-        const requested = requestedBySlug.get(product.slug);
-        const { stock } = products.get(product.slug);
-        return Number.isSafeInteger(requested) && requested <= stock && stock <= Number.MAX_SAFE_INTEGER;
-    });
-    const availableItemCount = stockedItems.length;
-    const unavailableItemCount = itemCount - availableItemCount;
-    let subtotal = 0;
-    for (const item of stockedItems) {
-        subtotal += item.lineTotalPaise;
-        if (!Number.isSafeInteger(subtotal)) break;
-    }
-    const subtotalValid = Number.isSafeInteger(subtotal);
-    const subtotalPaise = subtotalValid ? subtotal : 0;
-
-    function complete(reason, shippingPaise = null, totalPaise = null) {
-        const status = reason === null ? 'quoted' : 'unavailable';
-        log('debug', 'checkout.quote_completed', {
-            outcome: status, reason, itemCount, availableItemCount, unavailableItemCount,
-            subtotalPaise, shippingPaise, totalPaise, durationMs: Math.round(performance.now() - started)
-        });
-        return {
-            quote: { status, reason, currency: 'INR', subtotalPaise, shippingPaise, totalPaise },
-            address, cartRevision: user.customerRevision ?? null, products, items, insufficientStock
-        };
-    }
-
-    if (!itemCount) return complete('empty_cart');
-    if (unavailableItemCount || !subtotalValid) return complete('cart_unavailable');
-    const { allIndia, pincodes, shippingValid, shippingPaise, priceModeValid } = checkoutConfig();
-    if (!shippingValid) return complete('shipping_not_configured');
-    if (!priceModeValid) return complete('pricing_not_configured');
-    if (!isIndianPincode(address.pincode) || (!allIndia && !pincodes.includes(address.pincode))) {
-        return complete('destination_not_serviceable');
-    }
-    const totalPaise = subtotalPaise + shippingPaise;
-    if (!Number.isSafeInteger(totalPaise)) return complete('pricing_not_configured');
-    return complete(null, shippingPaise, totalPaise);
+    if (typeof value.slug !== 'string') invalid('buyNow.slug', 'Must be a product slug');
+    return { slug: productSlug(value.slug), quantity: cartQuantity(value.quantity) };
 }
 
 export const quoteCheckout = asyncHandler(async (req, res) => {
-    const { addressId } = body(req, ['addressId']);
+    const { addressId, buyNow } = body(req, ['addressId', 'buyNow']);
     if (typeof addressId !== 'string' || !/^[0-9a-f]{24}$/i.test(addressId)) {
         log('debug', 'checkout.quote_rejected', { reason: 'invalid_address_id' });
         invalid('addressId', 'Must be an address ID');
     }
-    const { quote } = await evaluateCheckout(req, addressId);
+    const { quote } = await evaluateCheckout(req, addressId, null, { buyNow: buyNowInput(buyNow) });
     return ok(res, quote);
 });
 
@@ -252,3 +160,5 @@ export const removeCartItem = asyncHandler(async (req, res) => {
     }));
     return ok(res, await cartData(user));
 });
+
+export { evaluateCheckout };

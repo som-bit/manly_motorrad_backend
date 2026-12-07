@@ -29,3 +29,13 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
    featured. `featured` was added to catalogue items; additive, not breaking.
 8. **Collections** keep their slug when renamed, so storefront links stay stable.
    Categories nest one level deep and can be deleted only when unused.
+9. **Guest checkout.** Orders still need an account: returns, reviews, invoices and order
+   history all hang off the customer. Guest readiness means a guest can price the cart
+   for a PIN (`POST /api/cart/quote`), check serviceability, then register or sign in,
+   and the guest cart merges into the account. True accountless orders can come later
+   with an email + order-token lookup.
+10. **Buy Now** goes through the same reservation/payment path as cart checkout with
+    `buyNow: { slug, quantity }` on quote and payment. The one-active-reservation rule
+    still applies, so a Buy Now is refused while another unpaid order holds stock.
+11. **Quote shape.** `discountPaise` and `coupon` are always present (0 / null) so
+    clients can render them without feature detection.

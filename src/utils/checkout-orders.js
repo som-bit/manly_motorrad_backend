@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { evaluateCheckout } from '../controllers/user_controllers/customer-collections.controller.js';
+import { evaluateCheckout } from '../services/checkout-quote.service.js';
 import { Order, activeOrderFilter, checkoutOrderFilter } from '../models/orders.model.js';
 import { Product } from '../models/product.models.js';
 import { PaymentEvent } from '../models/payment-event.model.js';
@@ -82,7 +82,7 @@ export async function requireNoActiveOrder(user, session = null) {
 }
 
 export async function evaluatePaymentQuote(req, inputs, session = null) {
-    const details = await evaluateCheckout(req, inputs.addressId, session);
+    const details = await evaluateCheckout(req, inputs.addressId, session, { buyNow: inputs.buyNow ?? null });
     const { quote, insufficientStock } = details;
     if (quote.status !== 'quoted') {
         throw checkoutConflict(insufficientStock && quote.reason === 'cart_unavailable'
@@ -123,6 +123,7 @@ export async function reserveCheckout(req, inputs, durationMs, keyId) {
             const expiresAt = new Date(Date.now() + durationMs);
             const [order] = await Order.create([{
                 ...checkoutOrderFilter, _id, user, attemptKey: inputs.attemptKey, addressId: inputs.addressId,
+                source: inputs.buyNow ? 'buy_now' : 'cart',
                 deliveryAddress: address, cartRevision, items: snapshots,
                 currency: quote.currency, subtotalPaise: quote.subtotalPaise, shippingPaise: quote.shippingPaise,
                 totalPaise: quote.totalPaise, status: 'pending_payment', reservationState: 'reserved',
@@ -155,6 +156,8 @@ export function versionFilter(order) {
 }
 
 async function clearPurchasedCart(order, session) {
+    // A Buy Now purchase never touches the cart.
+    if (order.source === 'buy_now') return;
     const customer = await User.findById(order.user).select('+cart +customerRevision').session(session).lean();
     const cart = customer?.cart ?? [];
     if ((customer?.customerRevision ?? null) !== order.cartRevision || cart.length !== order.items.length ||

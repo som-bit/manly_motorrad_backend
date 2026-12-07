@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { createUser, login, logout, currentUser, updateProfile, forgotPassword, resetPassword, changePassword } from '../../controllers/user_controllers/user.controllers.js';
 import {
     listAddresses, createAddress, updateAddress, deleteAddress, setDefaultAddress,
-    getWishlist, addToWishlist, removeFromWishlist, getCart, setCartItem, removeCartItem, quoteCheckout
+    getWishlist, addToWishlist, removeFromWishlist, moveWishlistToCart, getCart, setCartItem, removeCartItem, quoteCheckout
 } from '../../controllers/user_controllers/customer-collections.controller.js';
 import { getOwnReview, saveOwnReview, deleteOwnReview } from '../../controllers/catalog_controllers/product-reviews.controller.js';
 import { acceptQuote, createEnquiry, declineQuote, getEnquiry, getEnquiryPhoto, listEnquiries, readEnquiryUpload, withdrawEnquiry } from '../../controllers/user_controllers/customer-enquiries.controller.js';
@@ -33,6 +33,7 @@ router.put('/me/addresses/:addressId/default', customerOnly, setDefaultAddress);
 router.get('/me/wishlist', customerOnly, getWishlist);
 router.put('/me/wishlist/:slug', customerOnly, addToWishlist);
 router.delete('/me/wishlist/:slug', customerOnly, removeFromWishlist);
+router.post('/me/wishlist/:slug/move-to-cart', customerOnly, moveWishlistToCart);
 router.get('/me/cart', customerOnly, getCart);
 router.put('/me/cart/:slug', customerOnly, jsonBody, setCartItem);
 router.delete('/me/cart/:slug', customerOnly, removeCartItem);

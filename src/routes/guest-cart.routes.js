@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getGuestCart, removeGuestCartItem, setGuestCartItem } from '../controllers/guest-cart.controller.js';
+import { checkServiceability, getGuestCart, quoteGuestCart, removeGuestCartItem, setGuestCartItem } from '../controllers/guest-cart.controller.js';
 import { browserMutation, jsonBody, rateLimit } from '../middlewares/authentication_middleware/browser-security.middleware.js';
 
 // Anonymous cart. No session is required; the cart is identified by the
@@ -9,7 +9,13 @@ const writeLimit = rateLimit('guest-cart', 60, 60_000);
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 router.use(browserMutation);
 router.get('/', getGuestCart);
+router.post('/quote', jsonBody, rateLimit('guest-cart-quote', 60, 60_000), quoteGuestCart);
 router.put('/:slug', jsonBody, writeLimit, setGuestCartItem);
 router.delete('/:slug', writeLimit, removeGuestCartItem);
 
 export default router;
+
+// Public checkout helpers that need no cart or session.
+export const checkoutRoutes = Router({ caseSensitive: true });
+checkoutRoutes.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+checkoutRoutes.get('/serviceability', rateLimit('serviceability', 120, 60_000), checkServiceability);

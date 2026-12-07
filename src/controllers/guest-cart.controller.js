@@ -7,7 +7,9 @@ import { hashSecret, randomSecret } from '../utils/auth-session.js';
 import { cartBlock, cartQuantity, cartView, maxLineQuantity, productIndex, productSummary, requireCartLine } from '../utils/cart-lines.js';
 import { productSlug } from '../utils/customer-validation.js';
 import { errorKind, log } from '../utils/logger.js';
-import { body } from '../utils/request-validation.js';
+import { body, invalid, queryKeys } from '../utils/request-validation.js';
+import { quoteLines, serviceability } from '../services/checkout-quote.service.js';
+import { isIndianPincode } from '../utils/customer-validation.js';
 
 export const guestCartCookie = 'manly_guest_cart';
 const lifetimeMs = 30 * 24 * 60 * 60 * 1000;
@@ -158,3 +160,22 @@ export async function mergeGuestCart(req, res, user) {
         log('warn', 'guest_cart.merge_failed', { kind: errorKind(error) });
     }
 }
+
+function pincodeInput(value) {
+    if (!isIndianPincode(value)) invalid('pincode', 'Use a six-digit Indian PIN');
+    return value;
+}
+
+// Prices the guest cart for a destination PIN so a guest sees totals before
+// signing in. Checkout itself needs an account; the cart merges at sign-in.
+export const quoteGuestCart = asyncHandler(async (req, res) => {
+    const pincode = pincodeInput(body(req, ['pincode'], ['pincode']).pincode);
+    const cart = await findCart(cookieToken(req));
+    const { quote } = await quoteLines(cart?.items ?? [], pincode);
+    return ok(res, quote);
+});
+
+export const checkServiceability = asyncHandler(async (req, res) => {
+    const { pincode } = queryKeys(req.query, ['pincode']);
+    return ok(res, { pincode: pincodeInput(pincode), ...serviceability(pincode) });
+});

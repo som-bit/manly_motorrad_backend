@@ -79,6 +79,8 @@ const orderSchema = new Schema({
         type: String
     },
     checkoutVersion: { type: Number, immutable: true },
+    // cart: the customer's cart; buy_now: one product bought directly.
+    source: { type: String, enum: ['cart', 'buy_now'], immutable: true },
     attemptKey: { type: String, immutable: true, required: checkoutRequired },
     addressId: { type: String, immutable: true, required: checkoutRequired },
     deliveryAddress: { type: Schema.Types.Mixed, immutable: true, required: checkoutRequired },

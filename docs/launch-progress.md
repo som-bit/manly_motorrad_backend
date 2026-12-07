@@ -21,8 +21,14 @@ every run and time zone tried; it was hardened against the IST-midnight race.
   `collection.service.js`, `product-media.service.js`. Test harness:
   `tests/helpers/harness.js` (`withApi`, guard helpers).
 
+- M3 Buy Now (`buyNow` on quote/payment, `Order.source`, cart untouched), wishlist
+  move-to-cart, guest cart quote (`POST /api/cart/quote`), public PIN serviceability
+  (`GET /api/checkout/serviceability`). Quote logic in `checkout-quote.service.js`
+  (`quoteLines`, `evaluateCheckout` with an `adjust` hook for coupons); account CAS
+  helpers in `customer-account.service.js`.
+
 ## In progress
-- M3 Buy Now, wishlist-to-cart, guest checkout readiness
+- M4 coupons and offers
 
 ## Next (priority order)
 1. Custom orders: status history, owner notes, owner cancel (+refund record), search
