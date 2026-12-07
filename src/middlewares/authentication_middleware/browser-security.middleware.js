@@ -47,3 +47,15 @@ export function rateLimit(scope, max, windowMs) {
         next();
     });
 }
+
+// Applies limiter only to requests whose JSON body carries a couponCode, so
+// guessing private codes is slow while ordinary quotes stay unaffected.
+export function couponAttemptLimit(max = 20, windowMs = 10 * 60_000) {
+    const limiter = rateLimit('coupon-attempt', max, windowMs);
+    return (req, res, next) => {
+        if (req.body && typeof req.body === 'object' && req.body.couponCode !== undefined && req.body.couponCode !== null) {
+            return limiter(req, res, next);
+        }
+        next();
+    };
+}

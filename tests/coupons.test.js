@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { Categories } from '../src/models/categories.model.js';
+import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { Coupon } from '../src/models/coupon.model.js';
 import { Product } from '../src/models/product.models.js';
 import { User } from '../src/models/user.model.js';
@@ -40,6 +41,7 @@ test('coupons and offers are validated server-side in the checkout quote', async
         await setCart('rear-fender', 2);
 
         await t.test('the owner creates, lists and edits coupons with strict validation', async () => {
+            await AuthRateLimit.deleteMany({});
             await assertOwnerGuards(ctx, '/api/owner/coupons');
             await assertOwnerGuards(ctx, '/api/owner/coupons', { method: 'POST', body: { code: 'X10', kind: 'percent', value: 10 } });
             for (const body of [
@@ -67,6 +69,7 @@ test('coupons and offers are validated server-side in the checkout quote', async
         });
 
         await t.test('a percent coupon discounts the subtotal and respects its cap', async () => {
+            await AuthRateLimit.deleteMany({});
             const quoted = await quote('ride10');
             assert.equal(quoted.status, 200);
             assert.deepEqual(quoted.body.data, {
@@ -80,9 +83,14 @@ test('coupons and offers are validated server-side in the checkout quote', async
         });
 
         await t.test('dates, activity, minimum spend and eligibility are enforced', async () => {
+            await AuthRateLimit.deleteMany({});
             const now = Date.now();
-            await createCoupon({ code: 'LATER', kind: 'fixed', value: 10000, startsAt: new Date(now + day).toISOString() });
-            await createCoupon({ code: 'OLD', kind: 'fixed', value: 10000, expiresAt: new Date(now - day).toISOString() });
+            await createCoupon({ code: 'LATER', kind: 'fixed', value: 10000, public: true, startsAt: new Date(now + day).toISOString() });
+            await createCoupon({ code: 'OLD', kind: 'fixed', value: 10000, public: true, expiresAt: new Date(now - day).toISOString() });
+            await createCoupon({ code: 'SECRET-OLD', kind: 'fixed', value: 10000, expiresAt: new Date(now - day).toISOString() });
+            await createCoupon({ code: 'SECRET-LATER', kind: 'fixed', value: 10000, startsAt: new Date(now + day).toISOString() });
+            assert.equal(code(await quote('SECRET-OLD')), 'coupon_invalid', 'private codes do not reveal their window');
+            assert.equal(code(await quote('SECRET-LATER')), 'coupon_invalid');
             const paused = await createCoupon({ code: 'PAUSED', kind: 'fixed', value: 10000 });
             await owner('PATCH', `/api/owner/coupons/${paused.id}`, { active: false });
             await createCoupon({ code: 'BIGSPEND', kind: 'fixed', value: 10000, minSubtotalPaise: 5_000_000 });
@@ -112,6 +120,7 @@ test('coupons and offers are validated server-side in the checkout quote', async
         });
 
         await t.test('checkout charges the discounted total and records the coupon on the order', async () => {
+            await AuthRateLimit.deleteMany({});
             const started = await pay('RIDE10', 1355000);
             assert.equal(started.status, 201);
             const order = started.body.data.order;
@@ -129,6 +138,7 @@ test('coupons and offers are validated server-side in the checkout quote', async
         });
 
         await t.test('usage limits hold across customers and canceled orders give their use back', async () => {
+            await AuthRateLimit.deleteMany({});
             const limited = await createCoupon({ code: 'ONLYONE', kind: 'fixed', value: 1000, usageLimit: 1 });
             await User.create({ username: 'coupons-second', fullname: 'Second Rider', email: 'coupons-second@example.test', password });
             const second = await ctx.login('coupons-second');
@@ -145,6 +155,7 @@ test('coupons and offers are validated server-side in the checkout quote', async
         });
 
         await t.test('guests can preview a coupon on their cart', async () => {
+            await AuthRateLimit.deleteMany({});
             const added = await request('/api/cart/tank-cover', { method: 'PUT', body: { quantity: 1 } });
             const guest = added.headers.getSetCookie()[0].split(';')[0];
             const preview = await request('/api/cart/quote', { method: 'POST', cookie: guest, body: { pincode: '560038', couponCode: 'TANKS15' } });
@@ -153,6 +164,7 @@ test('coupons and offers are validated server-side in the checkout quote', async
         });
 
         await t.test('the public offers list shows live public coupons only', async () => {
+            await AuthRateLimit.deleteMany({});
             const offers = await request('/api/checkout/offers');
             assert.equal(offers.status, 200);
             assert.deepEqual(offers.body.data.offers, [{
@@ -161,6 +173,18 @@ test('coupons and offers are validated server-side in the checkout quote', async
             }]);
             assert.equal((await request('/api/checkout/offers?all=1')).status, 400);
             assert.equal(String(tank._id).length, 24);
+        });
+
+        await t.test('coupon guessing is rate limited per client', async () => {
+            await AuthRateLimit.deleteMany({});
+            let limited;
+            for (let attempt = 0; attempt < 25 && !limited; attempt++) {
+                const response = await quote(`GUESS-${attempt}`);
+                if (response.status === 429) limited = attempt;
+            }
+            assert.equal(limited, 20, 'the 21st coupon attempt in the window is refused');
+            assert.equal((await quote(undefined)).status, 200, 'quotes without a coupon are not throttled by it');
+            await AuthRateLimit.deleteMany({});
         });
 
         await t.test('coupon codes stay out of logs', () => assertLogsClean(ctx.logged, ['RIDE10', 'TANKS15', 'ONLYONE', '560038']));

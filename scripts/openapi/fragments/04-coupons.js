@@ -71,6 +71,10 @@ export default {
             const note = `Coupon rejections: ${couponErrors}.`;
             if (conflict && !conflict.description.includes('coupon_invalid')) conflict.description += ` ${note}`;
             if (!conflict) operation.responses['409'] = { ...operation.responses['404'], description: note };
+            operation.responses['429'] = {
+                ...operation.responses['404'],
+                description: 'Too many requests. Requests carrying a couponCode share a stricter per-client limit.'
+            };
         }
         const guest = spec.paths['/api/cart/quote'].post.requestBody.content['application/json'].schema;
         guest.properties.couponCode = nullable({ ...couponCode });

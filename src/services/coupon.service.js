@@ -55,8 +55,9 @@ export function couponAdjuster(code, userId = null) {
         const coupon = await Coupon.findOne({ code, active: true }).session(session).lean();
         if (!coupon) throw couponConflict('coupon_invalid');
         const now = new Date();
-        if (coupon.startsAt && coupon.startsAt > now) throw couponConflict('coupon_not_started');
-        if (coupon.expiresAt && coupon.expiresAt <= now) throw couponConflict('coupon_expired');
+        // Private codes do not reveal that they exist outside their window.
+        if (coupon.startsAt && coupon.startsAt > now) throw couponConflict(coupon.public ? 'coupon_not_started' : 'coupon_invalid');
+        if (coupon.expiresAt && coupon.expiresAt <= now) throw couponConflict(coupon.public ? 'coupon_expired' : 'coupon_invalid');
         if (coupon.usageLimit !== null && coupon.usedCount >= coupon.usageLimit) throw couponConflict('coupon_exhausted');
         if (userId && coupon.perCustomerLimit !== null) {
             const used = await Order.countDocuments({ ...holdsUse, user: userId, 'coupon.code': code }).session(session);

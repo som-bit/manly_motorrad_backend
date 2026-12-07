@@ -11,7 +11,7 @@ import {
 } from '../../controllers/user_controllers/customer-custom-orders.controller.js';
 import { cancelOrder, getOrder, listOrders, resumeOrder, startPayment, verifyOrder } from '../../controllers/user_controllers/customer-orders.controller.js';
 import { authenticate, requireCustomer } from '../../middlewares/authentication_middleware/authentication.middleware.js';
-import { browserMutation, jsonBody, rateLimit } from '../../middlewares/authentication_middleware/browser-security.middleware.js';
+import { browserMutation, couponAttemptLimit, jsonBody, rateLimit } from '../../middlewares/authentication_middleware/browser-security.middleware.js';
 
 const router = Router({ caseSensitive: true });
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -37,8 +37,8 @@ router.post('/me/wishlist/:slug/move-to-cart', customerOnly, moveWishlistToCart)
 router.get('/me/cart', customerOnly, getCart);
 router.put('/me/cart/:slug', customerOnly, jsonBody, setCartItem);
 router.delete('/me/cart/:slug', customerOnly, removeCartItem);
-router.post('/me/checkout/quote', customerOnly, jsonBody, quoteCheckout);
-router.post('/me/checkout/payment', customerOnly, jsonBody, startPayment);
+router.post('/me/checkout/quote', customerOnly, jsonBody, rateLimit('checkout-quote', 120, 60_000), couponAttemptLimit(), quoteCheckout);
+router.post('/me/checkout/payment', customerOnly, jsonBody, rateLimit('checkout-payment', 20, 60_000), couponAttemptLimit(), startPayment);
 router.get('/me/orders', customerOnly, listOrders);
 router.get('/me/orders/:orderId', customerOnly, getOrder);
 router.post('/me/orders/:orderId/resume', customerOnly, resumeOrder);

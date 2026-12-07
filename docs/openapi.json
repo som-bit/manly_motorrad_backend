@@ -7239,6 +7239,29 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests. Requests carrying a couponCode share a stricter per-client limit.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Address not found",
+                  "errors": []
+                }
+              }
+            }
           }
         }
       }
@@ -7604,6 +7627,29 @@
                 "example": {
                   "success": false,
                   "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Requests carrying a couponCode share a stricter per-client limit.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Address not found",
                   "errors": []
                 }
               }
@@ -23913,7 +23959,7 @@
             }
           },
           "429": {
-            "description": "Too many requests",
+            "description": "Too many requests. Requests carrying a couponCode share a stricter per-client limit.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -23929,7 +23975,7 @@
                 },
                 "example": {
                   "success": false,
-                  "message": "Too many requests",
+                  "message": "Not found",
                   "errors": []
                 }
               }
