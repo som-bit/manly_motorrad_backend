@@ -7,7 +7,8 @@ const publicReads = [
     ['catalog_product', /^\/catalog\/products\/[^/]+\/?$/],
     ['catalog_image', /^\/catalog\/products\/[^/]+\/image\/?$/],
     ['catalog_reviews', /^\/catalog\/products\/[^/]+\/reviews\/?$/],
-    ['store_settings', /^\/store-settings\/?$/]
+    ['store_settings', /^\/store-settings\/?$/],
+    ['guest_cart', /^\/cart\/?$/]
 ];
 
 const publicPosts = [
@@ -17,6 +18,10 @@ const publicPosts = [
     ['forgot_password', /^\/users\/forgot-password\/?$/],
     ['reset_password', /^\/users\/reset-password\/?$/]
 ];
+
+// Guest cart writes need no session but still pass the browser CSRF check.
+const guestCartItem = ['guest_cart_item', /^\/cart\/[^/]+\/?$/];
+const publicMutations = { POST: publicPosts, PUT: [guestCartItem], DELETE: [guestCartItem] };
 
 const docsReads = [
     ['swagger_docs', /^\/docs(?:\/(?:openapi\.json|swagger-ui\.css|swagger-ui-bundle\.js|init\.js))?\/?$/]
@@ -28,7 +33,7 @@ export function apiGate(docsEnabled) {
     return (req, res, next) => {
         const method = req.method;
         const isRead = method === 'GET' || method === 'HEAD';
-        const rules = isRead ? readRules : method === 'POST' ? publicPosts : [];
+        const rules = isRead ? readRules : publicMutations[method] ?? [];
 
         function checkAccess(error) {
             if (error) return next(error);

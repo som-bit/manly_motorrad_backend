@@ -1023,7 +1023,8 @@
               }
             }
           }
-        }
+        },
+        "description": "If the request carries a manly_guest_cart cookie and the account is a customer, the guest cart is merged into the account cart: quantities are added and capped at 99 and at current stock, an existing account quantity is never lowered, and unavailable products are dropped. The guest cart is then deleted and its cookie cleared. A merge failure never fails the request. Owner sign-ins leave the guest cart untouched."
       }
     },
     "/api/users/login": {
@@ -1254,7 +1255,8 @@
               }
             }
           }
-        }
+        },
+        "description": "If the request carries a manly_guest_cart cookie and the account is a customer, the guest cart is merged into the account cart: quantities are added and capped at 99 and at current stock, an existing account quantity is never lowered, and unavailable products are dropped. The guest cart is then deleted and its cookie cleared. A merge failure never fails the request. Owner sign-ins leave the guest cart untouched."
       }
     },
     "/api/users/logout": {
@@ -9695,6 +9697,600 @@
           }
         }
       }
+    },
+    "/api/cart": {
+      "get": {
+        "tags": [
+          "Store"
+        ],
+        "summary": "Get the guest cart",
+        "security": [
+          {
+            "guestCartCookie": []
+          },
+          {}
+        ],
+        "description": "Returns the anonymous cart identified by the manly_guest_cart cookie, priced live. No session is required. Signed-in customers should use /api/users/me/cart; a customer's guest cart merges into the account at login or registration.",
+        "responses": {
+          "200": {
+            "description": "Current guest cart. Empty without a valid cookie.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Cart"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "items": [
+                      {
+                        "product": {
+                          "slug": "carbon-panel",
+                          "name": "Carbon panel",
+                          "imageUrl": null,
+                          "availability": "in_stock",
+                          "pricePaise": 125000,
+                          "currency": "INR"
+                        },
+                        "quantity": 2,
+                        "status": "available",
+                        "reason": null,
+                        "lineTotalPaise": 250000
+                      }
+                    ],
+                    "subtotalPaise": 250000,
+                    "currency": "INR"
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cart/{slug}": {
+      "put": {
+        "tags": [
+          "Store"
+        ],
+        "summary": "Set a guest cart quantity",
+        "security": [
+          {
+            "guestCartCookie": []
+          },
+          {}
+        ],
+        "description": "Sets the absolute quantity. An add or increase checks publication, INR price and shelf stock; a reduction always succeeds. A guest cart holds at most 50 products. Rate limited to 60 writes per minute per client. Does not reserve stock. No session is required. Signed-in customers should use /api/users/me/cart; a customer's guest cart merges into the account at login or registration.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartQuantity"
+              },
+              "example": {
+                "quantity": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current guest cart",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Set-Cookie": {
+                "description": "manly_guest_cart, issued on the first write and renewed on later writes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Cart"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "items": [
+                      {
+                        "product": {
+                          "slug": "carbon-panel",
+                          "name": "Carbon panel",
+                          "imageUrl": null,
+                          "availability": "in_stock",
+                          "pricePaise": 125000,
+                          "currency": "INR"
+                        },
+                        "quantity": 2,
+                        "status": "available",
+                        "reason": null,
+                        "lineTotalPaise": 250000
+                      }
+                    ],
+                    "subtotalPaise": 250000,
+                    "currency": "INR"
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Browser mutation rejected (Origin or X-Requested-With)",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request origin is not allowed",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An add or increase could not find a published product with this slug",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Product not found",
+                  "errors": [
+                    {
+                      "field": "slug",
+                      "message": "Product not found",
+                      "code": "product_unavailable"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "errors[0].code is not_in_stock, price_unavailable, insufficient_stock or cart_full. A concurrent write can also return 409 with an empty errors array.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Requested quantity exceeds available stock",
+                  "errors": [
+                    {
+                      "field": "quantity",
+                      "message": "Requested quantity exceeds available stock",
+                      "code": "insufficient_stock"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many requests",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Store"
+        ],
+        "summary": "Remove a product from the guest cart",
+        "security": [
+          {
+            "guestCartCookie": []
+          },
+          {}
+        ],
+        "description": "Removes the line if present. Without a valid cookie this returns an empty cart and sets no cookie. No session is required. Signed-in customers should use /api/users/me/cart; a customer's guest cart merges into the account at login or registration.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current guest cart",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Set-Cookie": {
+                "description": "manly_guest_cart, issued on the first write and renewed on later writes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Cart"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "statusCode": 200,
+                  "data": {
+                    "items": [],
+                    "subtotalPaise": 0,
+                    "currency": "INR"
+                  },
+                  "message": "Success",
+                  "success": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Browser mutation rejected (Origin or X-Requested-With)",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request origin is not allowed",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Cart changed concurrently. Retry the request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Cart changed concurrently. Retry the request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many requests",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9703,6 +10299,12 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "manly_session"
+      },
+      "guestCartCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "manly_guest_cart",
+        "description": "Optional anonymous cart token. The server issues it on the first guest cart write: httpOnly, SameSite=Lax, Path=/api, Secure in production, 30-day lifetime renewed on every write. A missing, expired or unknown token reads as an empty cart."
       }
     },
     "schemas": {

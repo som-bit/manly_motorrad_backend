@@ -6,12 +6,12 @@ import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { addressKeys, addressValues, isIndianPincode, productSlug, requiredAddressKeys } from '../../utils/customer-validation.js';
-import { inrPricePaise } from '../../utils/shelf-inventory.js';
+import {
+    cartItems, cartQuantity, cartView, productFields, productIndex, productSummary, published, requireCartLine
+} from '../../utils/cart-lines.js';
 import { body, invalid } from '../../utils/request-validation.js';
 import { log } from '../../utils/logger.js';
 
-const published = { publicationState: 'published' };
-const productFields = 'slug stock publicCatalog.name publicCatalog.media.url publicCatalog.price publicCatalog.availability';
 const addressProjection = '+savedAddresses +defaultAddressId';
 const ok = (res, data, status = 200) => res.status(status).json(new ApiResponse(status, data));
 
@@ -99,25 +99,6 @@ export const setDefaultAddress = addressMutation('customer.address_default_set',
     defaultAddressId: addresses[index]._id
 }));
 
-function productSummary(slug, product) {
-    const catalog = product?.publicCatalog;
-    const pricePaise = inrPricePaise(catalog?.price);
-    return {
-        slug,
-        name: catalog?.name ?? null,
-        imageUrl: catalog?.media?.[0]?.url ?? null,
-        availability: catalog?.availability ?? null,
-        pricePaise,
-        currency: pricePaise === null ? null : 'INR'
-    };
-}
-
-async function productIndex(slugs, session = null, fields = productFields) {
-    if (!slugs.length) return new Map();
-    const products = await Product.find({ ...published, slug: { $in: slugs } }).select(fields).session(session).lean();
-    return new Map(products.map(product => [product.slug, product]));
-}
-
 async function wishlistData(user) {
     const slugs = user.wishlist ?? [];
     const products = await productIndex(slugs);
@@ -148,37 +129,7 @@ function wishlistMutation(add) {
 export const addToWishlist = wishlistMutation(true);
 export const removeFromWishlist = wishlistMutation(false);
 
-function cartBlock(product, summary, quantity) {
-    if (!product) return { reason: 'product_unavailable', message: 'Product not found' };
-    if (summary.availability !== 'in_stock') {
-        return { reason: 'not_in_stock', message: 'Product is not in stock' };
-    }
-    if (summary.pricePaise === null || !Number.isSafeInteger(summary.pricePaise * quantity)) return { reason: 'price_unavailable', message: 'INR price is unavailable' };
-    if (!Number.isFinite(product.stock) || quantity > Math.floor(product.stock)) {
-        return { reason: 'insufficient_stock', message: 'Requested quantity exceeds available stock' };
-    }
-    return null;
-}
-
-function cartItems(cart, products) {
-    return cart.map(({ slug, quantity }) => {
-        const storedProduct = products.get(slug);
-        const product = productSummary(slug, storedProduct);
-        const block = cartBlock(storedProduct, product, quantity);
-        return {
-            product, quantity,
-            status: block ? 'unavailable' : 'available',
-            reason: block?.reason ?? null,
-            lineTotalPaise: block ? null : product.pricePaise * quantity
-        };
-    });
-}
-
-async function cartData(user) {
-    const cart = user.cart ?? [];
-    const items = cartItems(cart, await productIndex(cart.map(item => item.slug)));
-    return { items, subtotalPaise: items.reduce((sum, item) => sum + (item.lineTotalPaise ?? 0), 0), currency: 'INR' };
-}
+const cartData = user => cartView(user.cart ?? []);
 
 export const getCart = asyncHandler(async (req, res) =>
     ok(res, await cartData(await customer(req, '+cart'))));
@@ -280,18 +231,12 @@ export const quoteCheckout = asyncHandler(async (req, res) => {
 
 export const setCartItem = asyncHandler(async (req, res) => {
     const slug = productSlug(req.params.slug);
-    const { quantity } = body(req, ['quantity']);
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) invalid('quantity', 'Use a whole number from 1 to 99');
+    const quantity = cartQuantity(body(req, ['quantity']).quantity);
     const user = await change(req, '+cart', 'customer.cart_quantity_set', async account => {
         const cart = account.cart ?? [];
         const index = cart.findIndex(item => item.slug === slug);
         if (index === -1 || quantity > cart[index].quantity) {
-            const product = await Product.findOne({ ...published, slug }).select(productFields).lean();
-            const block = cartBlock(product, productSummary(slug, product), quantity);
-            if (block) {
-                log('info', 'customer.cart_quantity_rejected', { reason: block.reason });
-                throw new ApiError(product ? 409 : 404, block.message, [{ field: product ? 'quantity' : 'slug', message: block.message, code: block.reason }]);
-            }
+            await requireCartLine(slug, quantity, 'customer.cart_quantity_rejected');
         }
         if (index === -1) cart.push({ slug, quantity });
         else cart[index].quantity = quantity;

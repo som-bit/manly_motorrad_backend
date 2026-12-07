@@ -8,6 +8,7 @@ import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { publicUser, startSession, cookieName, clearSessionCookie, hashSecret, randomSecret } from '../../utils/auth-session.js';
 import { recoveryConfig } from '../../utils/recovery-mail.js';
+import { mergeGuestCart } from '../guest-cart.controller.js';
 
 function optional(value, field) {
     if (value === null) return null;
@@ -32,6 +33,7 @@ export const createUser = asyncHandler(async (req, res) => {
         throw error;
     }
     await startSession(req, res, user);
+    await mergeGuestCart(req, res, user);
     return userResponse(res, 201, user, 'User created successfully');
 });
 
@@ -44,6 +46,7 @@ export const login = asyncHandler(async (req, res) => {
     const correct = await bcrypt.compare(b.password, user?.password || dummyHash);
     if (!user || !correct) throw new ApiError(401, 'Invalid username or password');
     await startSession(req, res, user);
+    await mergeGuestCart(req, res, user);
     return userResponse(res, 200, user, 'Login successful');
 });
 
