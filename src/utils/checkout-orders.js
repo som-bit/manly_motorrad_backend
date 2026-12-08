@@ -10,9 +10,9 @@ import { mongoErrorFields } from './mongo-errors.js';
 import { paymentUnavailable, supportedPaymentAmount } from './razorpay-checkout.js';
 import { shelfStockUpdate } from './shelf-inventory.js';
 import { StockMovement } from '../models/stock-movement.model.js';
-import { recordStockMovements } from '../services/inventory.service.js';
+import { recordStockMovements } from '../services/owner/inventory.service.js';
 import { Coupon } from '../models/coupon.model.js';
-import { claimCouponUse, couponAdjuster, releaseCouponUse } from '../services/coupon.service.js';
+import { claimCouponUse, couponAdjuster, releaseCouponUse } from '../services/owner/coupon.service.js';
 import { orderLifecycle } from '../services/checkout/order.state.js';
 
 const conflictMessages = {

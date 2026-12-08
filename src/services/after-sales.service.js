@@ -7,11 +7,11 @@ import { ApiError } from '../utils/api_error.js';
 import { cursorFilter, cursorPage, newestFirst } from '../utils/cursor-page.js';
 import { log } from '../utils/logger.js';
 import { shelfStockUpdate } from '../utils/shelf-inventory.js';
-import { recordAudit } from './audit.service.js';
+import { recordAudit } from './owner/audit.service.js';
 import { afterSalesLifecycle } from './after-sales/after-sales.state.js';
-import { recordStockMovements } from './inventory.service.js';
+import { recordStockMovements } from './owner/inventory.service.js';
 import { recordRefund, refundsForRequest } from './refund.service.js';
-import { returnWindowDays } from './store-settings.service.js';
+import { returnWindowDays } from './owner/store-settings.service.js';
 
 const dayMs = 86_400_000;
 

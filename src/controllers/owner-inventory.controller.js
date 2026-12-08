@@ -1,4 +1,4 @@
-import { setShelfStock, stockHistory } from '../services/inventory.service.js';
+import { setShelfStock, stockHistory } from '../services/owner/inventory.service.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
 import { pageLimit } from '../utils/cursor-page.js';

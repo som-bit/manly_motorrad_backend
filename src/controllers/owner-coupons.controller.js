@@ -1,5 +1,4 @@
-import { couponKinds } from '../models/coupon.model.js';
-import { createCoupon, getCoupon, listCoupons, listPublicOffers, normalizeCouponCode, updateCoupon } from '../services/coupon.service.js';
+import { couponKinds, createCoupon, getCoupon, listCoupons, listPublicOffers, normalizeCouponCode, updateCoupon } from '../services/owner/coupon.service.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
 import { pageLimit } from '../utils/cursor-page.js';

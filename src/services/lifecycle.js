@@ -1,4 +1,4 @@
-import { recordAudit } from './audit.service.js';
+import { recordAudit } from './owner/audit.service.js';
 
 // One lifecycle: a table of allowed status changes, optional guards per target
 // status, and a compare-and-set write. Every *.state.js module is built with

@@ -1,5 +1,5 @@
-import { AuditLog, auditRetentionDays } from '../models/audit-log.model.js';
-import { errorKind, log, requestContext } from '../utils/logger.js';
+import { AuditLog, auditRetentionDays } from '../../models/audit-log.model.js';
+import { errorKind, log, requestContext } from '../../utils/logger.js';
 
 const detailValue = value => value === null || ['string', 'number', 'boolean'].includes(typeof value);
 

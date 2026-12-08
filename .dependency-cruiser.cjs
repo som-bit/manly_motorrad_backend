@@ -1,5 +1,22 @@
 // Layer rules: routes -> controllers -> services -> models (see CLAUDE.md).
-// Rules start at 'warn'; each domain move turns its own paths to 'error'.
+// A rule is 'error' for the paths of every domain already moved into
+// src/services/<domain>/ (the strict lists) and 'warn' everywhere else.
+const strict = {
+    controllers: [
+        // owner
+        'src/controllers/owner-dashboard.controller.js',
+        'src/controllers/store-settings.controller.js',
+        'src/controllers/owner-coupons.controller.js',
+        'src/controllers/owner-inventory.controller.js',
+        'src/controllers/owner-instagram.controller.js'
+    ],
+    services: ['src/services/owner/']
+};
+
+const anyOf = paths => `^(${paths.map(path => path.replace(/[.]/g, '\\.')).join('|')})`;
+const dataAccess = ['^src/models/', '^node_modules/mongoose/'];
+const http = ['^src/controllers/', '^src/routes/', '^node_modules/express/'];
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
     forbidden: [
@@ -12,28 +29,41 @@ module.exports = {
         {
             name: 'routes-only-wire',
             comment: 'Routes wire paths, middleware and controllers; no models or services.',
-            severity: 'warn',
+            severity: 'error',
             from: { path: '^src/routes/' },
             to: { path: '^src/(models|services)/' }
         },
         {
             name: 'controllers-no-data-access',
             comment: 'Controllers validate and call a service; queries live in services.',
+            severity: 'error',
+            from: { path: anyOf(strict.controllers) },
+            to: { path: dataAccess }
+        },
+        {
+            name: 'controllers-no-data-access-pending',
+            comment: 'Same rule for controllers whose domain has not moved yet.',
             severity: 'warn',
-            from: { path: '^src/controllers/' },
-            to: { path: ['^src/models/', '^node_modules/mongoose/'] }
+            from: { path: '^src/controllers/', pathNot: anyOf(strict.controllers) },
+            to: { path: dataAccess }
         },
         {
             name: 'services-no-http',
             comment: 'Services are plain async functions: no express, no controllers.',
+            severity: 'error',
+            from: { path: anyOf(strict.services) },
+            to: { path: http }
+        },
+        {
+            name: 'services-no-http-pending',
             severity: 'warn',
-            from: { path: '^src/services/' },
-            to: { path: ['^src/controllers/', '^src/routes/', '^node_modules/express/'] }
+            from: { path: '^src/services/', pathNot: anyOf(strict.services) },
+            to: { path: http }
         },
         {
             name: 'models-no-services',
             comment: 'Models hold schema, indexes and enums only.',
-            severity: 'warn',
+            severity: 'error',
             from: { path: '^src/models/' },
             to: { path: '^src/(services|controllers|routes)/' }
         }

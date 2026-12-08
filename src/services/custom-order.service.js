@@ -7,7 +7,7 @@ import { customOrderConflict } from '../utils/custom-order-payment.js';
 import { ownerCustomOrder, ownerCustomOrderSummary } from '../utils/custom-order-projections.js';
 import { log } from '../utils/logger.js';
 import { escapeRegex } from '../utils/request-validation.js';
-import { recordAudit } from './audit.service.js';
+import { recordAudit } from './owner/audit.service.js';
 import { customOrderLifecycle, productionGates } from './custom-orders/custom-order.state.js';
 
 // accepted is reached only by paying the advance; the owner moves the order

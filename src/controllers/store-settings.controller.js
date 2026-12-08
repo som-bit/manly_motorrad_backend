@@ -1,11 +1,10 @@
-import { StoreSettings, storeDefaults } from '../models/store-settings.model.js';
 import { body, text, email, invalid } from '../utils/request-validation.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
 import { log } from '../utils/logger.js';
+import { getPublicSettings, publicSettingFields, updatePublicSettings } from '../services/owner/store-settings.service.js';
 
-const fields = Object.keys(storeDefaults);
-const publicSettings = value => Object.fromEntries(fields.map(field => [field, value?.[field] ?? storeDefaults[field]]));
+const fields = publicSettingFields;
 function social(value, field) {
     const result = text(value, field, 2048);
     let url;
@@ -17,8 +16,7 @@ function social(value, field) {
     return url.toString();
 }
 export const getStoreSettings = asyncHandler(async (req, res) => {
-    const settings = await StoreSettings.findById('store').lean();
-    res.json(new ApiResponse(200, publicSettings(settings), 'Store settings retrieved successfully'));
+    res.json(new ApiResponse(200, await getPublicSettings(), 'Store settings retrieved successfully'));
 });
 export const updateStoreSettings = asyncHandler(async (req, res) => {
     const b = body(req, fields);
@@ -33,14 +31,8 @@ export const updateStoreSettings = asyncHandler(async (req, res) => {
             updates[field] = value;
         } else updates[field] = social(value, field);
     }
-    let settings;
-    try {
-        settings = await StoreSettings.findOneAndUpdate({ _id: 'store' }, { $set: updates }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
-    } catch (error) {
-        if (error.code !== 11000) throw error;
-        settings = await StoreSettings.findOneAndUpdate({ _id: 'store' }, { $set: updates }, { new: true, runValidators: true });
-    }
+    const settings = await updatePublicSettings(updates);
     // Field count only: the values are contact details and stay out of logs.
     log('debug', 'store.settings_updated', { fieldCount: Object.keys(updates).length });
-    res.json(new ApiResponse(200, publicSettings(settings), 'Store settings updated successfully'));
+    res.json(new ApiResponse(200, settings, 'Store settings updated successfully'));
 });

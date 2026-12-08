@@ -9,7 +9,7 @@ import { productSlug } from '../utils/customer-validation.js';
 import { errorKind, log } from '../utils/logger.js';
 import { body, invalid, queryKeys } from '../utils/request-validation.js';
 import { quoteLines, serviceability } from '../services/checkout-quote.service.js';
-import { couponAdjuster } from '../services/coupon.service.js';
+import { couponAdjuster } from '../services/owner/coupon.service.js';
 import { couponCodeInput } from './user_controllers/customer-collections.controller.js';
 import { isIndianPincode } from '../utils/customer-validation.js';
 import { config } from '../config.js';

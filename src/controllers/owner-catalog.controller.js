@@ -6,7 +6,7 @@ import {
 import {
     addProductImage, removeProductImage, reorderProductImages, updateProductImage
 } from '../services/product-media.service.js';
-import { getOwnerSettings, updateOwnerSettings } from '../services/store-settings.service.js';
+import { getOwnerSettings, updateOwnerSettings } from '../services/owner/store-settings.service.js';
 import { ApiError } from '../utils/api_error.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';

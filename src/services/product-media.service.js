@@ -5,7 +5,7 @@ import { ApiError } from '../utils/api_error.js';
 import { decodedImageMime } from '../utils/image-upload.js';
 import { log } from '../utils/logger.js';
 import { invalid } from '../utils/request-validation.js';
-import { recordAudit } from './audit.service.js';
+import { recordAudit } from './owner/audit.service.js';
 import { archivedConflict, getProduct, mediaId, productConflict } from './owner-product.service.js';
 
 async function editableProduct(id) {

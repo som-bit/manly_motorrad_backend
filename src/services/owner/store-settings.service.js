@@ -1,6 +1,30 @@
-import { StoreSettings } from '../models/store-settings.model.js';
+import { StoreSettings, storeDefaults } from '../../models/store-settings.model.js';
 import { recordAudit } from './audit.service.js';
 import { defaultLowStockThreshold } from './inventory.service.js';
+
+// Public settings (/api/store-settings): business name and contact links.
+export const publicSettingFields = Object.freeze(Object.keys(storeDefaults));
+const publicView = value => Object.fromEntries(publicSettingFields.map(field => [field, value?.[field] ?? storeDefaults[field]]));
+
+// Two first writers can both try to insert the single settings document; the
+// loser retries as a plain update.
+async function upsertSettings(updates, options) {
+    try {
+        return await StoreSettings.findOneAndUpdate({ _id: 'store' }, { $set: updates }, { ...options, upsert: true, setDefaultsOnInsert: true });
+    } catch (error) {
+        if (error.code !== 11000) throw error;
+        return StoreSettings.findOneAndUpdate({ _id: 'store' }, { $set: updates }, options);
+    }
+}
+
+export async function getPublicSettings() {
+    return publicView(await StoreSettings.findById('store').lean());
+}
+
+// updates: validated public fields.
+export async function updatePublicSettings(updates) {
+    return publicView(await upsertSettings(updates, { new: true, runValidators: true }));
+}
 
 // Owner-only settings. Public settings stay on /api/store-settings.
 const invoiceDefaults = Object.freeze({
@@ -28,14 +52,7 @@ export async function getOwnerSettings() {
 
 // updates uses dotted paths for invoice fields, e.g. { 'invoice.gstin': ... }.
 export async function updateOwnerSettings(actor, updates) {
-    let settings;
-    const options = { new: true, runValidators: true };
-    try {
-        settings = await StoreSettings.findOneAndUpdate({ _id: 'store' }, { $set: updates }, { ...options, upsert: true, setDefaultsOnInsert: true }).lean();
-    } catch (error) {
-        if (error.code !== 11000) throw error;
-        settings = await StoreSettings.findOneAndUpdate({ _id: 'store' }, { $set: updates }, options).lean();
-    }
+    const settings = await upsertSettings(updates, { new: true, runValidators: true, lean: true });
     await recordAudit(actor, 'settings.updated', { type: 'settings', id: 'store' }, { fieldCount: Object.keys(updates).length });
     return ownerView(settings);
 }

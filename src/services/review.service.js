@@ -5,7 +5,7 @@ import { User } from '../models/user.model.js';
 import { ApiError } from '../utils/api_error.js';
 import { cursorFilter, cursorPage, newestFirst } from '../utils/cursor-page.js';
 import { log } from '../utils/logger.js';
-import { recordAudit } from './audit.service.js';
+import { recordAudit } from './owner/audit.service.js';
 import { reviewLifecycle } from './catalog/review.state.js';
 
 // Reviews stored before moderation existed have no status and count as published.

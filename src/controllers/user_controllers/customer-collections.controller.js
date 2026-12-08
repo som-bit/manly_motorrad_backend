@@ -5,7 +5,7 @@ import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { addressKeys, addressValues, productSlug, requiredAddressKeys } from '../../utils/customer-validation.js';
 import { evaluateCheckout } from '../../services/checkout-quote.service.js';
-import { couponAdjuster, normalizeCouponCode } from '../../services/coupon.service.js';
+import { couponAdjuster, normalizeCouponCode } from '../../services/owner/coupon.service.js';
 import { changeCustomer as change, customer, moveWishlistItemToCart } from '../../services/customer-account.service.js';
 import { cartQuantity, cartView, productIndex, productSummary, published, requireCartLine } from '../../utils/cart-lines.js';
 import { body, invalid } from '../../utils/request-validation.js';
