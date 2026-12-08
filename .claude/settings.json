@@ -24,9 +24,8 @@
     "ask": [
       "Bash(git push *)",
       "Bash(npm install *)",
-      "Bash(npm run owner:provision *)",
-      "Bash(npm run owner:provision:staging*)",
-      "Bash(npm run catalog:import *)"
+      "Bash(npm run owner:provision*)",
+      "Bash(npm run catalog:import*)"
     ],
     "deny": [
       "Read(./.env)",
