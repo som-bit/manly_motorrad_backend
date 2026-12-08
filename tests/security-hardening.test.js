@@ -40,3 +40,28 @@ test('payment callbacks are rate limited per client', async t => {
         });
     });
 });
+
+test('query strings and bodies never parse into objects', async t => {
+    await withApi('security_parsers', {}, async ({ request, ownerCookie }) => {
+        await t.test('bracket keys stay literal keys, not operators', async () => {
+            const catalogue = await request('/api/catalog/products?model[$ne]=x');
+            assert.equal(catalogue.status, 400);
+            assert.equal(catalogue.body.errors[0].field, 'model[$ne]', 'the key is not parsed into { model: { $ne } }');
+            const owner = await request('/api/owner/orders?status[$ne]=paid', { cookie: ownerCookie });
+            assert.equal(owner.status, 200, 'an unknown literal key is ignored, never applied as a filter');
+            assert.deepEqual(owner.body.data.orders, []);
+        });
+        await t.test('a repeated key is still rejected', async () => {
+            const response = await request('/api/catalog/products?q=a&q=b');
+            assert.equal(response.status, 400);
+            assert.equal(response.body.errors[0].field, 'q');
+        });
+        await t.test('a form-encoded body is refused and not parsed', async () => {
+            const response = await request('/api/users/login', {
+                method: 'POST', body: 'loginField[$ne]=x&password[$ne]=x',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+            });
+            assert.equal(response.status, 415);
+        });
+    });
+});

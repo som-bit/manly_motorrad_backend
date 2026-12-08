@@ -24,6 +24,8 @@ app.disable('x-powered-by');
 // Paths match exactly: /api/Catalog/Products is not /api/catalog/products. Every
 // router is created with { caseSensitive: true } as well; tests enforce it.
 app.set('case sensitive routing', true);
+// Query values are strings or arrays of strings only: ?a[$ne]=1 stays the literal key 'a[$ne]'.
+app.set('query parser', 'simple');
 const apiDocs = process.env.NODE_ENV !== 'production' && process.env.ENABLE_SWAGGER === '1'
     ? (await import('./routes/api-docs.routes.js')).default : null;
 if (process.env.AUTH_MAIL_MODE === 'smtp') app.locals.recoveryMailer = createEnvironmentMailAdapter();
@@ -68,7 +70,6 @@ mountApi('/api/webhooks/razorpay', razorpayWebhookRoutes);
 app.use(cookieParser());
 app.use('/api', apiGate(!!apiDocs, path => routeMethods(apiMounts, path)));
 app.use(express.json({ limit: '16kb' }));
-app.use(express.urlencoded({ extended: true, limit: '16kb' }));
 
 app.get('/healthz', (req, res) => res.set('Cache-Control', 'no-store').json({ status: 'ok' }));
 app.get('/readyz', async (req, res) => {
