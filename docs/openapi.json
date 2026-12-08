@@ -6834,6 +6834,29 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "description": "The review changed concurrently; retry the request.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Review changed concurrently. Retry the request",
+                  "errors": []
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal server error",
             "headers": {

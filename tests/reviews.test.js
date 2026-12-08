@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
@@ -128,5 +128,49 @@ test('reviews: verified purchases, moderation and owner replies', async t => {
             assert.equal((await request('/api/users/me/reviews/tank-cover', { method: 'DELETE', cookie: customerCookie })).body.data.review, null);
             assert.equal(await Review.countDocuments({ user: customer._id }), 0);
         });
+    });
+});
+
+test('an author delete that races an owner hide still leaves the review deleted and hidden', async () => {
+    await withApi('reviews_race_test', {}, async ({ request, customerCookie, customer }) => {
+        const product = await Product.create({
+            name: 'Seat cowl', slug: 'seat-cowl', category: new mongoose.Types.ObjectId(), price: 1, publicationState: 'published',
+            publicCatalog: { name: 'Seat cowl', availability: 'in_stock', price: { amount: 1, currency: 'INR' } }
+        });
+        const path = '/api/users/me/reviews/seat-cowl';
+        assert.equal((await request(path, { method: 'PUT', cookie: customerCookie, body: { rating: 2, comment: 'Rattles.' } })).status, 200);
+        const { _id } = await Review.findOne({ product: product._id, user: customer._id }).lean();
+        const deleteOne = Review.deleteOne.bind(Review);
+        // The owner hides the review after the author's delete read it as published.
+        const race = mock.method(Review, 'deleteOne', async (...args) => {
+            race.mock.restore();
+            await Review.collection.updateOne({ _id }, { $set: { status: 'hidden' } });
+            return deleteOne(...args);
+        });
+        try {
+            const response = await request(path, { method: 'DELETE', cookie: customerCookie });
+            assert.equal(response.status, 200);
+            assert.equal(response.body.data.review, null);
+        } finally {
+            race.mock.restore();
+        }
+        const stored = await Review.findById(_id).lean();
+        assert.deepEqual([stored.status, stored.comment, stored.deletedByAuthorAt instanceof Date], ['hidden', null, true]);
+        assert.equal((await request(path, { cookie: customerCookie })).body.data.review, null);
+
+        assert.equal((await request(path, { method: 'PUT', cookie: customerCookie, body: { rating: 3 } })).status, 200);
+        await Review.updateOne({ _id }, { $set: { status: 'published' } });
+        const neverSettles = mock.method(Review, 'deleteOne', async () => ({ deletedCount: 0 }));
+        try {
+            const requestId = randomUUID();
+            const conflict = await request(path, { method: 'DELETE', cookie: customerCookie, headers: { 'X-Request-Id': requestId } });
+            assert.equal(conflict.status, 409);
+            assert.deepEqual(conflict.body, { success: false, message: 'Review changed concurrently. Retry the request', errors: [] });
+            assert.equal(conflict.headers.get('x-request-id'), requestId);
+            assert.equal(neverSettles.mock.callCount(), 3);
+        } finally {
+            neverSettles.mock.restore();
+        }
+        assert.equal((await Review.findById(_id).lean()).rating, 3, 'a conflicted delete leaves the review as it was');
     });
 });

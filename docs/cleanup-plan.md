@@ -18,7 +18,7 @@ Branch: `chore/cleanup` (no new branch). Base before execution: `3ecd166`.
 - [x] 0.2 503 rule + hostname redaction
 - [x] 0.3 Recovery logging + repeat warning
 - [x] 0.4 Race-ordering and linked-filter tests
-- [ ] 0.5 deleteReview atomic
+- [x] 0.5 deleteReview atomic
 - [ ] Phase 3 step 2: security High/Med
 - [ ] Phase 3 step 3: index pass
 - [ ] Phase 3 step 4: dead code

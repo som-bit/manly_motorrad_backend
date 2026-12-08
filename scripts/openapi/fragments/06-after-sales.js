@@ -163,6 +163,7 @@ export default {
         const own = spec.paths['/api/users/me/reviews/{slug}'];
         for (const method of ['get', 'put']) addReviewFields(own[method].responses['200'].content['application/json'].schema.properties.data.properties.review);
         own.put.responses['429'] = { ...own.put.responses['404'], description: 'Too many review saves' };
+        own.delete.responses['409'] = { ...own.put.responses['409'], description: 'The review changed concurrently; retry the request.' };
         const list = spec.paths['/api/catalog/products/{slug}/reviews'].get;
         if (!list.parameters.some(param => param.name === 'verified')) {
             list.parameters.push(queryParam('verified', { type: 'boolean' }, 'true lists only verified-purchase reviews'));

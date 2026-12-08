@@ -97,16 +97,32 @@ export async function saveReview(slug, user, { rating, comment }) {
     return reviewView(review, user.username);
 }
 
+// A hidden review keeps its record (and its status) so it cannot be deleted
+// and written again as a published one. Each write is conditional on the
+// status just read; if moderation changed it in between, read again.
+async function deleteOnce(review) {
+    if (review.status === 'hidden') {
+        const result = await Review.updateOne({ _id: review._id, status: 'hidden', deletedByAuthorAt: null },
+            { $set: { comment: null, deletedByAuthorAt: new Date() } });
+        return result.modifiedCount === 1;
+    }
+    const result = await Review.deleteOne({ _id: review._id, status: { $ne: 'hidden' }, deletedByAuthorAt: null });
+    return result.deletedCount === 1;
+}
+
 export async function deleteReview(slug, user) {
     const product = await findProduct(slug, false);
-    if (product) {
-        const filter = { product: product._id, user: user._id };
-        // A hidden review keeps its record (and its status) so it cannot be
-        // deleted and written again as a published one.
-        await Review.updateOne({ ...filter, status: 'hidden' }, { $set: { comment: null, deletedByAuthorAt: new Date() } });
-        await Review.deleteOne({ ...filter, status: { $ne: 'hidden' } });
+    if (!product) return;
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const review = await Review.findOne({ product: product._id, user: user._id, deletedByAuthorAt: null })
+            .select('_id status').lean();
+        if (!review) return;
+        if (await deleteOnce(review)) {
+            log('info', 'customer.review_deleted', { hidden: review.status === 'hidden' });
+            return;
+        }
     }
-    log('info', 'customer.review_deleted');
+    throw new ApiError(409, 'Review changed concurrently. Retry the request');
 }
 
 function ownerReviewView(review, product, username) {
