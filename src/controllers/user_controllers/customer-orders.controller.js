@@ -1,5 +1,4 @@
 import { performance } from 'node:perf_hooks';
-import { Order, checkoutOrderFilter } from '../../models/orders.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
@@ -8,6 +7,7 @@ import {
     evaluatePaymentQuote, existingAttempt, ownedOrder, requireNoActiveOrder, reserveCheckout
 } from '../../utils/checkout-orders.js';
 import { customerOrderFields, summarizeCustomerOrder, summarizeOrder } from '../../utils/order-projections.js';
+import { listOrdersForCustomer } from '../../services/orders/order.service.js';
 import { cancelCheckout, resumeCheckout, verifyCheckoutPayment } from '../../utils/checkout-payment.js';
 import {
     matchesSignature, paymentUnavailable, providerCall, razorpayCheckout, razorpayOrderIdPattern,
@@ -125,7 +125,5 @@ export const listOrders = asyncHandler(async (req, res) => {
     if (typeof limit !== 'string' || !/^[1-9][0-9]*$/.test(limit) || Number(limit) > 50) {
         invalid('limit', 'Must be a whole number from 1 to 50');
     }
-    const orders = await Order.find({ ...checkoutOrderFilter, user: req.user._id })
-        .select(customerOrderFields).sort({ createdAt: -1, _id: -1 }).limit(Number(limit)).lean();
-    return respond(res, { orders: orders.map(summarizeCustomerOrder) });
+    return respond(res, { orders: await listOrdersForCustomer(req.user._id, Number(limit)) });
 });
