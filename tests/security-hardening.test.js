@@ -65,3 +65,22 @@ test('query strings and bodies never parse into objects', async t => {
         });
     });
 });
+
+test('responses carry a locked-down CSP, and HSTS in production', async () => {
+    await withApi('security_headers', {}, async ({ request }) => {
+        for (const path of ['/healthz', '/api/catalog/products', '/api/missing']) {
+            const response = await request(path);
+            assert.equal(response.headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'", path);
+            assert.equal(response.headers.get('strict-transport-security'), null, `${path} sends no HSTS outside production`);
+            assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+        }
+        const previous = process.env.NODE_ENV;
+        try {
+            process.env.NODE_ENV = 'production';
+            const response = await request('/healthz');
+            assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains');
+        } finally {
+            process.env.NODE_ENV = previous;
+        }
+    });
+});

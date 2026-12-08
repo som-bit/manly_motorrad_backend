@@ -41,8 +41,11 @@ app.use((req, res, next) => {
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'strict-origin-when-cross-origin',
-        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+        // JSON and images only; the API docs page sets its own policy.
+        'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'"
     });
+    if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     next();
 });
 app.use(cors((req, callback) => {

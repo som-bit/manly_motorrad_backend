@@ -19,7 +19,7 @@ Branch: `chore/cleanup` (no new branch). Base before execution: `3ecd166`.
 - [x] 0.3 Recovery logging + repeat warning
 - [x] 0.4 Race-ordering and linked-filter tests
 - [x] 0.5 deleteReview atomic
-- [ ] Phase 3 step 2: security High/Med
+- [x] Phase 3 step 2: security High/Med (engines + unhandled rejection, payment rate limits, simple query parser + no urlencoded, CSP + HSTS). helmet not added, by decision.
 - [ ] Phase 3 step 3: index pass
 - [ ] Phase 3 step 4: dead code
 - [ ] Phase 3 step 5: dep-cruiser + config
