@@ -14,6 +14,7 @@ import { apiGate } from './middlewares/api-gate.js';
 import { traceRequest, routePrefix } from './middlewares/request-tracing.js';
 import { ApiError } from './utils/api_error.js';
 import { errorKind, log } from './utils/logger.js';
+import { isMongoError, mongoErrorFields, mongoErrorResponse } from './utils/mongo-errors.js';
 import { routeMethods } from './utils/api-routes.js';
 import { createEnvironmentMailAdapter } from './utils/recovery-delivery.js';
 import { createLocalMailAdapter } from './utils/recovery-mail.js';
@@ -108,6 +109,13 @@ app.use((err, req, res, next) => {
             message: err.message,
             errors: err.errors || [],
         });
+    }
+
+    if (isMongoError(err)) {
+        const { status, message } = mongoErrorResponse(err);
+        log('error', 'db.request_failed', { status, ...mongoErrorFields(err) });
+        res.set('Cache-Control', 'no-store');
+        return res.status(status).json({ success: false, message, errors: [] });
     }
 
     log('error', 'http.unhandled_error', { kind: errorKind(err) });

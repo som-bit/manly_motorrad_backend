@@ -6,6 +6,7 @@ import { PaymentEvent } from '../models/payment-event.model.js';
 import { User } from '../models/user.model.js';
 import { ApiError } from './api_error.js';
 import { log } from './logger.js';
+import { mongoErrorFields } from './mongo-errors.js';
 import { paymentUnavailable, supportedPaymentAmount } from './razorpay-checkout.js';
 import { shelfStockUpdate } from './shelf-inventory.js';
 import { StockMovement } from '../models/stock-movement.model.js';
@@ -35,9 +36,10 @@ export function checkoutConflict(code, orderId) {
 
 let indexedDatabase;
 let indexSetup;
+let lastIndexFailure;
 export async function ensureCheckoutIndexes() {
     const database = mongoose.connection.db;
-    if (!database) throw paymentUnavailable();
+    if (!database) throw Object.assign(paymentUnavailable(), { reason: 'database_not_connected' });
     if (indexedDatabase !== database || !indexSetup) {
         indexedDatabase = database;
         const setup = Promise.all([
@@ -46,17 +48,21 @@ export async function ensureCheckoutIndexes() {
         indexSetup = setup;
         try {
             await setup;
-        } catch {
+            lastIndexFailure = undefined;
+        } catch (error) {
             if (indexSetup === setup) indexSetup = undefined;
-            log('warn', 'payment.index_setup_failed');
-            throw paymentUnavailable();
+            const fields = mongoErrorFields(error);
+            const failure = JSON.stringify(fields);
+            if (failure !== lastIndexFailure) log('warn', 'payment.index_setup_failed', fields);
+            lastIndexFailure = failure;
+            throw Object.assign(paymentUnavailable(), { reason: 'index_setup_failed', mongo: fields });
         }
         return;
     }
     try {
         await indexSetup;
     } catch {
-        throw paymentUnavailable();
+        throw Object.assign(paymentUnavailable(), { reason: 'index_setup_failed' });
     }
 }
 

@@ -1,7 +1,8 @@
 import { Order, activeOrderFilter } from '../models/orders.model.js';
 import { ensureCheckoutIndexes } from './checkout-orders.js';
 import { cancelCheckout } from './checkout-payment.js';
-import { log } from './logger.js';
+import { errorKind, log } from './logger.js';
+import { isMongoError, mongoErrorFields } from './mongo-errors.js';
 
 const sweepIntervalMs = 60_000;
 const sweepLeaseMs = 5 * sweepIntervalMs;
@@ -28,12 +29,38 @@ export async function sweepExpiredReservations() {
     }
 }
 
+function sweepFailureFields(error) {
+    if (isMongoError(error)) return { reason: 'database_error', ...mongoErrorFields(error) };
+    if (typeof error?.reason === 'string') return { reason: error.reason, ...error.mongo };
+    return { reason: 'unexpected_error', kind: errorKind(error) };
+}
+
+// The sweep retries every minute; warn once per distinct cause, then once on recovery.
+export function sweepHealthReporter() {
+    let lastFailure;
+    return {
+        failed(error) {
+            const fields = sweepFailureFields(error);
+            const failure = JSON.stringify(fields);
+            if (failure === lastFailure) return;
+            lastFailure = failure;
+            log('warn', 'payment.expiry_sweep_unavailable', fields);
+        },
+        succeeded() {
+            if (!lastFailure) return;
+            lastFailure = undefined;
+            log('info', 'payment.expiry_sweep_recovered');
+        }
+    };
+}
+
 export function startCheckoutExpiration() {
     let running;
+    const health = sweepHealthReporter();
     function tick() {
         if (running) return;
         running = sweepExpiredReservations()
-            .catch(() => log('warn', 'payment.expiry_sweep_unavailable'))
+            .then(health.succeeded, health.failed)
             .finally(() => { running = undefined; });
     }
     const timer = setInterval(tick, sweepIntervalMs);
