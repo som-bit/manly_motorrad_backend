@@ -3,13 +3,14 @@ import { asyncHandler } from '../../utils/async_handler.js';
 import { AuthRateLimit } from '../../models/auth-rate-limit.model.js';
 import { hashSecret } from '../../utils/auth-session.js';
 import { log } from '../../utils/logger.js';
+import { config } from '../../config.js';
 
 const mutationChecked = Symbol('mutationChecked');
 
 export function browserMutation(req, res, next) {
     res.set('Cache-Control', 'no-store');
     if (req[mutationChecked] || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-    const origins = (process.env.STOREFRONT_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+    const origins = config().storefrontOrigins;
     if (!req.get('Origin') || !origins.includes(req.get('Origin'))) {
         log('debug', 'security.csrf_rejected', { method: req.method, reason: 'origin_not_allowed' });
         return next(new ApiError(403, 'Request origin is not allowed'));

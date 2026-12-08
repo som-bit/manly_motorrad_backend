@@ -4,6 +4,7 @@ import { ApiError } from '../utils/api_error.js';
 import { cartItems, productFields, productIndex } from '../utils/cart-lines.js';
 import { isIndianPincode } from '../utils/customer-validation.js';
 import { log } from '../utils/logger.js';
+import { config } from '../config.js';
 
 async function customer(req, projection, session = null) {
     const user = await User.findOne({ _id: req.user._id, isAdmin: { $ne: true } })
@@ -13,14 +14,15 @@ async function customer(req, projection, session = null) {
 }
 
 function checkoutConfig() {
-    const configured = (process.env.CHECKOUT_SERVICEABLE_PINCODES ?? '').trim();
+    const settings = config().checkout;
+    const configured = (settings.serviceablePincodes ?? '').trim();
     const allIndia = configured.toUpperCase() === 'ALL_INDIA';
     const pincodes = configured.split(',').map(pin => pin.trim());
     const serviceablePincodesValid = allIndia || pincodes.every(isIndianPincode);
-    const flatShipping = (process.env.CHECKOUT_FLAT_SHIPPING_PAISE ?? '').trim();
+    const flatShipping = (settings.flatShippingPaise ?? '').trim();
     const shippingPaise = Number(flatShipping);
     const flatShippingPaiseValid = /^(?:0|[1-9][0-9]*)$/.test(flatShipping) && Number.isSafeInteger(shippingPaise);
-    const priceModeValid = process.env.CHECKOUT_PRICE_MODE === 'final_inr';
+    const priceModeValid = settings.priceMode === 'final_inr';
     log('debug', 'checkout.quote_config_checked', { serviceablePincodesValid, flatShippingPaiseValid, priceModeValid });
     return { allIndia, pincodes, shippingPaise, shippingValid: serviceablePincodesValid && flatShippingPaiseValid, priceModeValid };
 }

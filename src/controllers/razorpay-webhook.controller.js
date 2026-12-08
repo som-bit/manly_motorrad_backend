@@ -15,6 +15,7 @@ import { ApiError } from '../utils/api_error.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
 import { log } from '../utils/logger.js';
+import { config } from '../config.js';
 
 const supportedEvents = new Set(['payment.captured', 'order.paid', 'payment.authorized', 'payment.failed']);
 
@@ -131,7 +132,7 @@ async function handleCustomEvent(eventKey, eventType, target, paymentId) {
 export const razorpayWebhook = asyncHandler(async (req, res) => {
     const signature = req.get('X-Razorpay-Signature');
     if (!signature || !Buffer.isBuffer(req.body)) throw rejected('missing_signature_or_raw_body');
-    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    const secret = config().razorpay.webhookSecret;
     if (!secret?.trim()) {
         log('debug', 'webhook.razorpay_rejected', { reason: 'configuration_unavailable' });
         throw paymentUnavailable();

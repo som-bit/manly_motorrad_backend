@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ApiError } from './api_error.js';
 import { log } from './logger.js';
+import { config } from '../config.js';
 
 // This sandbox checkout accepts ₹50 through ₹999,999.99 inclusive.
 export function supportedPaymentAmount(paise) {
@@ -12,7 +13,7 @@ export function paymentUnavailable() {
 }
 
 export function reservationDurationMs() {
-    const minutes = process.env.CHECKOUT_RESERVATION_MINUTES ?? '30';
+    const minutes = config().checkout.reservationMinutes ?? '30';
     if (!/^[1-9][0-9]*$/.test(minutes) || Number(minutes) > 1440) throw paymentUnavailable();
     return Number(minutes) * 60_000;
 }
@@ -21,15 +22,14 @@ export function reservationDurationMs() {
 // contact Razorpay. Production refuses the override.
 let testClient = null;
 export function setRazorpayClientForTests(client) {
-    if (process.env.NODE_ENV === 'production') throw new Error('Razorpay test client is unavailable in production');
+    if (config().production) throw new Error('Razorpay test client is unavailable in production');
     testClient = client;
 }
 
 export async function razorpayCheckout() {
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const { keyId, keySecret } = config().razorpay;
     if (!/^rzp_test_[a-zA-Z0-9_-]+$/.test(keyId ?? '') || !keySecret?.trim()) throw paymentUnavailable();
-    if (testClient && process.env.NODE_ENV !== 'production') return { client: testClient, keyId, keySecret };
+    if (testClient && !config().production) return { client: testClient, keyId, keySecret };
     try {
         const { default: Razorpay } = await import('razorpay');
         return { client: new Razorpay({ key_id: keyId, key_secret: keySecret }), keyId, keySecret };

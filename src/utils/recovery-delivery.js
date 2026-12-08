@@ -4,6 +4,7 @@ import nodemailer from 'nodemailer';
 import { RecoveryJob } from '../models/recovery-job.model.js';
 import { User } from '../models/user.model.js';
 import { hashSecret } from './auth-session.js';
+import { config } from '../config.js';
 
 export const MAX_ATTEMPTS = 5;
 const LEASE_MS = 120000; // exceeds transport timeouts; crashed claims are reclaimable
@@ -70,18 +71,19 @@ function createDurableMailAdapter({ key, transport, from }) {
         }
     };
 }
-export function createEnvironmentMailAdapter(env = process.env) {
-    const port = Number(env.SMTP_PORT || 587);
-    if (!env.SMTP_HOST || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Valid SMTP_HOST and SMTP_PORT are required');
-    if (env.SMTP_SECURE && !['true', 'false'].includes(env.SMTP_SECURE)) throw new Error('SMTP_SECURE must be true or false');
-    if (!!env.SMTP_USER !== !!env.SMTP_PASSWORD) throw new Error('Both SMTP_USER and SMTP_PASSWORD are required for authentication');
-    const secure = env.SMTP_SECURE ? env.SMTP_SECURE === 'true' : port === 465;
-    const transport = nodemailer.createTransport({ host: env.SMTP_HOST, port, secure,
-        requireTLS: env.NODE_ENV === 'production' && !secure,
-        auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } : undefined,
+export function createEnvironmentMailAdapter(settings = config()) {
+    const { smtp, encryptionKey } = settings.mail;
+    const port = Number(smtp.port || 587);
+    if (!smtp.host || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Valid SMTP_HOST and SMTP_PORT are required');
+    if (smtp.secure && !['true', 'false'].includes(smtp.secure)) throw new Error('SMTP_SECURE must be true or false');
+    if (!!smtp.user !== !!smtp.password) throw new Error('Both SMTP_USER and SMTP_PASSWORD are required for authentication');
+    const secure = smtp.secure ? smtp.secure === 'true' : port === 465;
+    const transport = nodemailer.createTransport({ host: smtp.host, port, secure,
+        requireTLS: settings.production && !secure,
+        auth: smtp.user ? { user: smtp.user, pass: smtp.password } : undefined,
         connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
         logger: false, debug: false, disableFileAccess: true, disableUrlAccess: true });
-    return createDurableMailAdapter({ key: env.AUTH_MAIL_ENCRYPTION_KEY, from: env.SMTP_FROM, transport });
+    return createDurableMailAdapter({ key: encryptionKey, from: smtp.from, transport });
 }
 export function startRecoveryWorker(adapter) {
     let stopped = false, running;

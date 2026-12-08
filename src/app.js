@@ -18,6 +18,7 @@ import { isMongoError, mongoErrorFields, mongoErrorResponse } from './utils/mong
 import { routeMethods } from './utils/api-routes.js';
 import { createEnvironmentMailAdapter } from './utils/recovery-delivery.js';
 import { createLocalMailAdapter } from './utils/recovery-mail.js';
+import { config } from './config.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -26,12 +27,12 @@ app.disable('x-powered-by');
 app.set('case sensitive routing', true);
 // Query values are strings or arrays of strings only: ?a[$ne]=1 stays the literal key 'a[$ne]'.
 app.set('query parser', 'simple');
-const apiDocs = process.env.NODE_ENV !== 'production' && process.env.ENABLE_SWAGGER === '1'
+const apiDocs = config().swagger
     ? (await import('./routes/api-docs.routes.js')).default : null;
-if (process.env.AUTH_MAIL_MODE === 'smtp') app.locals.recoveryMailer = createEnvironmentMailAdapter();
+if (config().mail.mode === 'smtp') app.locals.recoveryMailer = createEnvironmentMailAdapter();
 // Trust only explicitly configured proxy hops or addresses.
-if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
-if (process.env.AUTH_MAIL_MODE === 'local' && process.env.NODE_ENV !== 'production') {
+if (config().trustProxy) app.set('trust proxy', config().trustProxy);
+if (config().mail.mode === 'local' && !config().production) {
     app.locals.recoveryMailer = createLocalMailAdapter();
 }
 
@@ -45,15 +46,15 @@ app.use((req, res, next) => {
         // JSON and images only; the API docs page sets its own policy.
         'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'"
     });
-    if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    if (config().production) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     next();
 });
 app.use(cors((req, callback) => {
     // Preserve the Milestone 1 public catalogue CORS contract independently of auth.
     const isCatalogue = /^\/api\/catalog\/products(?:\/|$)/.test(req.path);
     callback(null, {
-        origin: isCatalogue ? process.env.CORS_ORIGIN : (origin, done) => {
-            const allowed = (process.env.STOREFRONT_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+        origin: isCatalogue ? config().corsOrigin : (origin, done) => {
+            const allowed = config().storefrontOrigins;
             done(null, !!origin && allowed.includes(origin));
         },
         credentials: true,

@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import connectDB from './db/db_index.js';
+import { startupConfig } from './config.js';
 import { errorKind, log } from './utils/logger.js';
 
 dotenv.config();
@@ -13,22 +14,9 @@ process.on('unhandledRejection', reason => {
     throw reason;
 });
 
-let startupStage = 'port';
+let startupStage = 'configuration';
 try {
-    const port = Number(process.env.PORT || 8000);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port');
-    startupStage = 'configuration';
-    if (process.env.NODE_ENV === 'production') {
-        const origins = (process.env.STOREFRONT_ORIGINS ?? '').split(',').map(origin => origin.trim()).filter(Boolean);
-        if (origins.length === 0 || origins.some(origin => {
-            try {
-                const url = new URL(origin);
-                return url.protocol !== 'https:' || url.origin !== origin;
-            } catch {
-                return true;
-            }
-        })) throw new Error('STOREFRONT_ORIGINS must contain exact HTTPS origins in production');
-    }
+    const { port } = startupConfig();
     startupStage = 'database';
     await connectDB();
     startupStage = 'application';

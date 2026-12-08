@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { performance } from 'node:perf_hooks';
 import { DB_NAME } from '../constants.js';
 import { debugEnabled, errorKind, log } from '../utils/logger.js';
+import { config } from '../config.js';
 
 export async function connectMongo(uri, dbName, mode) {
     const started = performance.now();
@@ -27,10 +28,10 @@ export async function connectMongo(uri, dbName, mode) {
 }
 
 export default async function connectDB() {
-    const { MONGODB_URL, MONGODB_DB_NAME, NODE_ENV } = process.env;
-    if (!MONGODB_URL) throw new Error('MONGODB_URL is required');
-    if (NODE_ENV === 'production' && !MONGODB_DB_NAME?.trim()) {
+    const { production, mongo } = config();
+    if (!mongo.url) throw new Error('MONGODB_URL is required');
+    if (production && !mongo.dbName) {
         throw new Error('MONGODB_DB_NAME is required in production');
     }
-    await connectMongo(MONGODB_URL, MONGODB_DB_NAME?.trim() || DB_NAME, 'configured');
+    await connectMongo(mongo.url, mongo.dbName || DB_NAME, 'configured');
 }

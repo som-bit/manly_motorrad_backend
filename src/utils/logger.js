@@ -1,9 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { config } from '../config.js';
 
 export const requestContext = new AsyncLocalStorage();
 
 export function debugEnabled() {
-    return process.env.NODE_ENV !== 'production' && process.env.MANLY_DEBUG === '1';
+    return config().log.debug;
 }
 
 function formatLocal(record) {
@@ -37,7 +38,7 @@ export function log(level, event, fields = {}) {
         ...(requestId && { requestId }),
         ...fields,
     };
-    const pretty = process.env.NODE_ENV !== 'production' && process.env.MANLY_LOG_FORMAT !== 'json';
+    const pretty = config().log.pretty;
     // Startup setup can emit many uncorrelated index operations. Keep the request trace readable.
     if (pretty && event === 'db.operation' && !record.requestId) return;
     const line = pretty ? formatLocal(record) : JSON.stringify(record);

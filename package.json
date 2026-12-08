@@ -46,6 +46,7 @@
     "nodemailer": "^10.6.1",
     "razorpay": "^2.9.8",
     "sharp": "^0.35.5",
-    "swagger-ui-dist": "5.36.0"
+    "swagger-ui-dist": "5.36.0",
+    "zod": "^4.6.7"
   }
 }

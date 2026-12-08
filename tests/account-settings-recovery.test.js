@@ -14,6 +14,7 @@ import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { createLocalMailAdapter } from '../src/utils/recovery-mail.js';
 import { createEnvironmentMailAdapter, MAX_ATTEMPTS } from '../src/utils/recovery-delivery.js';
 import { hashSecret } from '../src/utils/auth-session.js';
+import { parseConfig } from '../src/config.js';
 
 // Disposable SMTP sink: accepts real SMTP DATA without logging credentials or links.
 function mailSink() {
@@ -200,7 +201,7 @@ test('password change, single-store settings and durable SMTP recovery', async t
         sink = mailSink(); sink.server.listen(0, '127.0.0.1'); await once(sink.server, 'listening');
         const mailEnv = { SMTP_HOST: '127.0.0.1', SMTP_PORT: String(sink.server.address().port), SMTP_FROM: 'no-reply@example.com',
             AUTH_MAIL_ENCRYPTION_KEY: randomBytes(32).toString('hex'), NODE_ENV: 'test' };
-        const adapter = () => createEnvironmentMailAdapter(mailEnv);
+        const adapter = () => createEnvironmentMailAdapter(parseConfig(mailEnv));
         app.locals.recoveryMailer = adapter();
         await t.test('uniform durable acceptance, encrypted storage, restart-safe real SMTP delivery, synthetic drop', async () => {
             await AuthRateLimit.deleteMany({});
@@ -269,7 +270,7 @@ test('password change, single-store settings and durable SMTP recovery', async t
         });
         await t.test('production transport configuration rejects invalid encryption keys and ports', async () => {
             for (const values of [{ AUTH_MAIL_ENCRYPTION_KEY: '' }, { SMTP_PORT: 'NaN' }, { SMTP_SECURE: 'yes' }, { SMTP_PASSWORD: 'missing-user' }]) {
-                assert.throws(() => createEnvironmentMailAdapter({ ...mailEnv, ...values }));
+                assert.throws(() => createEnvironmentMailAdapter(parseConfig({ ...mailEnv, ...values })));
             }
         });
     } finally {

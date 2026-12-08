@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Session } from '../models/session.model.js';
+import { config } from '../config.js';
 
 export const cookieName = 'manly_session';
 export const hashSecret = value => createHash('sha256').update(value).digest('hex');
 export const randomSecret = () => randomBytes(32).toString('hex');
 const cookieOptions = () => ({
-    httpOnly: true, secure: process.env.NODE_ENV === 'production',
+    httpOnly: true, secure: config().production,
     sameSite: 'lax', path: '/'
 });
 export function clearSessionCookie(res) {

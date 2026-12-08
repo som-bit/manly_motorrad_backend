@@ -12,11 +12,12 @@ import { quoteLines, serviceability } from '../services/checkout-quote.service.j
 import { couponAdjuster } from '../services/coupon.service.js';
 import { couponCodeInput } from './user_controllers/customer-collections.controller.js';
 import { isIndianPincode } from '../utils/customer-validation.js';
+import { config } from '../config.js';
 
 const guestCartCookie = 'manly_guest_cart';
 const lifetimeMs = 30 * 24 * 60 * 60 * 1000;
 const cookieOptions = () => ({
-    httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/api'
+    httpOnly: true, secure: config().production, sameSite: 'lax', path: '/api'
 });
 const ok = (res, data) => res.status(200).json(new ApiResponse(200, data));
 
