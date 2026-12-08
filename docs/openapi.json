@@ -8388,6 +8388,29 @@
               }
             }
           },
+          "429": {
+            "description": "Too many payment requests from this client (30 a minute, shared across the group). Retry-After gives the wait in seconds.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many requests",
+                  "errors": []
+                }
+              }
+            }
+          },
           "503": {
             "description": "Payment service temporarily unavailable",
             "headers": {
@@ -8716,6 +8739,29 @@
               }
             }
           },
+          "429": {
+            "description": "Too many payment requests from this client (30 a minute, shared across the group). Retry-After gives the wait in seconds.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many requests",
+                  "errors": []
+                }
+              }
+            }
+          },
           "503": {
             "description": "Payment service unavailable, or the provider payment does not match this order",
             "headers": {
@@ -8980,6 +9026,29 @@
                       "code": "order_not_cancelable"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many payment requests from this client (30 a minute, shared across the group). Retry-After gives the wait in seconds.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many requests",
+                  "errors": []
                 }
               }
             }
@@ -18129,6 +18198,29 @@
               }
             }
           },
+          "429": {
+            "description": "Too many payment requests from this client (30 a minute, shared across the group). Retry-After gives the wait in seconds.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many requests",
+                  "errors": []
+                }
+              }
+            }
+          },
           "503": {
             "description": "Razorpay is unavailable or not configured with sandbox keys",
             "headers": {
@@ -18509,6 +18601,29 @@
                 "example": {
                   "success": false,
                   "message": "Content-Type must be application/json",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many payment requests from this client (30 a minute, shared across the group). Retry-After gives the wait in seconds.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many requests",
                   "errors": []
                 }
               }
