@@ -128,6 +128,8 @@ orderSchema.index({ 'payment.razorpayOrderId': 1 }, {
 orderSchema.index({ user: 1, createdAt: -1, _id: -1 }, { partialFilterExpression: checkoutOrderFilter });
 orderSchema.index({ createdAt: -1, _id: -1 }, { partialFilterExpression: checkoutOrderFilter });
 orderSchema.index({ status: 1, paidAt: 1 }, { partialFilterExpression: checkoutOrderFilter });
+orderSchema.index({ status: 1, createdAt: -1, _id: -1 }, { partialFilterExpression: checkoutOrderFilter });
+orderSchema.index({ 'fulfillment.status': 1, createdAt: -1, _id: -1 }, { partialFilterExpression: checkoutOrderFilter });
 orderSchema.index({ status: 1, nextSweepAt: 1 }, { partialFilterExpression: activeOrderFilter });
 orderSchema.index({ 'coupon.code': 1, user: 1, status: 1 }, { partialFilterExpression: { ...checkoutOrderFilter, 'coupon.code': { $type: 'string' } } });
 
