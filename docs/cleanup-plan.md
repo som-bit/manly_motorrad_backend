@@ -8,7 +8,7 @@ Branch: `chore/cleanup` (no new branch). Base before execution: `3ecd166`.
 1. Plan approved.
 2. Stay on `chore/cleanup`.
 3. Add `zod` (dependency) and `dependency-cruiser` (devDependency).
-4. Keep `scripts/provision-staging-owner.js`; add an npm script and document it in README. (Open: the name `provision:owner` sits next to the existing `owner:provision`; to confirm when we reach this step.)
+4. Keep `scripts/provision-staging-owner.js`; add an npm script and document it in README. Script name: `owner:provision:staging` (confirmed).
 5. Delete the 8 stale docs; list them in the commit message.
 6. `Idempotency-Key` on payment endpoints and the Razorpay webhook. (Note: Razorpay sends `x-razorpay-event-id`, not `Idempotency-Key`; the webhook already dedupes on it via `payment-event`.)
 

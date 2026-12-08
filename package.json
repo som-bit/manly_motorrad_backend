@@ -4,6 +4,9 @@
   "description": "A backend system for Manly Motorrad shop",
   "main": "index.js",
   "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
   "scripts": {
     "test": "node --test tests/*.test.js",
     "test:auth": "node --test tests/auth.test.js",

@@ -6,6 +6,13 @@ import { errorKind, log } from './utils/logger.js';
 dotenv.config();
 dotenv.config({ path: './env' });
 
+// Node exits on an unhandled rejection; name it first. Never log the reason itself.
+process.on('unhandledRejection', reason => {
+    log('error', 'api.unhandled_rejection', { kind: errorKind(reason) });
+    process.exitCode = 1;
+    throw reason;
+});
+
 let startupStage = 'port';
 try {
     const port = Number(process.env.PORT || 8000);
