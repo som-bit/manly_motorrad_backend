@@ -60,21 +60,25 @@ export async function sweepExpiredReservations() {
         expiresAt: { $lte: cutoff }, nextSweepAt: { $lte: cutoff },
         $or: [{ status: 'pending_payment' }, { status: 'payment_processing', creationState: 'linked' }]
     };
-    if (!await Order.exists(eligible)) return;
+    const result = { attempted: 0, failed: 0 };
+    if (!await Order.exists(eligible)) return result;
     await ensureCheckoutIndexes();
     for (let count = 0; count < batchSize; count++) {
         const order = await Order.findOneAndUpdate(eligible, {
             $set: { nextSweepAt: new Date(Date.now() + sweepLeaseMs) }
         }, { new: true, sort: { nextSweepAt: 1, _id: 1 } }).lean();
         if (!order) break;
+        result.attempted++;
         try {
             if (order.status === 'payment_processing') await settleCapturedReservation(order);
             else await cancelCheckout(order, { expiring: true });
         } catch (error) {
             if (error.statusCode === 409) continue;
+            result.failed++;
             log('warn', 'payment.expiry_settlement_failed', { orderStatus: order.status, ...sweepFailureFields(error) });
         }
     }
+    return result;
 }
 
 function sweepFailureFields(error) {
@@ -83,18 +87,26 @@ function sweepFailureFields(error) {
     return { reason: 'unexpected_error', kind: errorKind(error) };
 }
 
-// The sweep retries every minute; warn once per distinct cause, then once on recovery.
-export function sweepHealthReporter() {
+// The sweep retries every minute. Warn once per distinct cause, again every 15 minutes
+// while it persists, and once on recovery: a sweep that settled orders without a failure.
+export function sweepHealthReporter({ now = Date.now, repeatMs = 15 * sweepIntervalMs } = {}) {
     let lastFailure;
+    let warnedAt = 0;
+    let consecutiveFailures = 0;
     return {
         failed(error) {
+            consecutiveFailures++;
             const fields = sweepFailureFields(error);
             const failure = JSON.stringify(fields);
-            if (failure === lastFailure) return;
+            const repeated = failure === lastFailure;
+            if (repeated && now() - warnedAt < repeatMs) return;
             lastFailure = failure;
-            log('warn', 'payment.expiry_sweep_unavailable', fields);
+            warnedAt = now();
+            log('warn', 'payment.expiry_sweep_unavailable', { ...fields, consecutiveFailures, ...(repeated && { repeated }) });
         },
-        succeeded() {
+        succeeded({ attempted, failed }) {
+            if (!attempted || failed) return;
+            consecutiveFailures = 0;
             if (!lastFailure) return;
             lastFailure = undefined;
             log('info', 'payment.expiry_sweep_recovered');

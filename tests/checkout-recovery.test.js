@@ -125,7 +125,7 @@ test('expiry sweep recovers a captured checkout and releases an unpaid checkout 
         const { items } = await razorpay.orders.fetchPayments(providerOrderId);
         assert.ok(items.some(item => item.id === payment.id && item.order_id === providerOrderId &&
             item.status === 'captured' && item.amount === processing.order.totalPaise && item.currency === processing.order.currency));
-        await sweepExpiredReservations();
+        assert.deepEqual(await sweepExpiredReservations(), { attempted: 2, failed: 0 });
         const firstSweep = await snapshot();
         razorpay.pay(unpaid.razorpay.razorpayOrderId, 'captured');
         await sweepExpiredReservations();
@@ -284,10 +284,11 @@ test('expiry sweep reports settlement failures and resolves payments that can no
             const fetchPayments = razorpay.orders.fetchPayments;
             razorpay.orders.fetchPayments = async () => { throw new Error('Fake unavailable'); };
             try {
-                await sweepExpiredReservations();
+                assert.deepEqual(await sweepExpiredReservations(), { attempted: 1, failed: 1 });
             } finally {
                 razorpay.orders.fetchPayments = fetchPayments;
             }
+            assert.deepEqual(await sweepExpiredReservations(), { attempted: 0, failed: 0 }, 'the failed order keeps its lease');
             const current = await Order.findById(id).lean();
             assert.deepEqual([current.status, current.reservationState, current.paymentRevision],
                 ['payment_processing', 'reserved', before.paymentRevision]);

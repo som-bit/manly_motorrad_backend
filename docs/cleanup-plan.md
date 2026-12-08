@@ -16,7 +16,7 @@ Branch: `chore/cleanup` (no new branch). Base before execution: `3ecd166`.
 
 - [x] 0.1 Silent settlement failure + orders swept forever (commit: see git log "fix(checkout): report expiry settlement failures")
 - [x] 0.2 503 rule + hostname redaction
-- [ ] 0.3 Recovery logging + repeat warning
+- [x] 0.3 Recovery logging + repeat warning
 - [ ] 0.4 Race-ordering and linked-filter tests
 - [ ] 0.5 deleteReview atomic
 - [ ] Phase 3 step 2: security High/Med

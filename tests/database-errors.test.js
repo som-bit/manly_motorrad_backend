@@ -198,12 +198,34 @@ test('the expiry sweep warns once per cause with the reason, then once on recove
         assert.equal(warnings().length, 2);
         assert.equal(warnings()[1].reason, 'database_not_connected');
 
-        health.succeeded();
-        health.succeeded();
-        assert.equal(logged.filter(record => record.event === 'payment.expiry_sweep_recovered').length, 1);
+        const recovered = () => logged.filter(record => record.event === 'payment.expiry_sweep_recovered');
+        health.succeeded({ attempted: 0, failed: 0 });
+        assert.equal(recovered().length, 0, 'an idle sweep proves nothing about recovery');
+        health.succeeded({ attempted: 2, failed: 2 });
+        assert.equal(recovered().length, 0, 'a sweep whose every order failed has not recovered');
+        health.succeeded({ attempted: 2, failed: 0 });
+        health.succeeded({ attempted: 1, failed: 0 });
+        assert.equal(recovered().length, 1);
         health.failed(new TypeError('boom'));
         assert.deepEqual(
             [warnings()[2].reason, warnings()[2].kind], ['unexpected_error', 'TypeError']);
+    });
+});
+
+test('a persistent sweep failure is warned again every 15 minutes with a count', async () => {
+    await withLogs(async logged => {
+        let now = 0;
+        const health = sweepHealthReporter({ now: () => now });
+        const warnings = () => logged.filter(record => record.event === 'payment.expiry_sweep_unavailable');
+        for (let minute = 0; minute < 15; minute++, now += 60_000) health.failed(unauthorized());
+        assert.equal(warnings().length, 1);
+        assert.equal(warnings()[0].consecutiveFailures, 1);
+        health.failed(unauthorized());
+        assert.equal(warnings().length, 2);
+        assert.deepEqual([warnings()[1].repeated, warnings()[1].consecutiveFailures], [true, 16]);
+        health.succeeded({ attempted: 1, failed: 0 });
+        health.failed(unauthorized());
+        assert.equal(warnings()[2].consecutiveFailures, 1, 'the count restarts after recovery');
     });
 });
 
