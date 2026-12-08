@@ -33,7 +33,7 @@ In DevTools **Network**, copy the publish response's `X-Request-Id`. Search for 
 ```zsh
 cd ~/Projects/manly_motorrad_backend
 export PATH="/usr/local/bin:$PATH"
-node --env-file=.env.atlas.local scripts/provision-staging-owner.js
+npm run owner:provision:staging
 ```
 
 3. Sign in at [staging owner login](http://localhost:3015/owner/login) using that username and signup password. Open [Add product](http://localhost:3015/admin/products/new) and publish an approved synthetic staging listing, for example `Staging Carbon Panel` with an approved test image.

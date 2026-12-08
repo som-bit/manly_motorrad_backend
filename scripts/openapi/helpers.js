@@ -8,7 +8,6 @@ export const objectId = { type: 'string', pattern: '^[0-9a-fA-F]{24}$' };
 export const isoDate = { type: 'string', format: 'date-time' };
 export const nullable = schema => ({ ...schema, nullable: true });
 export const arrayOf = items => ({ type: 'array', items });
-export const paise = { type: 'integer', minimum: 0 };
 export const slug = { type: 'string', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' };
 
 export function object(properties, required = Object.keys(properties), extra = {}) {
