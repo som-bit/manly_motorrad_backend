@@ -17,15 +17,16 @@ export async function createEnquiry(userId, values, photos) {
     const _id = new mongoose.Types.ObjectId();
     const documents = photos.map(photo => ({ _id: new mongoose.Types.ObjectId(), enquiry: _id, user: userId, ...photo }));
     if (documents.length) await EnquiryPhoto.insertMany(documents);
+    let enquiry;
     try {
-        const enquiry = await Enquiry.create({ _id, user: userId, ...values, photoIds: documents.map(photo => photo._id) });
-        log('info', 'enquiry.created', { photoCount: documents.length, finish: values.finish });
-        return enquiry.toObject();
+        enquiry = await Enquiry.create({ _id, user: userId, ...values, photoIds: documents.map(photo => photo._id) });
     } catch (error) {
         if (documents.length) await EnquiryPhoto.deleteMany({ enquiry: _id }).catch(cleanup =>
             log('warn', 'enquiry.photo_cleanup_failed', { kind: errorKind(cleanup) }));
         throw error;
     }
+    log('info', 'enquiry.created', { photoCount: documents.length, finish: values.finish });
+    return enquiry.toObject();
 }
 
 export async function customerEnquiryById(userId, id) {
