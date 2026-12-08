@@ -78,6 +78,9 @@ const customOrderSchema = new Schema({
     paymentTerms: { type: String, default: null, immutable: true },
     deliveryAddress: { type: Schema.Types.Mixed, required: true, immutable: true },
     status: { type: String, enum: customOrderStatuses, required: true, default: 'awaiting_advance' },
+    // Counts status changes; each one is a compare-and-set on it. Orders stored
+    // before it existed have none and are matched as null.
+    revision: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
     payments: {
         advance: { type: stageSchema, required: true },
         balance: { type: stageSchema, required: true }
