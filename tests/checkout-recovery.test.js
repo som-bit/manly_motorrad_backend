@@ -343,3 +343,64 @@ test('expiry sweep reports settlement failures and resolves payments that can no
         });
     }, 6);
 });
+
+test('expiry sweep leaves orders that callbacks already settled or that are not linked', async t => {
+    await withRecoveryCheckout('recovery-ordering', async ({ request, customerCookie, razorpay, reserve, inventory }) => {
+        const movements = async id => (await StockMovement.find({ refType: 'order', refId: id }).lean())
+            .map(({ reason, delta }) => [reason, delta]).sort((a, b) => a[1] - b[1]);
+
+        await t.test('a webhook that settles first leaves nothing for the sweep', async () => {
+            const checkout = await reserve(customerCookie);
+            const { id } = checkout.order;
+            const payment = razorpay.pay(checkout.razorpay.razorpayOrderId, 'authorized');
+            assert.equal((await verify(request, customerCookie, checkout, payment)).status, 200);
+            const before = await Order.findById(id).lean();
+            const reserved = await inventory();
+            await expireOrder(id);
+            payment.status = 'captured';
+            const webhook = await captureWebhook(request, payment);
+            assert.equal(webhook.status, 200);
+            assert.deepEqual(await sweepExpiredReservations(), { attempted: 0, failed: 0 });
+            const settled = await Order.findById(id).lean();
+            assert.deepEqual([settled.status, settled.reservationState, settled.paymentRevision],
+                ['paid', 'consumed', before.paymentRevision + 1]);
+            assert.deepEqual(await inventory(), reserved);
+            assert.deepEqual(await movements(id), [['order_reserved', -1]]);
+        });
+
+        await t.test('a capture that arrives after the sweep released the order is flagged, not paid', async () => {
+            const checkout = await reserve(customerCookie, { withCoupon: false });
+            const { id } = checkout.order;
+            await expireOrder(id);
+            assert.deepEqual(await sweepExpiredReservations(), { attempted: 1, failed: 0 });
+            const released = await Order.findById(id).lean();
+            assert.equal(released.status, 'canceled');
+            const afterRelease = await inventory();
+            const late = razorpay.pay(checkout.razorpay.razorpayOrderId, 'captured');
+            const webhook = await captureWebhook(request, late);
+            assert.equal(webhook.status, 200);
+            const current = await Order.findById(id).lean();
+            assert.deepEqual([current.status, current.reservationState, current.paymentRevision, current.isPaid ?? false],
+                ['canceled', 'released', released.paymentRevision, false]);
+            assert.ok(current.reconciliationRequiredAt instanceof Date);
+            assert.deepEqual(await inventory(), afterRelease, 'stock is not taken twice');
+            assert.deepEqual(await movements(id), [['order_reserved', -1], ['order_released', 1]]);
+        });
+
+        await t.test('an expired payment_processing order that is not linked is left alone', async () => {
+            const checkout = await reserve(customerCookie, { withCoupon: false });
+            const { id } = checkout.order;
+            const payment = razorpay.pay(checkout.razorpay.razorpayOrderId, 'authorized');
+            assert.equal((await verify(request, customerCookie, checkout, payment)).status, 200);
+            const stored = await Order.findById(id).select('_id').lean();
+            await Order.collection.updateOne({ _id: stored._id }, { $set: { creationState: 'creating' } });
+            await expireOrder(id);
+            const before = await Order.findById(id).lean();
+            payment.status = 'captured';
+            assert.deepEqual(await sweepExpiredReservations(), { attempted: 0, failed: 0 });
+            const current = await Order.findById(id).lean();
+            assert.deepEqual([current.status, current.reservationState, current.paymentRevision, String(current.nextSweepAt)],
+                ['payment_processing', 'reserved', before.paymentRevision, String(before.nextSweepAt)]);
+        });
+    }, 4);
+});

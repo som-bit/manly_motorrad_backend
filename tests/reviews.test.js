@@ -106,7 +106,7 @@ test('reviews: verified purchases, moderation and owner replies', async t => {
             assert.equal((await Review.findOne({ user: other._id }).lean()).status, 'hidden', 'moderation survives delete and re-create');
             const visible = (await publicList()).body.data;
             assert.equal(visible.reviews.some(review => review.comment === 'Back again.'), false);
-            assert.equal(visible.summary.reviewCount, 2);
+            assert.deepEqual(visible.summary, { averageRating: 3.5, reviewCount: 2 }, 'the hidden rating is not averaged');
         });
 
         await t.test('a review its author deleted is never shown or restored', async () => {
@@ -115,10 +115,13 @@ test('reviews: verified purchases, moderation and owner replies', async t => {
             assert.equal(restore.status, 409);
             assert.equal(restore.body.errors[0].code, 'review_deleted_by_author');
             await Review.updateOne({ _id: hiddenId }, { $set: { status: 'published' } });
-            const visible = (await publicList()).body.data;
-            assert.equal(visible.summary.reviewCount, 2, 'deleted reviews are not counted even if published');
-            assert.equal((await owner('/api/owner/reviews?status=published')).body.data.reviews.some(review => review.id === hiddenId), false);
-            await Review.updateOne({ _id: hiddenId }, { $set: { status: 'hidden' } });
+            try {
+                const visible = (await publicList()).body.data;
+                assert.deepEqual(visible.summary, { averageRating: 3.5, reviewCount: 2 }, 'deleted reviews are not counted or averaged even if published');
+                assert.equal((await owner('/api/owner/reviews?status=published')).body.data.reviews.some(review => review.id === hiddenId), false);
+            } finally {
+                await Review.updateOne({ _id: hiddenId }, { $set: { status: 'hidden' } });
+            }
         });
 
         await t.test('a customer deletes a published review', async () => {
