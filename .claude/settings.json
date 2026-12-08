@@ -11,15 +11,21 @@
       "Bash(git status)",
       "Bash(git diff *)",
       "Bash(git log *)",
-      "Bash(git branch)"
-    ],
-    "ask": [
+      "Bash(git branch)",
+      "Bash(git add *)",
       "Bash(git commit *)",
-      "Bash(git push *)",
       "Bash(git checkout *)",
       "Bash(git switch *)",
+      "Bash(git stash *)",
+      "Bash(git restore *)",
+      "Bash(npm run *)",
+      "Bash(npx knip *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
       "Bash(npm install *)",
       "Bash(npm run owner:provision *)",
+      "Bash(npm run owner:provision:staging*)",
       "Bash(npm run catalog:import *)"
     ],
     "deny": [
@@ -39,6 +45,15 @@
           {
             "type": "command",
             "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *.env.example) exit 0;; *.env|*.env.*|*/.git/*) echo \"Blocked: $f is a protected file\" >&2; exit 2;; esac"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "in=$(cat); c=$(printf '%s' \"$in\" | jq -r '.tool_input.command // empty'); printf '%s' \"$c\" | grep -Eq '(^|[^[:alnum:]_.-])git([[:space:]][^;&|]*)?[[:space:]](commit|merge)([[:space:]]|$|;|&|\\|)' || exit 0; d=$(printf '%s' \"$in\" | jq -r '.cwd // empty'); b=$(git -C \"${d:-${CLAUDE_PROJECT_DIR:-.}}\" branch --show-current 2>/dev/null); case \"$b\" in main|master) echo \"Blocked: git commit/merge on $b. Switch to a feature branch first.\" >&2; exit 2;; esac; exit 0"
           }
         ]
       }
