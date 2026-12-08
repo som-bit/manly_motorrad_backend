@@ -8,6 +8,7 @@ import {
 } from '../utils/order-projections.js';
 import { body, invalid, parseTimestamp, text } from '../utils/request-validation.js';
 import { cursorFilter, cursorPage, newestFirst } from '../utils/cursor-page.js';
+import { fulfillmentLifecycle } from '../services/orders/fulfillment.state.js';
 
 const orderIdPattern = /^[a-f0-9]{24}$/i;
 const respond = (res, data) => res.status(200).json(new ApiResponse(200, data));
@@ -79,20 +80,14 @@ export const updateOwnerFulfillment = asyncHandler(async (req, res) => {
     const current = fulfillmentSummary(order, true);
     if (matchesChanges(current, changes)) return respond(res, { order: ownerOrderDetail(order) });
     if ((expected?.toISOString() ?? null) !== current.updatedAt) throw changed();
-    const step = fulfillmentStatuses.indexOf(changes.status) - fulfillmentStatuses.indexOf(current.status);
-    if (step < 0 || step > 1) {
+    if (!fulfillmentLifecycle.canTransition(current.status, changes.status)) {
         throw fulfillmentConflict('status', 'invalid_fulfillment_transition', 'Fulfillment can advance only one step');
     }
 
     const updatedAt = new Date(Math.max(Date.now(), (expected?.getTime() ?? -1) + 1));
-    const saved = await Order.findOneAndUpdate({
-        ...filter, status: 'paid', canceledAfterPaymentAt: null,
-        'fulfillment.status': order.fulfillment?.status ?? null,
-        'fulfillment.carrier': order.fulfillment?.carrier ?? null,
-        'fulfillment.trackingNumber': order.fulfillment?.trackingNumber ?? null,
-        'fulfillment.updatedAt': expected
-    }, { $set: { fulfillment: { ...current, ...changes, updatedAt } } }, { new: true, runValidators: true })
-        .select(ownerOrderDetailFields).lean();
+    const saved = await fulfillmentLifecycle.transition(order, changes.status, {
+        expectedUpdatedAt: expected, fulfillment: { ...current, ...changes, updatedAt }
+    });
     if (saved) {
         log('debug', 'owner.fulfillment_updated', { status: changes.status });
         return respond(res, { order: ownerOrderDetail(saved) });
