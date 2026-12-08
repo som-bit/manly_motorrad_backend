@@ -7,7 +7,7 @@ import { addressKeys, addressValues, productSlug, requiredAddressKeys } from '..
 import { evaluateCheckout } from '../../services/checkout-quote.service.js';
 import { couponAdjuster, normalizeCouponCode } from '../../services/owner/coupon.service.js';
 import { changeCustomer as change, customer, moveWishlistItemToCart } from '../../services/customer-account.service.js';
-import { cartQuantity, cartView, productIndex, productSummary, published, requireCartLine } from '../../utils/cart-lines.js';
+import { cartQuantity, cartView, productIndex, productSummary, published, requireCartLine } from '../../services/cart/cart-lines.js';
 import { body, invalid } from '../../utils/request-validation.js';
 import { log } from '../../utils/logger.js';
 

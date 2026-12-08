@@ -15,9 +15,11 @@ const strict = {
         'src/controllers/catalog_controllers/catalog-publish.controller.js',
         'src/controllers/product_controllers/product.controllers.js',
         'src/controllers/owner-catalog.controller.js',
-        'src/controllers/owner-products.controller.js'
+        'src/controllers/owner-products.controller.js',
+        // cart
+        'src/controllers/guest-cart.controller.js'
     ],
-    services: ['src/services/owner/', 'src/services/catalog/']
+    services: ['src/services/owner/', 'src/services/catalog/', 'src/services/cart/']
 };
 
 const anyOf = paths => `^(${paths.map(path => path.replace(/[.]/g, '\\.')).join('|')})`;

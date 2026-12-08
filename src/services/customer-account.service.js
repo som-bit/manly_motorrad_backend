@@ -1,6 +1,6 @@
 import { User } from '../models/user.model.js';
 import { ApiError } from '../utils/api_error.js';
-import { cartView, maxLineQuantity, requireCartLine } from '../utils/cart-lines.js';
+import { cartView, maxLineQuantity, requireCartLine } from './cart/cart-lines.js';
 import { log } from '../utils/logger.js';
 
 // The signed-in customer's account document with the given projection.
