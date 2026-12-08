@@ -11,7 +11,7 @@ import { CustomOrder } from '../src/models/custom-order.model.js';
 import { Enquiry } from '../src/models/enquiry.model.js';
 import { PaymentEvent } from '../src/models/payment-event.model.js';
 import { User } from '../src/models/user.model.js';
-import { setRazorpayClientForTests } from '../src/utils/razorpay-checkout.js';
+import { setRazorpayClientForTests } from '../src/services/payments/razorpay-checkout.js';
 import { provisionOwner } from '../scripts/provision-owner.js';
 import { fakeRazorpay } from './helpers/razorpay-fake.js';
 

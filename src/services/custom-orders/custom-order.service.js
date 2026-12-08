@@ -3,7 +3,7 @@ import {
 } from '../../models/custom-order.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { cursorFilter, cursorPage, newestFirst } from '../../utils/cursor-page.js';
-import { customOrderConflict } from '../../utils/custom-order-payment.js';
+import { customOrderConflict } from '../payments/custom-order-payment.js';
 import { customerCustomOrder, ownerCustomOrder, ownerCustomOrderSummary } from '../../utils/custom-order-projections.js';
 import { log } from '../../utils/logger.js';
 import { escapeRegex } from '../../utils/request-validation.js';

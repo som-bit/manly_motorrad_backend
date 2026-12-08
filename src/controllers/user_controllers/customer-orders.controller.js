@@ -7,7 +7,7 @@ import {
 } from '../../services/checkout/checkout.service.js';
 import { customerOrderFields, summarizeCustomerOrder, summarizeOrder } from '../../utils/order-projections.js';
 import { listOrdersForCustomer } from '../../services/orders/order.service.js';
-import { razorpayOrderIdPattern, razorpayPaymentIdPattern } from '../../utils/razorpay-checkout.js';
+import { razorpayOrderIdPattern, razorpayPaymentIdPattern } from '../../services/payments/razorpay-checkout.js';
 import { log } from '../../utils/logger.js';
 import { buyNowInput, couponCodeInput } from './customer-collections.controller.js';
 

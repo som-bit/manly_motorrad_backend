@@ -7,7 +7,7 @@ import { User } from '../../models/user.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { log } from '../../utils/logger.js';
 import { mongoErrorFields } from '../../utils/mongo-errors.js';
-import { paymentUnavailable, supportedPaymentAmount } from '../../utils/razorpay-checkout.js';
+import { paymentUnavailable, supportedPaymentAmount } from '../payments/razorpay-checkout.js';
 import { shelfStockUpdate } from './shelf-inventory.js';
 import { StockMovement } from '../../models/stock-movement.model.js';
 import { recordStockMovements } from '../owner/inventory.service.js';

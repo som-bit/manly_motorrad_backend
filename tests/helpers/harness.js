@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import { app } from '../../src/app.js';
 import { User } from '../../src/models/user.model.js';
-import { setRazorpayClientForTests } from '../../src/utils/razorpay-checkout.js';
+import { setRazorpayClientForTests } from '../../src/services/payments/razorpay-checkout.js';
 import { provisionOwner } from '../../scripts/provision-owner.js';
 import { fakeRazorpay } from './razorpay-fake.js';
 

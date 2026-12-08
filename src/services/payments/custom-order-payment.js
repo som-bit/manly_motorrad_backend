@@ -1,10 +1,12 @@
-import { CustomOrder, paymentStages } from '../models/custom-order.model.js';
-import { ApiError } from './api_error.js';
-import { log } from './logger.js';
-import { stageLifecycles } from '../services/custom-orders/custom-order.state.js';
+import { CustomOrder, paymentStages } from '../../models/custom-order.model.js';
+import { ApiError } from '../../utils/api_error.js';
+import { log } from '../../utils/logger.js';
+import { invalid } from '../../utils/request-validation.js';
+import { stageLifecycles } from '../custom-orders/custom-order.state.js';
 import {
-    paymentUnavailable, providerCall, razorpayCheckout, razorpayOrderIdPattern, razorpayPaymentIdPattern, supportedPaymentAmount
+    matchesSignature, paymentUnavailable, providerCall, razorpayCheckout, razorpayOrderIdPattern, razorpayPaymentIdPattern, supportedPaymentAmount
 } from './razorpay-checkout.js';
+import { paymentOperation } from './payment-operation.js';
 
 // Every transition is one conditional update on the stage's current state, so
 // repeated or concurrent verify calls and webhooks apply at most once.
@@ -72,7 +74,7 @@ async function recoverStage(order, stage, gateway) {
 
 // Returns the Razorpay checkout details for a stage, creating its provider
 // order once. razorpay is null when the stage needs no payment now.
-export async function resumeCustomPayment(order, stage) {
+async function resumeCustomPayment(order, stage) {
     let gateway;
     for (let attempt = 0; attempt < 4; attempt++) {
         if (!order) throw paymentUnavailable();
@@ -143,7 +145,7 @@ async function applyPayment(order, stage, payment) {
     throw paymentUnavailable();
 }
 
-export async function verifyCustomPayment(order, stage, gateway, paymentId) {
+async function verifyCustomPayment(order, stage, gateway, paymentId) {
     if (order.payments[stage].keyId !== gateway.keyId) throw paymentUnavailable();
     const payment = validatePayment(order, stage, await providerCall(() => gateway.client.payments.fetch(paymentId)), paymentId);
     if (payment.status !== 'authorized' && payment.status !== 'captured') {
@@ -222,4 +224,22 @@ export async function applyCustomEvent({ order, stage, orphan }, eventType, paym
         throw paymentUnavailable();
     }
     return (await applyPayment(order, stage, payment)).order.status;
+}
+
+const customOperation = work => paymentOperation(work, 'custom_order.payment_operation_unavailable');
+
+// Starts or resumes paying a stage; razorpay is null when nothing is payable.
+export function startCustomPayment(order, stage) {
+    return customOperation(() => resumeCustomPayment(order, stage));
+}
+
+// Checks the Razorpay signature for the stage's provider order, then settles it.
+export function confirmCustomPayment(order, stage, razorpayPaymentId, razorpaySignature) {
+    return customOperation(async () => {
+        const gateway = await razorpayCheckout();
+        if (!matchesSignature(`${order.payments[stage].razorpayOrderId}|${razorpayPaymentId}`, razorpaySignature, gateway.keySecret)) {
+            invalid('razorpaySignature', 'Invalid Razorpay payment signature');
+        }
+        return verifyCustomPayment(order, stage, gateway, razorpayPaymentId);
+    });
 }

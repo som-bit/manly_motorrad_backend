@@ -1,7 +1,7 @@
 import { Order, activeOrderFilter } from '../../models/orders.model.js';
 import { checkoutTransaction, ensureCheckoutIndexes, logOrderTransition, transitionOrder, versionFilter } from './checkout-orders.js';
-import { cancelCheckout, fetchOrderPayments, validateProviderPayment } from '../../utils/checkout-payment.js';
-import { razorpayCheckout } from '../../utils/razorpay-checkout.js';
+import { cancelCheckout, fetchOrderPayments, validateProviderPayment } from '../payments/checkout-payment.js';
+import { razorpayCheckout } from '../payments/razorpay-checkout.js';
 import { errorKind, log } from '../../utils/logger.js';
 import { isMongoError, mongoErrorFields } from '../../utils/mongo-errors.js';
 

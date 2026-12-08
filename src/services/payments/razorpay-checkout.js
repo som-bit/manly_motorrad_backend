@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { ApiError } from './api_error.js';
-import { log } from './logger.js';
-import { config } from '../config.js';
+import { ApiError } from '../../utils/api_error.js';
+import { log } from '../../utils/logger.js';
+import { config } from '../../config.js';
 
 // This sandbox checkout accepts ₹50 through ₹999,999.99 inclusive.
 export function supportedPaymentAmount(paise) {

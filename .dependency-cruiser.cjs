@@ -33,9 +33,11 @@ const strict = {
         'src/controllers/owner-custom-orders.controller.js',
         'src/controllers/owner-enquiries.controller.js',
         'src/controllers/user_controllers/customer-custom-orders.controller.js',
-        'src/controllers/user_controllers/customer-enquiries.controller.js'
+        'src/controllers/user_controllers/customer-enquiries.controller.js',
+        // payments
+        'src/controllers/razorpay-webhook.controller.js'
     ],
-    services: ['src/services/owner/', 'src/services/catalog/', 'src/services/cart/', 'src/services/shipping/', 'src/services/orders/', 'src/services/invoices/', 'src/services/accounts/', 'src/services/after-sales/', 'src/services/custom-orders/', 'src/services/checkout/']
+    services: ['src/services/owner/', 'src/services/catalog/', 'src/services/cart/', 'src/services/shipping/', 'src/services/orders/', 'src/services/invoices/', 'src/services/accounts/', 'src/services/after-sales/', 'src/services/custom-orders/', 'src/services/checkout/', 'src/services/payments/']
 };
 
 const anyOf = paths => `^(${paths.map(path => path.replace(/[.]/g, '\\.')).join('|')})`;

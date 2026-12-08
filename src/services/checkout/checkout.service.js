@@ -1,21 +1,9 @@
 import { ApiError } from '../../utils/api_error.js';
 import { invalid } from '../../utils/request-validation.js';
-import { log } from '../../utils/logger.js';
-import { cancelCheckout, resumeCheckout, verifyCheckoutPayment } from '../../utils/checkout-payment.js';
-import { matchesSignature, paymentUnavailable, providerCall, razorpayCheckout, reservationDurationMs } from '../../utils/razorpay-checkout.js';
+import { cancelCheckout, resumeCheckout, verifyCheckoutPayment } from '../payments/checkout-payment.js';
+import { matchesSignature, providerCall, razorpayCheckout, reservationDurationMs } from '../payments/razorpay-checkout.js';
+import { paymentOperation } from '../payments/payment-operation.js';
 import { evaluatePaymentQuote, existingAttempt, ownedOrder, requireNoActiveOrder, reserveCheckout } from './checkout-orders.js';
-
-// Expected failures pass through; anything else (the provider or the
-// database) answers 503 so a customer can retry.
-async function paymentOperation(work) {
-    try {
-        return await work();
-    } catch (error) {
-        if (error instanceof ApiError) throw error;
-        log('warn', 'payment.operation_unavailable');
-        throw paymentUnavailable();
-    }
-}
 
 // The customer's own checkout order, or 404 for anyone else's.
 export async function customerCheckoutOrder(userId, orderId, projection) {

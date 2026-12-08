@@ -1,16 +1,13 @@
-import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { pageLimit } from '../../utils/cursor-page.js';
 import {
     customOrderForCustomer, listCustomOrdersForCustomer, paymentStages
 } from '../../services/custom-orders/custom-order.service.js';
-import { resumeCustomPayment, verifyCustomPayment } from '../../utils/custom-order-payment.js';
+import { confirmCustomPayment, startCustomPayment } from '../../services/payments/custom-order-payment.js';
 import { customerCustomOrder } from '../../utils/custom-order-projections.js';
 import { log } from '../../utils/logger.js';
-import {
-    matchesSignature, paymentUnavailable, razorpayCheckout, razorpayOrderIdPattern, razorpayPaymentIdPattern
-} from '../../utils/razorpay-checkout.js';
+import { razorpayOrderIdPattern, razorpayPaymentIdPattern } from '../../services/payments/razorpay-checkout.js';
 import { body, invalid, requireBodyless } from '../../utils/request-validation.js';
 
 const respond = (res, data, status = 200) => res.status(status).json(new ApiResponse(status, data));
@@ -23,16 +20,6 @@ async function ownedCustomOrder(req) {
 function paymentStage(req) {
     if (!paymentStages.includes(req.params.stage)) invalid('stage', 'Must be advance or balance');
     return req.params.stage;
-}
-
-async function paymentOperation(work) {
-    try {
-        return await work();
-    } catch (error) {
-        if (error instanceof ApiError) throw error;
-        log('warn', 'custom_order.payment_operation_unavailable');
-        throw paymentUnavailable();
-    }
 }
 
 export const listCustomOrders = asyncHandler(async (req, res) => {
@@ -52,7 +39,7 @@ export const resumeCustomOrderPayment = asyncHandler(async (req, res) => {
     requireBodyless(req);
     const stage = paymentStage(req);
     const order = await ownedCustomOrder(req);
-    const result = await paymentOperation(() => resumeCustomPayment(order, stage));
+    const result = await startCustomPayment(order, stage);
     return respond(res, { customOrder: customerCustomOrder(result.order), razorpay: result.razorpay });
 });
 
@@ -65,13 +52,7 @@ export const verifyCustomOrderPayment = asyncHandler(async (req, res) => {
     if (!/^[0-9a-f]{64}$/i.test(razorpaySignature)) invalid('razorpaySignature', 'Must be a SHA-256 signature');
     const order = await ownedCustomOrder(req);
     if (order.payments[stage].razorpayOrderId !== razorpayOrderId) invalid('razorpayOrderId', 'Does not match this payment');
-    const saved = await paymentOperation(async () => {
-        const gateway = await razorpayCheckout();
-        if (!matchesSignature(`${razorpayOrderId}|${razorpayPaymentId}`, razorpaySignature, gateway.keySecret)) {
-            invalid('razorpaySignature', 'Invalid Razorpay payment signature');
-        }
-        return verifyCustomPayment(order, stage, gateway, razorpayPaymentId);
-    });
+    const saved = await confirmCustomPayment(order, stage, razorpayPaymentId, razorpaySignature);
     log('debug', 'custom_order.payment_verified', { stage, state: saved.payments[stage].state });
     return respond(res, { customOrder: customerCustomOrder(saved) });
 });
