@@ -11,7 +11,7 @@ import { ApiError } from '../utils/api_error.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
 import { body, email, invalid, objectIdParam, requireBodyless, text } from '../utils/request-validation.js';
-import { gstinPattern, gstStates } from '../utils/gst.js';
+import { gstinPattern, gstStates } from '../services/invoices/gst.js';
 
 const respond = (res, data, status = 200) => res.status(status).json(new ApiResponse(status, data));
 

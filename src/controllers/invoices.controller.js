@@ -1,4 +1,5 @@
-import { invoiceFor, invoicePdf, invoiceView, listInvoices, packingSlipPdf } from '../services/invoice.service.js';
+import { invoiceFor, invoiceView, listInvoices } from '../services/invoices/invoice.service.js';
+import { invoicePdf, packingSlipPdf } from '../services/invoices/invoice-pdf.service.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
 import { pageLimit } from '../utils/cursor-page.js';

@@ -7,7 +7,7 @@ import { Invoice } from '../src/models/invoice.model.js';
 import { Order } from '../src/models/orders.model.js';
 import { Product } from '../src/models/product.models.js';
 import { User } from '../src/models/user.model.js';
-import { allocate, financialYear, formatRupees, gstStateCode, taxBreakdown } from '../src/utils/gst.js';
+import { allocate, financialYear, formatRupees, gstStateCode, taxBreakdown } from '../src/services/invoices/gst.js';
 import { assertCustomerGuards, assertLogsClean, assertOwnerGuards, code, newId, password, withApi } from './helpers/harness.js';
 
 test('GST helpers split, allocate and format exactly', () => {
