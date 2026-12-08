@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ApiError } from '../../utils/api_error.js';
-import { log } from '../../utils/logger.js';
+import { errorKind, log } from '../../utils/logger.js';
 import { config } from '../../config.js';
 
 // This sandbox checkout accepts ₹50 through ₹999,999.99 inclusive.
@@ -18,16 +18,19 @@ export function reservationDurationMs() {
     return Number(minutes) * 60_000;
 }
 
+// Calls the provider with a 10-second limit. Any failure is logged at warn with
+// its type (Timeout when the limit ran out) and answers 503.
 export async function providerCall(call) {
     let timer;
+    const timedOut = paymentUnavailable();
     try {
         const timeout = new Promise((_, reject) => {
-            timer = setTimeout(() => reject(paymentUnavailable()), 10_000);
+            timer = setTimeout(() => reject(timedOut), 10_000);
             timer.unref();
         });
         return await Promise.race([call(), timeout]);
-    } catch {
-        log('debug', 'payment.provider_unavailable');
+    } catch (error) {
+        log('warn', 'payment.provider_unavailable', { kind: error === timedOut ? 'Timeout' : errorKind(error) });
         throw paymentUnavailable();
     } finally {
         clearTimeout(timer);

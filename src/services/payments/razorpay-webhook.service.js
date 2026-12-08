@@ -10,7 +10,7 @@ import {
 } from './checkout-payment.js';
 import { paymentUnavailable, providerCall } from './razorpay-checkout.js';
 import { applyCustomEvent, customTargetFromRemote, findCustomTarget } from './custom-order-payment.js';
-import { log } from '../../utils/logger.js';
+import { errorKind, log } from '../../utils/logger.js';
 
 // Applies verified Razorpay webhook events to checkout orders and custom-order
 // payment stages. Each event is recorded once in PaymentEvent (idempotency).
@@ -135,7 +135,7 @@ export async function applyRazorpayEvent(eventKey, eventType, providerOrderId, p
     } catch (error) {
         const handled = error?.code === 11000 && await PaymentEvent.findById(eventKey).lean();
         if (!handled) {
-            log('debug', 'webhook.razorpay_rejected', { reason: 'verification_or_application_failed' });
+            log('warn', 'webhook.razorpay_rejected', { reason: 'verification_or_application_failed', kind: errorKind(error) });
             throw paymentUnavailable();
         }
         return { duplicate: true, orderStatus: handled.orderStatus };
