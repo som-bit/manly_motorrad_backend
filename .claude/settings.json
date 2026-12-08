@@ -15,7 +15,8 @@
       "Bash(git commit *)",
       "Bash(git checkout *)",
       "Bash(git switch *)",
-      "Bash(npx knip *)"
+      "Bash(npx knip *)",
+      "Bash(npm run lint)"
     ],
     "ask": [
       "Bash(git push *)",
