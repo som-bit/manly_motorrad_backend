@@ -1,10 +1,10 @@
-import { log } from './logger.js';
+import { log } from '../../../utils/logger.js';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import nodemailer from 'nodemailer';
-import { RecoveryJob } from '../models/recovery-job.model.js';
-import { User } from '../models/user.model.js';
-import { hashSecret } from './auth-session.js';
-import { config } from '../config.js';
+import { RecoveryJob } from '../../../models/recovery-job.model.js';
+import { User } from '../../../models/user.model.js';
+import { hashSecret } from '../../../utils/auth-session.js';
+import { config } from '../../../config.js';
 
 export const MAX_ATTEMPTS = 5;
 const LEASE_MS = 120000; // exceeds transport timeouts; crashed claims are reclaimable
@@ -84,17 +84,4 @@ export function createEnvironmentMailAdapter(settings = config()) {
         connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
         logger: false, debug: false, disableFileAccess: true, disableUrlAccess: true });
     return createDurableMailAdapter({ key: encryptionKey, from: smtp.from, transport });
-}
-export function startRecoveryWorker(adapter) {
-    let stopped = false, running;
-    const tick = () => {
-        if (stopped || running) return;
-        running = adapter.processNext().catch(() => {
-            log('error', 'auth.recovery_queue_unavailable');
-        }).finally(() => { running = undefined; });
-    };
-    const timer = setInterval(tick, 1000);
-    timer.unref();
-    tick();
-    return async () => { stopped = true; clearInterval(timer); await running; };
 }

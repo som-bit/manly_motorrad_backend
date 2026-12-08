@@ -1,10 +1,11 @@
+import { paymentGateway } from '../../container.js';
 import { performance } from 'node:perf_hooks';
 import { Order } from '../../models/orders.model.js';
 import {
     checkoutConflict, checkoutTransaction, logOrderTransition, orderById, transitionOrder, versionFilter
 } from '../checkout/checkout-orders.js';
 import {
-    paymentUnavailable, providerCall, razorpayCheckout, razorpayOrderIdPattern, razorpayPaymentIdPattern
+    paymentUnavailable, providerCall, razorpayOrderIdPattern, razorpayPaymentIdPattern
 } from './razorpay-checkout.js';
 import { ApiError } from '../../utils/api_error.js';
 import { log } from '../../utils/logger.js';
@@ -39,7 +40,7 @@ export async function linkProviderOrder(order, remote) {
 
 async function recoverProviderOrder(order, gateway) {
     const receipt = String(order._id);
-    const result = await providerCall(() => gateway.client.orders.all({ receipt, count: 2 }));
+    const result = await providerCall(() => gateway.listOrders({ receipt, count: 2 }));
     const matches = result?.items?.filter(entry => entry.receipt === receipt);
     if (matches?.length === 1) return linkProviderOrder(order, matches[0]);
     // No match is not proof that a previous create failed. Never create a second
@@ -58,7 +59,7 @@ async function recoverProviderOrder(order, gateway) {
 export async function resumeCheckout(order, gateway) {
     if (order.status !== 'pending_payment' || order.expiresAt <= new Date()) return { order, razorpay: null };
     const started = performance.now();
-    gateway ??= await razorpayCheckout();
+    gateway ??= await paymentGateway();
     requirePaymentAccount(order, gateway);
 
     let reused = true;
@@ -73,7 +74,7 @@ export async function resumeCheckout(order, gateway) {
         if (claimed) {
             reused = false;
             const receipt = String(order._id);
-            const remote = await providerCall(() => gateway.client.orders.create({
+            const remote = await providerCall(() => gateway.createOrder({
                 amount: order.totalPaise, currency: 'INR', receipt, notes: { orderId: receipt }
             }));
             order = await linkProviderOrder(claimed, remote);
@@ -104,7 +105,7 @@ export function validateProviderPayment(order, payment, paymentId) {
 
 export async function fetchProviderPayment(order, gateway, paymentId) {
     requirePaymentAccount(order, gateway);
-    const payment = await providerCall(() => gateway.client.payments.fetch(paymentId));
+    const payment = await providerCall(() => gateway.fetchPayment(paymentId));
     return validateProviderPayment(order, payment, paymentId);
 }
 
@@ -112,7 +113,7 @@ export async function fetchOrderPayments(order, gateway) {
     requirePaymentAccount(order, gateway);
     const orderId = order.payment.razorpayOrderId;
     if (!razorpayOrderIdPattern.test(orderId)) throw paymentUnavailable();
-    const result = await providerCall(() => gateway.client.orders.fetchPayments(orderId));
+    const result = await providerCall(() => gateway.fetchOrderPayments(orderId));
     if (!Array.isArray(result?.items) || (result.count !== undefined && result.count !== result.items.length)) {
         throw paymentUnavailable();
     }
@@ -164,7 +165,7 @@ export async function cancelCheckout(order, { expiring = false } = {}) {
             throw checkoutConflict('order_not_cancelable', order._id);
         }
         if (order.creationState !== 'not_started') {
-            gateway ??= await razorpayCheckout();
+            gateway ??= await paymentGateway();
             requirePaymentAccount(order, gateway);
             if (order.creationState === 'creating') order = await recoverProviderOrder(order, gateway);
             if (order.status === 'canceled') return order;

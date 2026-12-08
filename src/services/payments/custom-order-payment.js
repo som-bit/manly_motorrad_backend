@@ -1,10 +1,11 @@
+import { paymentGateway } from '../../container.js';
 import { CustomOrder, paymentStages } from '../../models/custom-order.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { log } from '../../utils/logger.js';
 import { invalid } from '../../utils/request-validation.js';
 import { stageLifecycles } from '../custom-orders/custom-order.state.js';
 import {
-    matchesSignature, paymentUnavailable, providerCall, razorpayCheckout, razorpayOrderIdPattern, razorpayPaymentIdPattern, supportedPaymentAmount
+    paymentUnavailable, providerCall, razorpayOrderIdPattern, razorpayPaymentIdPattern, supportedPaymentAmount
 } from './razorpay-checkout.js';
 import { paymentOperation } from './payment-operation.js';
 
@@ -57,7 +58,7 @@ async function flagReconciliation(id) {
 // never reached Razorpay and a fresh one is allowed.
 async function recoverStage(order, stage, gateway) {
     const receipt = customReceipt(order, stage);
-    const result = await providerCall(() => gateway.client.orders.all({ receipt, count: 2 }));
+    const result = await providerCall(() => gateway.listOrders({ receipt, count: 2 }));
     const matches = result?.items?.filter(entry => entry.receipt === receipt);
     if (matches?.length === 1) return linkStage(order, stage, matches[0]);
     const startedAt = order.payments[stage].creationStartedAt;
@@ -82,7 +83,7 @@ async function resumeCustomPayment(order, stage) {
         const current = order.payments[stage];
         if (!payableStates.includes(current.state)) return { order, razorpay: null };
         if (!supportedPaymentAmount(current.amountPaise)) throw paymentUnavailable();
-        gateway ??= await razorpayCheckout();
+        gateway ??= await paymentGateway();
         if (current.keyId && current.keyId !== gateway.keyId) throw paymentUnavailable();
         if (current.state === 'awaiting_payment') {
             log('debug', 'custom_order.razorpay_order_ready', { stage });
@@ -104,7 +105,7 @@ async function resumeCustomPayment(order, stage) {
             continue;
         }
         const receipt = customReceipt(order, stage);
-        const remote = await providerCall(() => gateway.client.orders.create({
+        const remote = await providerCall(() => gateway.createOrder({
             amount: current.amountPaise, currency: 'INR', receipt,
             notes: { kind: 'custom_order', customOrderId: String(order._id), stage }
         }));
@@ -147,7 +148,7 @@ async function applyPayment(order, stage, payment) {
 
 async function verifyCustomPayment(order, stage, gateway, paymentId) {
     if (order.payments[stage].keyId !== gateway.keyId) throw paymentUnavailable();
-    const payment = validatePayment(order, stage, await providerCall(() => gateway.client.payments.fetch(paymentId)), paymentId);
+    const payment = validatePayment(order, stage, await providerCall(() => gateway.fetchPayment(paymentId)), paymentId);
     if (payment.status !== 'authorized' && payment.status !== 'captured') {
         throw new ApiError(409, 'Payment is not authorized or captured');
     }
@@ -158,7 +159,7 @@ async function verifyCustomPayment(order, stage, gateway, paymentId) {
 
 async function stagePayments(order, stage, gateway) {
     const orderId = order.payments[stage].razorpayOrderId;
-    const result = await providerCall(() => gateway.client.orders.fetchPayments(orderId));
+    const result = await providerCall(() => gateway.fetchOrderPayments(orderId));
     if (!Array.isArray(result?.items) || result.items.some(payment => payment?.order_id !== orderId)) throw paymentUnavailable();
     return result.items;
 }
@@ -200,10 +201,10 @@ export async function customTargetFromRemote(remote) {
 
 export async function applyCustomEvent({ order, stage, orphan }, eventType, paymentId) {
     if (!order) return null;
-    const gateway = await razorpayCheckout();
+    const gateway = await paymentGateway();
     if (orphan) {
         if (paymentId) {
-            const payment = await providerCall(() => gateway.client.payments.fetch(paymentId));
+            const payment = await providerCall(() => gateway.fetchPayment(paymentId));
             if (['authorized', 'captured'].includes(payment?.status)) await flagReconciliation(order._id);
         }
         return order.status;
@@ -217,7 +218,7 @@ export async function applyCustomEvent({ order, stage, orphan }, eventType, paym
         if (!payment) throw paymentUnavailable();
         validatePayment(order, stage, payment);
     } else {
-        payment = validatePayment(order, stage, await providerCall(() => gateway.client.payments.fetch(paymentId)), paymentId);
+        payment = validatePayment(order, stage, await providerCall(() => gateway.fetchPayment(paymentId)), paymentId);
     }
     if (payment.status !== 'captured' && !(eventType === 'payment.authorized' && payment.status === 'authorized')) {
         if (eventType === 'payment.authorized') return order.status;
@@ -236,8 +237,8 @@ export function startCustomPayment(order, stage) {
 // Checks the Razorpay signature for the stage's provider order, then settles it.
 export function confirmCustomPayment(order, stage, razorpayPaymentId, razorpaySignature) {
     return customOperation(async () => {
-        const gateway = await razorpayCheckout();
-        if (!matchesSignature(`${order.payments[stage].razorpayOrderId}|${razorpayPaymentId}`, razorpaySignature, gateway.keySecret)) {
+        const gateway = await paymentGateway();
+        if (!gateway.verifySignature(`${order.payments[stage].razorpayOrderId}|${razorpayPaymentId}`, razorpaySignature)) {
             invalid('razorpaySignature', 'Invalid Razorpay payment signature');
         }
         return verifyCustomPayment(order, stage, gateway, razorpayPaymentId);

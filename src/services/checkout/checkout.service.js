@@ -1,7 +1,8 @@
+import { paymentGateway } from '../../container.js';
 import { ApiError } from '../../utils/api_error.js';
 import { invalid } from '../../utils/request-validation.js';
 import { cancelCheckout, resumeCheckout, verifyCheckoutPayment } from '../payments/checkout-payment.js';
-import { matchesSignature, providerCall, razorpayCheckout, reservationDurationMs } from '../payments/razorpay-checkout.js';
+import { providerCall, reservationDurationMs } from '../payments/razorpay-checkout.js';
 import { paymentOperation } from '../payments/payment-operation.js';
 import { evaluatePaymentQuote, existingAttempt, ownedOrder, requireNoActiveOrder, reserveCheckout } from './checkout-orders.js';
 
@@ -25,8 +26,8 @@ export function startCheckout(req, inputs) {
             await requireNoActiveOrder(req.user._id);
             await evaluatePaymentQuote(req, inputs);
             const duration = reservationDurationMs();
-            gateway = await razorpayCheckout();
-            await providerCall(() => gateway.client.orders.all({ count: 1 }));
+            gateway = await paymentGateway();
+            await providerCall(() => gateway.listOrders({ count: 1 }));
             reservation = await reserveCheckout(req, inputs, duration, gateway.keyId);
         } catch (error) {
             // Another request with this attempt key may have reserved the cart
@@ -47,9 +48,9 @@ export function resumeCheckoutOrder(order) {
 // Checks the Razorpay signature, then settles the payment.
 export function verifyCheckoutOrder(order, razorpayPaymentId, razorpaySignature) {
     return paymentOperation(async () => {
-        const gateway = await razorpayCheckout();
+        const gateway = await paymentGateway();
         const message = [order.payment.razorpayOrderId, razorpayPaymentId].join('|');
-        if (!matchesSignature(message, razorpaySignature, gateway.keySecret)) {
+        if (!gateway.verifySignature(message, razorpaySignature)) {
             invalid('razorpaySignature', 'Invalid Razorpay payment signature');
         }
         return verifyCheckoutPayment(order, gateway, razorpayPaymentId);

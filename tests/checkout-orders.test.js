@@ -10,7 +10,7 @@ import { Order } from '../src/models/orders.model.js';
 import { PaymentEvent } from '../src/models/payment-event.model.js';
 import { Product } from '../src/models/product.models.js';
 import { User } from '../src/models/user.model.js';
-import { setRazorpayClientForTests } from '../src/services/payments/razorpay-checkout.js';
+import { setRazorpayClientForTests } from '../src/services/payments/providers/razorpay.provider.js';
 import { sweepExpiredReservations } from '../src/services/checkout/checkout-expiration.js';
 import { provisionOwner } from '../scripts/provision-owner.js';
 import { fakeRazorpay } from './helpers/razorpay-fake.js';

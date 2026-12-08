@@ -1,3 +1,4 @@
+import { paymentGateway } from '../../container.js';
 import { createHash } from 'node:crypto';
 import { Order, checkoutOrderFilter } from '../../models/orders.model.js';
 import { PaymentEvent } from '../../models/payment-event.model.js';
@@ -7,7 +8,7 @@ import {
 import {
     fetchOrderPayments, fetchProviderPayment, flagLatePayment, linkProviderOrder, validateProviderPayment
 } from './checkout-payment.js';
-import { paymentUnavailable, providerCall, razorpayCheckout } from './razorpay-checkout.js';
+import { paymentUnavailable, providerCall } from './razorpay-checkout.js';
 import { applyCustomEvent, customTargetFromRemote, findCustomTarget } from './custom-order-payment.js';
 import { log } from '../../utils/logger.js';
 
@@ -32,7 +33,7 @@ async function resolveOrder(gateway, providerOrderId) {
 
     // A webhook can beat the create response, including after a lost response.
     // Retrieve the provider order and bind only to our durable create claim.
-    const remote = await providerCall(() => gateway.client.orders.fetch(providerOrderId));
+    const remote = await providerCall(() => gateway.fetchOrder(providerOrderId));
     if (remote?.id !== providerOrderId) throw paymentUnavailable();
     const fromNotes = await customTargetFromRemote(remote);
     if (fromNotes) return { custom: fromNotes };
@@ -96,7 +97,7 @@ async function handleEvent(eventKey, eventType, providerOrderId, paymentId) {
         if (handled) return { duplicate: true, orderStatus: handled.orderStatus };
         let order, payment;
         if (providerOrderId) {
-            gateway ??= await razorpayCheckout();
+            gateway ??= await paymentGateway();
             const target = await resolveOrder(gateway, providerOrderId);
             if (target.custom) return handleCustomEvent(eventKey, eventType, target.custom, paymentId);
             order = target.order;

@@ -1,7 +1,7 @@
+import { paymentGateway } from '../../container.js';
 import { Order, activeOrderFilter } from '../../models/orders.model.js';
 import { checkoutTransaction, ensureCheckoutIndexes, logOrderTransition, transitionOrder, versionFilter } from './checkout-orders.js';
 import { cancelCheckout, fetchOrderPayments, validateProviderPayment } from '../payments/checkout-payment.js';
-import { razorpayCheckout } from '../payments/razorpay-checkout.js';
 import { errorKind, log } from '../../utils/logger.js';
 import { isMongoError, mongoErrorFields } from '../../utils/mongo-errors.js';
 
@@ -43,7 +43,7 @@ async function releaseFailedReservation(order) {
 }
 
 async function settleCapturedReservation(order) {
-    const gateway = await razorpayCheckout();
+    const gateway = await paymentGateway();
     const payments = await fetchOrderPayments(order, gateway);
     const captured = payments.find(payment => payment.status === 'captured');
     if (captured) return settleCapture(order, captured);

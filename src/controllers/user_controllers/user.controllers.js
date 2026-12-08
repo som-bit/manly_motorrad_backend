@@ -9,7 +9,7 @@ import {
     updateProfile as saveProfile, verifyLogin
 } from '../../services/accounts/account.service.js';
 import { createSession, endSession } from '../../services/accounts/session.service.js';
-import { recoveryConfig } from '../../utils/recovery-mail.js';
+import { recoveryConfig } from '../../services/notifications/recovery.service.js';
 import { mergeGuestCart } from '../guest-cart.controller.js';
 
 function optional(value, field) {
@@ -79,7 +79,7 @@ export const updateProfile = asyncHandler(async (req, res) => {
 export const forgotPassword = asyncHandler(async (req, res) => {
     const b = body(req, ['email'], ['email']);
     const address = email(b.email);
-    const config = recoveryConfig(req);
+    const config = recoveryConfig(req.app.locals.recoveryMailer);
     if (!config) throw new ApiError(503, 'Password recovery is temporarily unavailable');
     await requestPasswordReset(address, config);
     res.status(202).json(new ApiResponse(202, null, 'If an account exists, password reset instructions will be sent'));
@@ -88,7 +88,7 @@ export const forgotPassword = asyncHandler(async (req, res) => {
 export const resetPassword = asyncHandler(async (req, res) => {
     const b = body(req, ['token', 'password'], ['token', 'password']);
     const nextPassword = password(b.password);
-    if (!recoveryConfig(req)) throw new ApiError(503, 'Password recovery is temporarily unavailable');
+    if (!recoveryConfig(req.app.locals.recoveryMailer)) throw new ApiError(503, 'Password recovery is temporarily unavailable');
     if (!/^[a-f0-9]{64}$/.test(b.token)) throw new ApiError(400, 'Invalid or expired reset token');
     await resetWithToken(b.token, nextPassword);
     clearSessionCookie(res);

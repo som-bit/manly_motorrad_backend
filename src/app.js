@@ -16,8 +16,7 @@ import { ApiError } from './utils/api_error.js';
 import { errorKind, log } from './utils/logger.js';
 import { isMongoError, mongoErrorFields, mongoErrorResponse } from './utils/mongo-errors.js';
 import { routeMethods } from './utils/api-routes.js';
-import { createEnvironmentMailAdapter } from './utils/recovery-delivery.js';
-import { createLocalMailAdapter } from './utils/recovery-mail.js';
+import { createMailer } from './container.js';
 import { config } from './config.js';
 
 const app = express();
@@ -29,12 +28,10 @@ app.set('case sensitive routing', true);
 app.set('query parser', 'simple');
 const apiDocs = config().swagger
     ? (await import('./routes/api-docs.routes.js')).default : null;
-if (config().mail.mode === 'smtp') app.locals.recoveryMailer = createEnvironmentMailAdapter();
+const recoveryMailer = createMailer();
+if (recoveryMailer) app.locals.recoveryMailer = recoveryMailer;
 // Trust only explicitly configured proxy hops or addresses.
 if (config().trustProxy) app.set('trust proxy', config().trustProxy);
-if (config().mail.mode === 'local' && !config().production) {
-    app.locals.recoveryMailer = createLocalMailAdapter();
-}
 
 app.use(traceRequest);
 app.use((req, res, next) => {

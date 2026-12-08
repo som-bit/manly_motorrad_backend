@@ -18,26 +18,6 @@ export function reservationDurationMs() {
     return Number(minutes) * 60_000;
 }
 
-// Disposable test suites inject an in-memory provider client so they never
-// contact Razorpay. Production refuses the override.
-let testClient = null;
-export function setRazorpayClientForTests(client) {
-    if (config().production) throw new Error('Razorpay test client is unavailable in production');
-    testClient = client;
-}
-
-export async function razorpayCheckout() {
-    const { keyId, keySecret } = config().razorpay;
-    if (!/^rzp_test_[a-zA-Z0-9_-]+$/.test(keyId ?? '') || !keySecret?.trim()) throw paymentUnavailable();
-    if (testClient && !config().production) return { client: testClient, keyId, keySecret };
-    try {
-        const { default: Razorpay } = await import('razorpay');
-        return { client: new Razorpay({ key_id: keyId, key_secret: keySecret }), keyId, keySecret };
-    } catch {
-        throw paymentUnavailable();
-    }
-}
-
 export async function providerCall(call) {
     let timer;
     try {

@@ -24,7 +24,7 @@ try {
     const { Review } = await import('./models/reviews.models.js');
     await Review.init();
     const { RecoveryJob } = await import('./models/recovery-job.model.js');
-    const { startRecoveryWorker } = await import('./utils/recovery-delivery.js');
+    const { startRecoveryWorker } = await import('./services/notifications/recovery-worker.js');
     const { startCheckoutExpiration } = await import('./services/checkout/checkout-expiration.js');
     let stopWorker;
     if (app.locals.recoveryMailer?.processNext) {

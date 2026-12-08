@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { serviceability, shippingRules, shipsTo } from '../src/services/shipping/shipping.service.js';
+import { serviceability, shippingRules, shipsTo } from '../src/services/shipping/providers/static-pincode.provider.js';
 
 function withShipping(pincodes, paise, run) {
     const saved = { pins: process.env.CHECKOUT_SERVICEABLE_PINCODES, paise: process.env.CHECKOUT_FLAT_SHIPPING_PAISE };

@@ -12,7 +12,7 @@ import { Session } from '../src/models/session.model.js';
 import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { Product } from '../src/models/product.models.js';
 import { Categories } from '../src/models/categories.model.js';
-import { createLocalMailAdapter } from '../src/utils/recovery-mail.js';
+import { createLocalMailAdapter } from '../src/services/notifications/providers/local.provider.js';
 import { hashSecret } from '../src/utils/auth-session.js';
 import { provisionOwner } from '../scripts/provision-owner.js';
 

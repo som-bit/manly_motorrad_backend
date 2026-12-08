@@ -11,8 +11,8 @@ import { Session } from '../src/models/session.model.js';
 import { StoreSettings, storeDefaults } from '../src/models/store-settings.model.js';
 import { RecoveryJob } from '../src/models/recovery-job.model.js';
 import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
-import { createLocalMailAdapter } from '../src/utils/recovery-mail.js';
-import { createEnvironmentMailAdapter, MAX_ATTEMPTS } from '../src/utils/recovery-delivery.js';
+import { createLocalMailAdapter } from '../src/services/notifications/providers/local.provider.js';
+import { createEnvironmentMailAdapter, MAX_ATTEMPTS } from '../src/services/notifications/providers/smtp.provider.js';
 import { hashSecret } from '../src/utils/auth-session.js';
 import { parseConfig } from '../src/config.js';
 
