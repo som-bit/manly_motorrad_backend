@@ -11,6 +11,11 @@ Branch: `chore/cleanup` (no new branch). Base before execution: `3ecd166`.
 4. Keep `scripts/provision-staging-owner.js`; add an npm script and document it in README. Script name: `owner:provision:staging` (confirmed).
 5. Delete the 8 stale docs; list them in the commit message.
 6. `Idempotency-Key` on payment endpoints and the Razorpay webhook. (Note: Razorpay sends `x-razorpay-event-id`, not `Idempotency-Key`; the webhook already dedupes on it via `payment-event`.)
+7. (After step 4) `README.md` replaces the one-line `Readme.md`: setup, run, test, scripts, doc links.
+8. `listAuditEntries` stays deleted; an audit endpoint is added later if needed.
+9. The old refund `request_1` index is dropped by hand (see Manual steps for owner).
+10. Invoice `from`/`to` list efficiency is left as is (see Known limits).
+11. `.prettierrc` and `prettier`: still open, no answer yet. Unchanged.
 
 ## Progress log (resume from the first unchecked item)
 
@@ -21,7 +26,7 @@ Branch: `chore/cleanup` (no new branch). Base before execution: `3ecd166`.
 - [x] 0.5 deleteReview atomic
 - [x] Phase 3 step 2: security High/Med (engines + unhandled rejection, payment rate limits, simple query parser + no urlencoded, CSP + HSTS). helmet not added, by decision.
 - [x] Phase 3 step 3: index pass. `explain()` on seeded skewed data, not empty collections: no list COLLSCANs, but owner orders by status or fulfillment and refunds by request read far more than they returned. Added two order indexes; replaced the refund `request` index (its `$type` partial filter made it unusable). `tests/query-indexes.test.js` pins the plans. Not changed: invoice `from`/`to` walks newer invoices (sort is `createdAt`, filter is `issuedAt`; fixing it changes the cursor contract); custom-order `balanceDue` reads about 15x rows (small collection). The old `request_1` index stays in Atlas until dropped by hand.
-- [x] Phase 3 step 4: dead code (knip clean except `prettier`). Empty video model, `mongoose-aggregate-paginate-v2`, 31 exports (3 deleted: `listAuditEntries`, `terminalOrder`, `paise`), 8 stale docs, `openapi:build` and `owner:provision:staging` scripts, `knip.json`, `main` field. `mongodb` devDependency not needed: the test already uses `mongoose.mongo`. **Open:** `.prettierrc`: no config fits (99 of 109 `src` files differ even with single quotes, 4 spaces, width 130), so fixing it does not make `--check` useful; remove prettier and the config instead? **Open:** README does not exist (decision 4 said to document the staging script there); it is documented in `docs/owner-workshop.md`.
+- [x] Phase 3 step 4: dead code (knip clean except `prettier`). Empty video model, `mongoose-aggregate-paginate-v2`, 31 exports (3 deleted: `listAuditEntries`, `terminalOrder`, `paise`), 8 stale docs, `openapi:build` and `owner:provision:staging` scripts, `knip.json`, `main` field. `mongodb` devDependency not needed: the test already uses `mongoose.mongo`. **Open:** `.prettierrc`: no config fits (99 of 109 `src` files differ even with single quotes, 4 spaces, width 130), so fixing it does not make `--check` useful; remove prettier and the config instead? README: `Readme.md` existed as one junk line; replaced by `README.md` (decision 7).
 - [ ] Phase 3 step 5: dep-cruiser + config
 - [ ] Phase 3 step 6: state machines
 - [ ] Phase 3 step 7: layer moves
@@ -29,6 +34,25 @@ Branch: `chore/cleanup` (no new branch). Base before execution: `3ecd166`.
 - [ ] Phase 3 step 9: lint
 - [ ] Phase 3 step 10: docs
 - [ ] Phase 3 step 11: final review
+
+## Manual steps for owner
+
+Nothing here runs from the agent. Run each step yourself, against the database named.
+
+1. **Drop the unused refund index** (after `44d6f32` is deployed). The app builds the replacement `request_1_createdAt_1__id_1` on boot (`autoIndex`); the old partial `request_1` index is never used by the planner but still costs every refund write. First confirm the replacement exists, then drop the old one. With `mongosh` connected to the target cluster (`mongosh "$MONGODB_URL"`, using the database user that owns the app's data):
+
+   ```js
+   use manly_motorrad_staging            // or the production database name
+   db.refunds.getIndexes().map(i => i.name)   // must include request_1_createdAt_1__id_1
+   db.refunds.dropIndex('request_1')
+   ```
+
+   Repeat per database (staging, then production). Rollback is not needed: no query uses `request_1`.
+
+## Known limits (accepted)
+
+- **Invoice date-range list:** `GET` owner invoices with `from`/`to` filters on `issuedAt` but pages newest-first on `createdAt`, so a range far in the past walks every newer invoice. A fix needs an `issuedAt` sort and cursor, which changes the paging contract. Left as is (decision 10).
+- **Custom-order `balanceDue` list:** reads about 15 rows per row returned at 5,000 custom orders (`$nin` on balance state). The collection is small. Left as is.
 
 ## Ground rules for execution
 
