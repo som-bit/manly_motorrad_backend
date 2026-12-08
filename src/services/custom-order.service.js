@@ -8,6 +8,7 @@ import { ownerCustomOrder, ownerCustomOrderSummary } from '../utils/custom-order
 import { log } from '../utils/logger.js';
 import { escapeRegex } from '../utils/request-validation.js';
 import { recordAudit } from './audit.service.js';
+import { customOrderLifecycle, productionGates } from './custom-orders/custom-order.state.js';
 
 // accepted is reached only by paying the advance; the owner moves the order
 // on from there one step at a time.
@@ -49,8 +50,8 @@ export async function getCustomOrderForOwner(id) {
 const sameShipment = (order, change) =>
     order.shipment?.carrier === change.carrier && order.shipment?.trackingNumber === change.trackingNumber;
 
-// Returns null when the order already has this status, or the conditional
-// update that moves it there. The filter repeats every gate so a concurrent
+// Returns null when the order already has this status, or the lifecycle
+// context that moves it there. The write repeats every gate so a concurrent
 // change cannot slip past one.
 function plannedUpdate(order, change) {
     if (order.status === 'canceled') throw customOrderConflict('order_canceled', 'This order was canceled');
@@ -63,18 +64,16 @@ function plannedUpdate(order, change) {
         throw customOrderConflict('invalid_status_transition', 'Production status can advance only one step');
     }
     if (order.payments.advance.state !== 'paid') throw customOrderConflict('advance_unpaid', 'Pay the advance before production');
-    const filter = { _id: order._id, status: order.status, 'payments.advance.state': 'paid' };
-    const set = { status: change.status };
-    const now = new Date();
+    const set = {};
+    const at = new Date();
     if (change.status === 'shipped') {
         if (!settledStageStates.includes(order.payments.balance.state)) {
             throw customOrderConflict('balance_unpaid', 'Pay the balance before shipping');
         }
-        Object.assign(filter, balanceSettled);
-        set.shipment = { carrier: change.carrier, trackingNumber: change.trackingNumber, shippedAt: now, deliveredAt: null };
+        set.shipment = { carrier: change.carrier, trackingNumber: change.trackingNumber, shippedAt: at, deliveredAt: null };
     }
-    if (change.status === 'delivered') set['shipment.deliveredAt'] = now;
-    return { filter, set, push: { statusHistory: { status: change.status, at: now } } };
+    if (change.status === 'delivered') set['shipment.deliveredAt'] = at;
+    return { set, at, match: productionGates(change.status) };
 }
 
 // change: { status, carrier, trackingNumber }; carrier and tracking only for shipped.
@@ -82,8 +81,7 @@ export async function advanceCustomOrderStatus(actor, id, change) {
     const order = await requireCustomOrder(id);
     const update = plannedUpdate(order, change);
     if (!update) return ownerCustomOrder(order);
-    const saved = await withCustomer(CustomOrder.findOneAndUpdate(update.filter,
-        { $set: update.set, $push: update.push }, { new: true, runValidators: true }), true);
+    const saved = await customOrderLifecycle.transition(order, change.status, update);
     if (saved) {
         log('info', 'owner.custom_order_status_updated', { status: saved.status });
         await recordAudit(actor, 'custom_order.status_updated', { type: 'custom_order', id }, { status: saved.status });
@@ -126,14 +124,15 @@ export async function cancelCustomOrder(actor, id, { reason, canceledBy = 'owner
         if (['advance', 'balance'].some(stage => inFlight.includes(order.payments[stage].state))) {
             throw customOrderConflict('payment_in_progress', 'A payment is in progress; try again once it settles');
         }
-        const now = new Date();
-        const saved = await withCustomer(CustomOrder.findOneAndUpdate({
-            _id: id, status: order.status, updatedAt: order.updatedAt,
-            'payments.advance.state': order.payments.advance.state, 'payments.balance.state': order.payments.balance.state
-        }, {
-            $set: { status: 'canceled', cancellation: { reason, canceledBy, canceledAt: now, refundDuePaise: paidPaise(order) } },
-            $push: { statusHistory: { status: 'canceled', at: now } }
-        }, { new: true, runValidators: true }), true);
+        const at = new Date();
+        const saved = await customOrderLifecycle.transition(order, 'canceled', {
+            at,
+            match: {
+                updatedAt: order.updatedAt,
+                'payments.advance.state': order.payments.advance.state, 'payments.balance.state': order.payments.balance.state
+            },
+            set: { cancellation: { reason, canceledBy, canceledAt: at, refundDuePaise: paidPaise(order) } }
+        });
         if (saved) {
             log('info', 'custom_order.canceled', { canceledBy, refundDue: saved.cancellation.refundDuePaise > 0 });
             if (canceledBy === 'owner') {

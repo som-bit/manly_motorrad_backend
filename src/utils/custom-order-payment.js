@@ -1,6 +1,7 @@
 import { CustomOrder, paymentStages } from '../models/custom-order.model.js';
 import { ApiError } from './api_error.js';
 import { log } from './logger.js';
+import { stageLifecycles } from '../services/custom-orders/custom-order.state.js';
 import {
     paymentUnavailable, providerCall, razorpayCheckout, razorpayOrderIdPattern, razorpayPaymentIdPattern, supportedPaymentAmount
 } from './razorpay-checkout.js';
@@ -37,9 +38,7 @@ function validateRemoteOrder(order, stage, remote) {
 
 async function linkStage(order, stage, remote) {
     validateRemoteOrder(order, stage, remote);
-    const saved = await CustomOrder.findOneAndUpdate({ _id: order._id, [field(stage, 'state')]: 'creating' }, {
-        $set: { [field(stage, 'state')]: 'awaiting_payment', [field(stage, 'razorpayOrderId')]: remote.id }
-    }, { ...durable, new: true }).lean();
+    const saved = await stageLifecycles[stage].transition(order, 'awaiting_payment', { set: { razorpayOrderId: remote.id } });
     const current = saved ?? await reload(order._id);
     if (current?.payments[stage].razorpayOrderId !== remote.id) throw paymentUnavailable();
     return current;
@@ -61,9 +60,9 @@ async function recoverStage(order, stage, gateway) {
     if (matches?.length === 1) return linkStage(order, stage, matches[0]);
     const startedAt = order.payments[stage].creationStartedAt;
     if (matches?.length === 0 && startedAt && startedAt <= new Date(Date.now() - staleCreationMs)) {
-        const reset = await CustomOrder.findOneAndUpdate({
-            _id: order._id, [field(stage, 'state')]: 'creating', [field(stage, 'creationStartedAt')]: startedAt
-        }, { $set: { [field(stage, 'state')]: 'unpaid', [field(stage, 'creationStartedAt')]: null } }, { ...durable, new: true }).lean();
+        const reset = await stageLifecycles[stage].transition(order, 'unpaid', {
+            match: { [field(stage, 'creationStartedAt')]: startedAt }, set: { creationStartedAt: null }
+        });
         log('debug', 'custom_order.payment_creation_reset');
         return reset ?? reload(order._id);
     }
@@ -95,11 +94,9 @@ export async function resumeCustomPayment(order, stage) {
             continue;
         }
         const now = new Date();
-        const claimed = await CustomOrder.findOneAndUpdate({
-            _id: order._id, status: { $ne: 'canceled' }, [field(stage, 'state')]: 'unpaid'
-        }, {
-            $set: { [field(stage, 'state')]: 'creating', [field(stage, 'creationStartedAt')]: now, [field(stage, 'keyId')]: gateway.keyId }
-        }, { ...durable, new: true }).lean();
+        const claimed = await stageLifecycles[stage].transition(order, 'creating', {
+            set: { creationStartedAt: now, keyId: gateway.keyId }
+        });
         if (!claimed) {
             order = await reload(order._id);
             continue;
@@ -125,20 +122,12 @@ function validatePayment(order, stage, payment, paymentId) {
 // Applies an authorized or captured payment. A captured advance also moves
 // the order from awaiting_advance to accepted in the same update.
 async function applyPayment(order, stage, payment) {
-    const state = field(stage, 'state');
-    let filter, set;
-    if (payment.status === 'captured') {
-        filter = { _id: order._id, [state]: { $in: ['awaiting_payment', 'processing'] },
-            status: stage === 'advance' ? 'awaiting_advance' : { $ne: 'canceled' } };
-        set = { [state]: 'paid', [field(stage, 'razorpayPaymentId')]: payment.id, [field(stage, 'paidAt')]: new Date() };
-        if (stage === 'advance') set.status = 'accepted';
-    } else {
-        filter = { _id: order._id, [state]: 'awaiting_payment', status: { $ne: 'canceled' } };
-        set = { [state]: 'processing', [field(stage, 'razorpayPaymentId')]: payment.id };
-    }
-    const update = { $set: set };
-    if (set.status) update.$push = { statusHistory: { status: set.status, at: set[field(stage, 'paidAt')] } };
-    const saved = await CustomOrder.findOneAndUpdate(filter, update, { ...durable, new: true }).lean();
+    const now = new Date();
+    const saved = payment.status === 'captured'
+        ? await stageLifecycles[stage].transition(order, 'paid', {
+            anyFrom: true, at: now, set: { razorpayPaymentId: payment.id, paidAt: now }
+        })
+        : await stageLifecycles[stage].transition(order, 'processing', { anyFrom: true, set: { razorpayPaymentId: payment.id } });
     if (saved) {
         log('info', 'custom_order.payment_applied', { stage, state: saved.payments[stage].state, status: saved.status });
         return { order: saved };
@@ -180,9 +169,9 @@ async function applyFailure(order, stage, gateway) {
     const payments = await stagePayments(order, stage, gateway);
     if (payments.some(payment => ['authorized', 'captured'].includes(payment.status)) ||
         !payments.some(payment => payment.id === current.razorpayPaymentId && payment.status === 'failed')) return order;
-    const saved = await CustomOrder.findOneAndUpdate({
-        _id: order._id, [field(stage, 'state')]: 'processing', [field(stage, 'razorpayPaymentId')]: current.razorpayPaymentId
-    }, { $set: { [field(stage, 'state')]: 'awaiting_payment', [field(stage, 'razorpayPaymentId')]: null } }, { ...durable, new: true }).lean();
+    const saved = await stageLifecycles[stage].transition(order, 'awaiting_payment', {
+        match: { [field(stage, 'razorpayPaymentId')]: current.razorpayPaymentId }, set: { razorpayPaymentId: null }
+    });
     return saved ?? reload(order._id);
 }
 
