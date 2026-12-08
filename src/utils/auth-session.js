@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { Session } from '../models/session.model.js';
 import { config } from '../config.js';
 
 export const cookieName = 'manly_session';
@@ -12,13 +11,7 @@ const cookieOptions = () => ({
 export function clearSessionCookie(res) {
     res.clearCookie(cookieName, cookieOptions());
 }
-export async function startSession(req, res, user) {
-    const token = randomSecret();
-    const maxAge = (user.isAdmin === true ? 8 : 7 * 24) * 60 * 60 * 1000;
-    await Session.create({ tokenHash: hashSecret(token), user: user._id,
-        authVersion: user.authVersion ?? 0, expiresAt: new Date(Date.now() + maxAge) });
-    const old = req.cookies?.[cookieName];
-    if (old) await Session.deleteOne({ tokenHash: hashSecret(old) });
+export function setSessionCookie(res, token, maxAge) {
     res.cookie(cookieName, token, { ...cookieOptions(), maxAge });
 }
 export function publicUser(user) {

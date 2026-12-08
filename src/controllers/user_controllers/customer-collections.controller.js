@@ -1,13 +1,14 @@
-import mongoose from 'mongoose';
-import { Product } from '../../models/product.models.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { addressKeys, addressValues, productSlug, requiredAddressKeys } from '../../utils/customer-validation.js';
 import { evaluateCheckout } from '../../services/checkout-quote.service.js';
 import { couponAdjuster, normalizeCouponCode } from '../../services/owner/coupon.service.js';
-import { changeCustomer as change, customer, moveWishlistItemToCart } from '../../services/customer-account.service.js';
-import { cartQuantity, cartView, productIndex, productSummary, published, requireCartLine } from '../../services/cart/cart-lines.js';
+import {
+    addAddress, changeWishlist, customer, deleteAddress as removeAddress, moveWishlistItemToCart, removeCartLine,
+    setCartQuantity, setDefaultAddress as makeDefaultAddress, updateAddress as changeAddress
+} from '../../services/accounts/customer-account.service.js';
+import { cartQuantity, cartView, productIndex, productSummary } from '../../services/cart/cart-lines.js';
 import { body, invalid } from '../../utils/request-validation.js';
 import { log } from '../../utils/logger.js';
 
@@ -30,46 +31,29 @@ export const listAddresses = asyncHandler(async (req, res) =>
 
 export const createAddress = asyncHandler(async (req, res) => {
     const values = addressValues(body(req, addressKeys, requiredAddressKeys));
-    const _id = new mongoose.Types.ObjectId();
-    const saved = await change(req, addressProjection, 'customer.address_created', user => ({
-        savedAddresses: [...(user.savedAddresses ?? []), { ...values, _id }],
-        defaultAddressId: user.defaultAddressId ?? _id
-    }));
-    return ok(res, addressList(saved), 201);
+    return ok(res, addressList(await addAddress(req, values)), 201);
 });
 
-function addressMutation(event, update) {
-    return asyncHandler(async (req, res) => {
-        const { addressId } = req.params;
-        if (!/^[0-9a-f]{24}$/i.test(addressId)) invalid('addressId', 'Must be an address ID');
-        const saved = await change(req, addressProjection, event, user => {
-            const addresses = user.savedAddresses ?? [];
-            const index = addresses.findIndex(address => String(address._id) === addressId.toLowerCase());
-            if (index === -1) throw new ApiError(404, 'Address not found');
-            return update(req, addresses, index, user.defaultAddressId);
-        });
-        return ok(res, addressList(saved));
-    });
+function addressIdParam(req) {
+    const { addressId } = req.params;
+    if (!/^[0-9a-f]{24}$/i.test(addressId)) invalid('addressId', 'Must be an address ID');
+    return addressId;
 }
 
-export const updateAddress = addressMutation('customer.address_updated', (req, addresses, index) => {
-    const values = addressValues(body(req, addressKeys));
-    if (!Object.keys(values).length) invalid('body', 'At least one address field is required');
-    addresses[index] = { ...addresses[index], ...values };
-    return { savedAddresses: addresses };
+export const updateAddress = asyncHandler(async (req, res) => {
+    const saved = await changeAddress(req, addressIdParam(req), () => {
+        const values = addressValues(body(req, addressKeys));
+        if (!Object.keys(values).length) invalid('body', 'At least one address field is required');
+        return values;
+    });
+    return ok(res, addressList(saved));
 });
 
-export const deleteAddress = addressMutation('customer.address_deleted', (req, addresses, index, defaultId) => {
-    const [removed] = addresses.splice(index, 1);
-    return {
-        savedAddresses: addresses,
-        defaultAddressId: String(removed._id) === String(defaultId) ? addresses[0]?._id ?? null : defaultId
-    };
-});
+export const deleteAddress = asyncHandler(async (req, res) =>
+    ok(res, addressList(await removeAddress(req, addressIdParam(req)))));
 
-export const setDefaultAddress = addressMutation('customer.address_default_set', (req, addresses, index) => ({
-    defaultAddressId: addresses[index]._id
-}));
+export const setDefaultAddress = asyncHandler(async (req, res) =>
+    ok(res, addressList(await makeDefaultAddress(req, addressIdParam(req)))));
 
 async function wishlistData(user) {
     const slugs = user.wishlist ?? [];
@@ -81,21 +65,8 @@ export const getWishlist = asyncHandler(async (req, res) =>
     ok(res, await wishlistData(await customer(req, '+wishlist'))));
 
 function wishlistMutation(add) {
-    return asyncHandler(async (req, res) => {
-        const slug = productSlug(req.params.slug);
-        const event = add ? 'customer.wishlist_added' : 'customer.wishlist_removed';
-        const user = await change(req, '+wishlist', event, async account => {
-            const items = account.wishlist ?? [];
-            if (!add) return { wishlist: items.filter(item => item !== slug) };
-            if (items.includes(slug)) return { wishlist: items };
-            if (!await Product.exists({ ...published, slug })) {
-                log('info', 'customer.wishlist_add_rejected', { reason: 'product_unavailable' });
-                throw new ApiError(404, 'Product not found');
-            }
-            return { wishlist: [...items, slug] };
-        });
-        return ok(res, await wishlistData(user));
-    });
+    return asyncHandler(async (req, res) =>
+        ok(res, await wishlistData(await changeWishlist(req, productSlug(req.params.slug), add))));
 }
 
 export const moveWishlistToCart = asyncHandler(async (req, res) => {
@@ -151,23 +122,8 @@ export const quoteCheckout = asyncHandler(async (req, res) => {
 export const setCartItem = asyncHandler(async (req, res) => {
     const slug = productSlug(req.params.slug);
     const quantity = cartQuantity(body(req, ['quantity']).quantity);
-    const user = await change(req, '+cart', 'customer.cart_quantity_set', async account => {
-        const cart = account.cart ?? [];
-        const index = cart.findIndex(item => item.slug === slug);
-        if (index === -1 || quantity > cart[index].quantity) {
-            await requireCartLine(slug, quantity, 'customer.cart_quantity_rejected');
-        }
-        if (index === -1) cart.push({ slug, quantity });
-        else cart[index].quantity = quantity;
-        return { cart };
-    });
-    return ok(res, await cartData(user));
+    return ok(res, await cartData(await setCartQuantity(req, slug, quantity)));
 });
 
-export const removeCartItem = asyncHandler(async (req, res) => {
-    const slug = productSlug(req.params.slug);
-    const user = await change(req, '+cart', 'customer.cart_item_removed', account => ({
-        cart: (account.cart ?? []).filter(item => item.slug !== slug)
-    }));
-    return ok(res, await cartData(user));
-});
+export const removeCartItem = asyncHandler(async (req, res) =>
+    ok(res, await cartData(await removeCartLine(req, productSlug(req.params.slug)))));
