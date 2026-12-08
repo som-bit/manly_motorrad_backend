@@ -2,7 +2,7 @@ import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { addressKeys, addressValues, productSlug, requiredAddressKeys } from '../../utils/customer-validation.js';
-import { evaluateCheckout } from '../../services/checkout-quote.service.js';
+import { evaluateCheckout } from '../../services/checkout/checkout-quote.service.js';
 import { couponAdjuster, normalizeCouponCode } from '../../services/owner/coupon.service.js';
 import {
     addAddress, changeWishlist, customer, deleteAddress as removeAddress, moveWishlistItemToCart, removeCartLine,

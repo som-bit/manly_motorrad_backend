@@ -1,19 +1,19 @@
 import mongoose from 'mongoose';
-import { evaluateCheckout } from '../services/checkout-quote.service.js';
-import { Order, activeOrderFilter, checkoutOrderFilter } from '../models/orders.model.js';
-import { Product } from '../models/product.models.js';
-import { PaymentEvent } from '../models/payment-event.model.js';
-import { User } from '../models/user.model.js';
-import { ApiError } from './api_error.js';
-import { log } from './logger.js';
-import { mongoErrorFields } from './mongo-errors.js';
-import { paymentUnavailable, supportedPaymentAmount } from './razorpay-checkout.js';
+import { evaluateCheckout } from './checkout-quote.service.js';
+import { Order, activeOrderFilter, checkoutOrderFilter } from '../../models/orders.model.js';
+import { Product } from '../../models/product.models.js';
+import { PaymentEvent } from '../../models/payment-event.model.js';
+import { User } from '../../models/user.model.js';
+import { ApiError } from '../../utils/api_error.js';
+import { log } from '../../utils/logger.js';
+import { mongoErrorFields } from '../../utils/mongo-errors.js';
+import { paymentUnavailable, supportedPaymentAmount } from '../../utils/razorpay-checkout.js';
 import { shelfStockUpdate } from './shelf-inventory.js';
-import { StockMovement } from '../models/stock-movement.model.js';
-import { recordStockMovements } from '../services/owner/inventory.service.js';
-import { Coupon } from '../models/coupon.model.js';
-import { claimCouponUse, couponAdjuster, releaseCouponUse } from '../services/owner/coupon.service.js';
-import { orderLifecycle } from '../services/checkout/order.state.js';
+import { StockMovement } from '../../models/stock-movement.model.js';
+import { recordStockMovements } from '../owner/inventory.service.js';
+import { Coupon } from '../../models/coupon.model.js';
+import { claimCouponUse, couponAdjuster, releaseCouponUse } from '../owner/coupon.service.js';
+import { orderLifecycle } from './order.state.js';
 
 const conflictMessages = {
     quote_changed: 'The checkout quote changed',

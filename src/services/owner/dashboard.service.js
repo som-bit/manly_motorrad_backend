@@ -2,7 +2,7 @@ import { Product } from '../../models/product.models.js';
 import { Order, checkoutOrderFilter } from '../../models/orders.model.js';
 import { log } from '../../utils/logger.js';
 import { recentOrderFields, summarizeRecentOrder } from '../../utils/order-projections.js';
-import { stockProduct, stockProductFields } from '../../utils/shelf-inventory.js';
+import { stockProduct, stockProductFields } from '../checkout/shelf-inventory.js';
 import { lowStockFilter, storeLowStockThreshold, thresholdExpression } from './inventory.service.js';
 
 const timeZone = 'Asia/Kolkata';

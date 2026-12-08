@@ -2,7 +2,7 @@ import { Product } from '../../models/product.models.js';
 import { ApiError } from '../../utils/api_error.js';
 import { log } from '../../utils/logger.js';
 import { invalid } from '../../utils/request-validation.js';
-import { inrPricePaise } from '../../utils/shelf-inventory.js';
+import { inrPricePaise } from '../checkout/shelf-inventory.js';
 
 // Shared by the account cart, the guest cart and checkout so every cart
 // prices and blocks lines the same way.

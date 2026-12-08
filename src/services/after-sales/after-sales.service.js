@@ -6,7 +6,7 @@ import { Product } from '../../models/product.models.js';
 import { ApiError } from '../../utils/api_error.js';
 import { cursorFilter, cursorPage, newestFirst } from '../../utils/cursor-page.js';
 import { log } from '../../utils/logger.js';
-import { shelfStockUpdate } from '../../utils/shelf-inventory.js';
+import { shelfStockUpdate } from '../checkout/shelf-inventory.js';
 import { recordAudit } from '../owner/audit.service.js';
 import { afterSalesLifecycle } from './after-sales.state.js';
 import { recordStockMovements } from '../owner/inventory.service.js';

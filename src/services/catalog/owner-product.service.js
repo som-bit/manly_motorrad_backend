@@ -4,7 +4,7 @@ import { ApiError } from '../../utils/api_error.js';
 import { canonicalInstagramUrl, instagramUrlError } from '../../utils/instagram-url.js';
 import { log } from '../../utils/logger.js';
 import { escapeRegex, invalid, text } from '../../utils/request-validation.js';
-import { stockProduct, stockProductFields } from '../../utils/shelf-inventory.js';
+import { stockProduct, stockProductFields } from '../checkout/shelf-inventory.js';
 import { keyFor } from '../../utils/slug.js';
 import { recordAudit } from '../owner/audit.service.js';
 import { reservedUnits } from '../owner/inventory.service.js';

@@ -3,7 +3,7 @@ import { Order, checkoutOrderFilter } from '../models/orders.model.js';
 import { PaymentEvent } from '../models/payment-event.model.js';
 import {
     checkoutTransaction, ensureCheckoutIndexes, logOrderTransition, orderById, transitionOrder
-} from '../utils/checkout-orders.js';
+} from '../services/checkout/checkout-orders.js';
 import {
     fetchOrderPayments, fetchProviderPayment, flagLatePayment, linkProviderOrder, validateProviderPayment
 } from '../utils/checkout-payment.js';

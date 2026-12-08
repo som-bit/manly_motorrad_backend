@@ -3,7 +3,7 @@ import { User } from '../../models/user.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { hashSecret, randomSecret } from '../../utils/auth-session.js';
 import { errorKind, log } from '../../utils/logger.js';
-import { quoteLines } from '../checkout-quote.service.js';
+import { quoteLines } from '../checkout/checkout-quote.service.js';
 import { couponAdjuster } from '../owner/coupon.service.js';
 import { cartBlock, maxLineQuantity, productIndex, productSummary, requireCartLine } from './cart-lines.js';
 

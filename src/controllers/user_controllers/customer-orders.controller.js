@@ -1,18 +1,13 @@
 import { performance } from 'node:perf_hooks';
-import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { body, invalid, requireBodyless } from '../../utils/request-validation.js';
 import {
-    evaluatePaymentQuote, existingAttempt, ownedOrder, requireNoActiveOrder, reserveCheckout
-} from '../../utils/checkout-orders.js';
+    cancelCheckoutOrder, customerCheckoutOrder, resumeCheckoutOrder, startCheckout, verifyCheckoutOrder
+} from '../../services/checkout/checkout.service.js';
 import { customerOrderFields, summarizeCustomerOrder, summarizeOrder } from '../../utils/order-projections.js';
 import { listOrdersForCustomer } from '../../services/orders/order.service.js';
-import { cancelCheckout, resumeCheckout, verifyCheckoutPayment } from '../../utils/checkout-payment.js';
-import {
-    matchesSignature, paymentUnavailable, providerCall, razorpayCheckout, razorpayOrderIdPattern,
-    razorpayPaymentIdPattern, reservationDurationMs
-} from '../../utils/razorpay-checkout.js';
+import { razorpayOrderIdPattern, razorpayPaymentIdPattern } from '../../utils/razorpay-checkout.js';
 import { log } from '../../utils/logger.js';
 import { buyNowInput, couponCodeInput } from './customer-collections.controller.js';
 
@@ -34,52 +29,20 @@ function paymentInputs(req) {
 
 async function findOwnedOrder(req, projection) {
     if (!objectId.test(req.params.orderId)) invalid('orderId', 'Must be an order ID');
-    const order = await ownedOrder(req.user._id, req.params.orderId, projection);
-    if (!order) throw new ApiError(404, 'Order not found');
-    return order;
-}
-
-async function paymentOperation(work) {
-    try {
-        return await work();
-    } catch (error) {
-        if (error instanceof ApiError) throw error;
-        log('warn', 'payment.operation_unavailable');
-        throw paymentUnavailable();
-    }
+    return customerCheckoutOrder(req.user._id, req.params.orderId, projection);
 }
 
 export const startPayment = asyncHandler(async (req, res) => {
     const inputs = paymentInputs(req);
     log('debug', 'checkout.payment_started');
-    const result = await paymentOperation(async () => {
-        const existing = await existingAttempt(req.user._id, inputs);
-        if (existing) return { ...await resumeCheckout(existing), created: false };
-        let reservation, gateway;
-        try {
-            await requireNoActiveOrder(req.user._id);
-            await evaluatePaymentQuote(req, inputs);
-            const duration = reservationDurationMs();
-            gateway = await razorpayCheckout();
-            await providerCall(() => gateway.client.orders.all({ count: 1 }));
-            reservation = await reserveCheckout(req, inputs, duration, gateway.keyId);
-        } catch (error) {
-            // Another request with this attempt key may have reserved the cart
-            // since the first lookup, including its last available unit.
-            const winner = await existingAttempt(req.user._id, inputs);
-            if (winner) return { ...await resumeCheckout(winner), created: false };
-            throw error;
-        }
-        const { order, created } = reservation;
-        return { ...await resumeCheckout(order, gateway), created };
-    });
+    const result = await startCheckout(req, inputs);
     return respond(res, { order: summarizeOrder(result.order), razorpay: result.razorpay }, result.created ? 201 : 200);
 });
 
 export const resumeOrder = asyncHandler(async (req, res) => {
     requireBodyless(req);
     const order = await findOwnedOrder(req);
-    const result = await paymentOperation(() => resumeCheckout(order));
+    const result = await resumeCheckoutOrder(order);
     return respond(res, { order: summarizeOrder(result.order), razorpay: result.razorpay });
 });
 
@@ -98,14 +61,7 @@ export const verifyOrder = asyncHandler(async (req, res) => {
     }
     const order = await findOwnedOrder(req);
     if (order.payment?.razorpayOrderId !== razorpayOrderId) invalid('razorpayOrderId', 'Does not match the order');
-    const saved = await paymentOperation(async () => {
-        const gateway = await razorpayCheckout();
-        const message = [order.payment.razorpayOrderId, razorpayPaymentId].join('|');
-        if (!matchesSignature(message, razorpaySignature, gateway.keySecret)) {
-            invalid('razorpaySignature', 'Invalid Razorpay payment signature');
-        }
-        return verifyCheckoutPayment(order, gateway, razorpayPaymentId);
-    });
+    const saved = await verifyCheckoutOrder(order, razorpayPaymentId, razorpaySignature);
     log('debug', 'order.payment_verified', { status: saved.status, durationMs: Math.round(performance.now() - started) });
     return respond(res, { order: summarizeOrder(saved) });
 });
@@ -113,7 +69,7 @@ export const verifyOrder = asyncHandler(async (req, res) => {
 export const cancelOrder = asyncHandler(async (req, res) => {
     requireBodyless(req);
     const order = await findOwnedOrder(req);
-    const saved = await paymentOperation(() => cancelCheckout(order));
+    const saved = await cancelCheckoutOrder(order);
     return respond(res, { order: summarizeOrder(saved) });
 });
 

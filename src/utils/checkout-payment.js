@@ -2,7 +2,7 @@ import { performance } from 'node:perf_hooks';
 import { Order } from '../models/orders.model.js';
 import {
     checkoutConflict, checkoutTransaction, logOrderTransition, orderById, transitionOrder, versionFilter
-} from './checkout-orders.js';
+} from '../services/checkout/checkout-orders.js';
 import {
     paymentUnavailable, providerCall, razorpayCheckout, razorpayOrderIdPattern, razorpayPaymentIdPattern
 } from './razorpay-checkout.js';

@@ -1,10 +1,10 @@
 import { performance } from 'node:perf_hooks';
-import { User } from '../models/user.model.js';
-import { ApiError } from '../utils/api_error.js';
-import { cartItems, productFields, productIndex } from './cart/cart-lines.js';
-import { log } from '../utils/logger.js';
-import { config } from '../config.js';
-import { shippingRules, shipsTo } from './shipping/shipping.service.js';
+import { User } from '../../models/user.model.js';
+import { ApiError } from '../../utils/api_error.js';
+import { cartItems, productFields, productIndex } from '../cart/cart-lines.js';
+import { log } from '../../utils/logger.js';
+import { config } from '../../config.js';
+import { shippingRules, shipsTo } from '../shipping/shipping.service.js';
 
 async function customer(req, projection, session = null) {
     const user = await User.findOne({ _id: req.user._id, isAdmin: { $ne: true } })

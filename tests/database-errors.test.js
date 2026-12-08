@@ -11,7 +11,7 @@ import { mongoErrorFields, mongoErrorResponse } from '../src/utils/mongo-errors.
 
 const { MongoNetworkError, MongoServerError, MongoServerSelectionError } = mongoose.mongo;
 const serverSelection = message => new MongoServerSelectionError(message, { error: undefined, servers: new Map() });
-import { startCheckoutExpiration, sweepHealthReporter } from '../src/utils/checkout-expiration.js';
+import { startCheckoutExpiration, sweepHealthReporter } from '../src/services/checkout/checkout-expiration.js';
 
 const unauthorized = () => new MongoServerError({
     code: 13, codeName: 'Unauthorized',

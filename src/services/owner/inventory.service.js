@@ -5,7 +5,7 @@ import { StoreSettings } from '../../models/store-settings.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { cursorFilter, cursorPage, newestFirst } from '../../utils/cursor-page.js';
 import { log } from '../../utils/logger.js';
-import { shelfStockUpdate, stockProduct, stockProductFields } from '../../utils/shelf-inventory.js';
+import { shelfStockUpdate, stockProduct, stockProductFields } from '../checkout/shelf-inventory.js';
 import { recordAudit } from './audit.service.js';
 
 export const defaultLowStockThreshold = 5;
