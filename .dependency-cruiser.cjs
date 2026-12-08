@@ -25,9 +25,12 @@ const strict = {
         'src/controllers/invoices.controller.js',
         // accounts
         'src/controllers/user_controllers/user.controllers.js',
-        'src/controllers/user_controllers/customer-collections.controller.js'
+        'src/controllers/user_controllers/customer-collections.controller.js',
+        // after-sales
+        'src/controllers/after-sales.controller.js',
+        'src/controllers/catalog_controllers/product-reviews.controller.js'
     ],
-    services: ['src/services/owner/', 'src/services/catalog/', 'src/services/cart/', 'src/services/shipping/', 'src/services/orders/', 'src/services/invoices/', 'src/services/accounts/']
+    services: ['src/services/owner/', 'src/services/catalog/', 'src/services/cart/', 'src/services/shipping/', 'src/services/orders/', 'src/services/invoices/', 'src/services/accounts/', 'src/services/after-sales/']
 };
 
 const anyOf = paths => `^(${paths.map(path => path.replace(/[.]/g, '\\.')).join('|')})`;

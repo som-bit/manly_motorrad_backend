@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { reviewStatuses } from '../src/models/reviews.models.js';
-import { reviewLifecycle } from '../src/services/catalog/review.state.js';
+import { reviewLifecycle } from '../src/services/after-sales/review.state.js';
 
 let server;
 before(async () => {

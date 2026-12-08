@@ -8,6 +8,8 @@ import { log } from '../utils/logger.js';
 import { recordAudit } from './owner/audit.service.js';
 import { refundLifecycle } from './after-sales/refund.state.js';
 
+export { refundMethods, refundStatuses } from '../models/refund.model.js';
+
 function refundConflict(code, message) {
     return new ApiError(409, message, [{ field: 'amountPaise', message, code }]);
 }

@@ -1,17 +1,19 @@
 import mongoose from 'mongoose';
-import { AfterSalesPhoto } from '../models/after-sales-photo.model.js';
-import { AfterSalesRequest } from '../models/after-sales-request.model.js';
-import { Order, checkoutOrderFilter } from '../models/orders.model.js';
-import { Product } from '../models/product.models.js';
-import { ApiError } from '../utils/api_error.js';
-import { cursorFilter, cursorPage, newestFirst } from '../utils/cursor-page.js';
-import { log } from '../utils/logger.js';
-import { shelfStockUpdate } from '../utils/shelf-inventory.js';
-import { recordAudit } from './owner/audit.service.js';
-import { afterSalesLifecycle } from './after-sales/after-sales.state.js';
-import { recordStockMovements } from './owner/inventory.service.js';
-import { recordRefund, refundsForRequest } from './refund.service.js';
-import { returnWindowDays } from './owner/store-settings.service.js';
+import { AfterSalesPhoto } from '../../models/after-sales-photo.model.js';
+import { AfterSalesRequest } from '../../models/after-sales-request.model.js';
+import { Order, checkoutOrderFilter } from '../../models/orders.model.js';
+import { Product } from '../../models/product.models.js';
+import { ApiError } from '../../utils/api_error.js';
+import { cursorFilter, cursorPage, newestFirst } from '../../utils/cursor-page.js';
+import { log } from '../../utils/logger.js';
+import { shelfStockUpdate } from '../../utils/shelf-inventory.js';
+import { recordAudit } from '../owner/audit.service.js';
+import { afterSalesLifecycle } from './after-sales.state.js';
+import { recordStockMovements } from '../owner/inventory.service.js';
+import { recordRefund, refundsForRequest } from '../refund.service.js';
+import { returnWindowDays } from '../owner/store-settings.service.js';
+
+export { afterSalesKinds, afterSalesReasons, afterSalesStatuses, maxAfterSalesPhotos } from '../../models/after-sales-request.model.js';
 
 const dayMs = 86_400_000;
 

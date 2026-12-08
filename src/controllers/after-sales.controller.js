@@ -1,11 +1,9 @@
 import multer from 'multer';
-import { afterSalesKinds, afterSalesReasons, afterSalesStatuses, maxAfterSalesPhotos } from '../models/after-sales-request.model.js';
-import { refundMethods, refundStatuses } from '../models/refund.model.js';
 import {
-    afterSalesPhoto, completeRequest, createAfterSalesRequest, customerWithdraw, decideRequest, getAfterSalesRequest,
-    listAfterSalesRequests, receiveRequest, requestForRefund
-} from '../services/after-sales.service.js';
-import { listRefunds, recordRefund, updateRefund } from '../services/refund.service.js';
+    afterSalesKinds, afterSalesPhoto, afterSalesReasons, afterSalesStatuses, completeRequest, createAfterSalesRequest, customerWithdraw, decideRequest, getAfterSalesRequest,
+    listAfterSalesRequests, maxAfterSalesPhotos, receiveRequest, requestForRefund
+} from '../services/after-sales/after-sales.service.js';
+import { listRefunds, recordRefund, refundMethods, refundStatuses, updateRefund } from '../services/refund.service.js';
 import { ApiError } from '../utils/api_error.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';

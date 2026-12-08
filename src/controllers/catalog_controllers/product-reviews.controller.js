@@ -1,5 +1,6 @@
-import { reviewStatuses } from '../../models/reviews.models.js';
-import { deleteReview, listPublishedReviews, listReviewsForOwner, moderateReview, ownReview, saveReview } from '../../services/review.service.js';
+import {
+    deleteReview, listPublishedReviews, listReviewsForOwner, moderateReview, ownReview, reviewStatuses, saveReview
+} from '../../services/after-sales/review.service.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { pageLimit } from '../../utils/cursor-page.js';
