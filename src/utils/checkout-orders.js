@@ -13,6 +13,7 @@ import { StockMovement } from '../models/stock-movement.model.js';
 import { recordStockMovements } from '../services/inventory.service.js';
 import { Coupon } from '../models/coupon.model.js';
 import { claimCouponUse, couponAdjuster, releaseCouponUse } from '../services/coupon.service.js';
+import { orderLifecycle } from '../services/checkout/order.state.js';
 
 const conflictMessages = {
     quote_changed: 'The checkout quote changed',
@@ -181,18 +182,7 @@ async function clearPurchasedCart(order, session) {
 }
 
 export async function transitionOrder(order, status, { session, paymentId }) {
-    const changes = { status };
-    if (paymentId) changes['payment.razorpayPaymentId'] = paymentId;
-    if (status === 'paid') Object.assign(changes, {
-        reservationState: 'consumed', isPaid: true, paidAt: new Date()
-    });
-    if (status === 'canceled') changes.reservationState = 'released';
-
-    const saved = await Order.findOneAndUpdate(
-        { ...versionFilter(order), reservationState: 'reserved', creationState: order.creationState, status: order.status },
-        { $set: changes, $inc: { paymentRevision: 1 } },
-        { new: true, session }
-    ).lean();
+    const saved = await orderLifecycle.transition(order, status, { session, paymentId });
     if (!saved) return null;
     if (status === 'paid') await clearPurchasedCart(order, session);
     if (status === 'canceled') {
