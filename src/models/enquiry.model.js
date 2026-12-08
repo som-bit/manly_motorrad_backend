@@ -5,7 +5,7 @@ export const enquiryStatuses = ['submitted', 'quoted', 'accepted', 'declined', '
 // Not yet final: the owner can (re)quote or close, the customer can withdraw.
 export const openEnquiryStatuses = ['submitted', 'quoted', 'expired', 'declined'];
 // canceled: the enquiry was withdrawn or closed while the quote was live.
-export const quoteStatuses = ['sent', 'superseded', 'accepted', 'declined', 'expired', 'canceled'];
+const quoteStatuses = ['sent', 'superseded', 'accepted', 'declined', 'expired', 'canceled'];
 export const maxQuotes = 20;
 export const maxEnquiryPhotos = 5;
 export const maxOwnerNotes = 200;

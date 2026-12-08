@@ -11,7 +11,7 @@ export const paymentStages = ['advance', 'balance'];
 // unpaid: no provider order yet; creating: a provider order is being created;
 // awaiting_payment: linked to a provider order; processing: authorized, not
 // yet captured; paid: captured. not_required: a zero balance.
-export const stageStates = ['not_required', 'unpaid', 'creating', 'awaiting_payment', 'processing', 'paid'];
+const stageStates = ['not_required', 'unpaid', 'creating', 'awaiting_payment', 'processing', 'paid'];
 // A stage in one of these states needs no further payment.
 export const settledStageStates = ['paid', 'not_required'];
 

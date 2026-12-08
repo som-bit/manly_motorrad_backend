@@ -9,7 +9,7 @@ import { decodedImageMime } from '../../utils/image-upload.js';
 import { keyFor } from '../../utils/slug.js';
 import { findOrCreateCategory } from '../../services/category.service.js';
 
-export { keyFor, findOrCreateCategory };
+export { keyFor };
 
 const publishFields = ['name', 'category', 'description', 'model', 'availability', 'stock', 'price', 'minDays', 'maxDays', 'alt',
     'instagramUrl', 'instagramCredit', 'instagramEmbedEnabled'];

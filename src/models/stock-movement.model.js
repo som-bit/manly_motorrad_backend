@@ -3,7 +3,7 @@ import mongoose, { Schema } from 'mongoose';
 // owner_set: the owner counted stock. order_reserved / order_released: a
 // checkout reserved stock or gave it back. return_restock: a returned item
 // or canceled item went back on the shelf (refType return: the after-sales request).
-export const stockMovementReasons = ['owner_set', 'order_reserved', 'order_released', 'return_restock'];
+const stockMovementReasons = ['owner_set', 'order_reserved', 'order_released', 'return_restock'];
 
 const stockMovementSchema = new Schema({
     product: { type: Schema.Types.ObjectId, ref: 'Product', required: true, immutable: true },

@@ -13,7 +13,7 @@ import { couponAdjuster } from '../services/coupon.service.js';
 import { couponCodeInput } from './user_controllers/customer-collections.controller.js';
 import { isIndianPincode } from '../utils/customer-validation.js';
 
-export const guestCartCookie = 'manly_guest_cart';
+const guestCartCookie = 'manly_guest_cart';
 const lifetimeMs = 30 * 24 * 60 * 60 * 1000;
 const cookieOptions = () => ({
     httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/api'
@@ -34,7 +34,7 @@ function setCookie(res, token) {
     res.cookie(guestCartCookie, token, { ...cookieOptions(), maxAge: lifetimeMs });
 }
 
-export function clearGuestCartCookie(res) {
+function clearGuestCartCookie(res) {
     res.clearCookie(guestCartCookie, cookieOptions());
 }
 

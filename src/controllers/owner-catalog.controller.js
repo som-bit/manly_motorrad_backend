@@ -151,7 +151,7 @@ export const reorderOwnerProductImages = asyncHandler(async (req, res) => {
 // Owner settings
 export const getOwnerStoreSettings = asyncHandler(async (req, res) =>
     respond(res, { settings: await getOwnerSettings() }));
-export const gstRates = [0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 12, 18, 28];
+const gstRates = [0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 12, 18, 28];
 
 function invoiceSettingsInput(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('invoice', 'Must be an object');

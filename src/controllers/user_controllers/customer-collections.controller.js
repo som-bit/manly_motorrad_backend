@@ -171,5 +171,3 @@ export const removeCartItem = asyncHandler(async (req, res) => {
     }));
     return ok(res, await cartData(user));
 });
-
-export { evaluateCheckout };
