@@ -6,6 +6,7 @@ import { ApiError } from '../utils/api_error.js';
 import { cursorFilter, cursorPage, newestFirst } from '../utils/cursor-page.js';
 import { log } from '../utils/logger.js';
 import { recordAudit } from './audit.service.js';
+import { refundLifecycle } from './after-sales/refund.state.js';
 
 function refundConflict(code, message) {
     return new ApiError(409, message, [{ field: 'amountPaise', message, code }]);
@@ -72,12 +73,12 @@ export async function updateRefund(actor, id, { status, reference, note }) {
         const changes = {};
         if (reference !== undefined) changes.reference = reference;
         if (note !== undefined) changes.note = note;
-        if (status !== undefined && status !== current.status) {
-            if (current.status !== 'pending') {
+        const next = status ?? current.status;
+        if (next !== current.status) {
+            if (!refundLifecycle.canTransition(current.status, next)) {
                 const message = 'Only pending refunds can change status';
                 throw new ApiError(409, message, [{ field: 'status', message, code: 'refund_settled' }]);
             }
-            changes.status = status;
             if (status === 'processed') changes.processedAt = new Date();
             if (status === 'failed') {
                 const source = current.sourceType === 'order'
@@ -86,8 +87,7 @@ export async function updateRefund(actor, id, { status, reference, note }) {
                 await adjustRefunded(source, -current.amountPaise, session);
             }
         }
-        const saved = await Refund.findOneAndUpdate({ _id: id, status: current.status }, { $set: changes },
-            { new: true, runValidators: true, session }).lean();
+        const saved = await refundLifecycle.transition(current, next, { set: changes, session });
         if (!saved) throw new ApiError(409, 'Refund changed concurrently. Retry the request');
         return saved;
     });
