@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { AfterSalesPhoto } from '../models/after-sales-photo.model.js';
-import { AfterSalesRequest, openAfterSalesStatuses } from '../models/after-sales-request.model.js';
+import { AfterSalesRequest } from '../models/after-sales-request.model.js';
 import { Order, checkoutOrderFilter } from '../models/orders.model.js';
 import { Product } from '../models/product.models.js';
 import { ApiError } from '../utils/api_error.js';
@@ -8,6 +8,7 @@ import { cursorFilter, cursorPage, newestFirst } from '../utils/cursor-page.js';
 import { log } from '../utils/logger.js';
 import { shelfStockUpdate } from '../utils/shelf-inventory.js';
 import { recordAudit } from './audit.service.js';
+import { afterSalesLifecycle } from './after-sales/after-sales.state.js';
 import { recordStockMovements } from './inventory.service.js';
 import { recordRefund, refundsForRequest } from './refund.service.js';
 import { returnWindowDays } from './store-settings.service.js';
@@ -144,12 +145,7 @@ export async function afterSalesPhoto(requestId, photoId, userId = null) {
 
 // Moves a request from one of fromStatuses to status, in session when given.
 async function transition(request, fromStatuses, status, extra = {}, session = null) {
-    const now = new Date();
-    const saved = await AfterSalesRequest.findOneAndUpdate(
-        { _id: request._id, status: { $in: fromStatuses } },
-        { $set: { status, open: openAfterSalesStatuses.includes(status), ...extra }, $push: { statusHistory: { status, at: now } } },
-        { new: true, runValidators: true, session }
-    ).lean();
+    const saved = await afterSalesLifecycle.transition(request, status, { from: fromStatuses, set: extra, session });
     if (!saved) throw afterSalesConflict('invalid_transition', `A ${request.status} request cannot become ${status}`, 'status');
     return saved;
 }

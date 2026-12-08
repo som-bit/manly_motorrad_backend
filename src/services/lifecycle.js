@@ -18,7 +18,8 @@ import { recordAudit } from './audit.service.js';
 // transition(doc, to, ctx) throws on a change the table does not allow (a bug in
 // the caller), returns null when a guard refuses or a concurrent write won the
 // compare-and-set, and otherwise returns the saved document. ctx.anyFrom matches
-// every status the table lets reach `to` instead of the one in doc; ctx.read
+// every status the table lets reach `to` instead of the one in doc, and ctx.from
+// an explicit list of sources (each checked against the table); ctx.read
 // replaces the finisher for one call. With ctx.actor it records an audit entry.
 //
 // transitionMany(filter, to, ctx) moves every matching document from any source
@@ -34,20 +35,26 @@ export function defineLifecycle({
 
     const canTransition = (from, to) => Object.hasOwn(table, from) && table[from].includes(to);
 
-    function statusFilter(doc, to, anyFrom) {
+    function statusFilter(doc, to, { anyFrom, from }) {
+        if (from) {
+            for (const source of from) {
+                if (!canTransition(source, to)) throw new Error(`${name}: ${source} -> ${to} is not an allowed transition`);
+            }
+            return { $in: from };
+        }
         if (anyFrom) {
             if (!Object.hasOwn(sources, to)) throw new Error(`${name}: nothing may become ${to}`);
             return { $in: sources[to] };
         }
-        const from = current(doc);
-        if (!canTransition(from, to)) throw new Error(`${name}: ${from} -> ${to} is not an allowed transition`);
+        const source = current(doc);
+        if (!canTransition(source, to)) throw new Error(`${name}: ${source} -> ${to} is not an allowed transition`);
         return stored(doc);
     }
 
     const optionsFor = (doc, to, ctx) => typeof writeOptions === 'function' ? writeOptions(doc, to, ctx) : writeOptions;
 
     async function transition(doc, to, ctx = {}) {
-        const state = statusFilter(doc, to, ctx.anyFrom);
+        const state = statusFilter(doc, to, ctx);
         if (guards[to] && !guards[to](doc, ctx)) return null;
         let query = model.findOneAndUpdate(
             { ...match(doc, to, ctx), _id: doc._id, [field]: state },
