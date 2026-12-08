@@ -20,7 +20,9 @@ const refundSchema = new Schema({
 }, { timestamps: true, versionKey: false });
 
 refundSchema.index({ sourceType: 1, source: 1, createdAt: -1 });
-refundSchema.index({ request: 1 }, { partialFilterExpression: { request: { $type: 'objectId' } } });
+// Not partial: an equality match never satisfies a $type filter, so the planner
+// skipped the old partial { request: 1 } index and scanned every refund.
+refundSchema.index({ request: 1, createdAt: 1, _id: 1 });
 refundSchema.index({ user: 1, createdAt: -1, _id: -1 });
 refundSchema.index({ createdAt: -1, _id: -1 });
 refundSchema.index({ status: 1, createdAt: -1, _id: -1 });
