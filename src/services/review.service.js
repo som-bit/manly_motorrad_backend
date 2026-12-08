@@ -18,7 +18,7 @@ async function findProduct(slug, publishedOnly) {
 const iso = date => (date instanceof Date ? date.toISOString() : date ?? null);
 const reply = review => review.ownerReply ? { text: review.ownerReply.text, repliedAt: iso(review.ownerReply.repliedAt) } : null;
 
-export function reviewView(review, username) {
+function reviewView(review, username) {
     if (!review) return null;
     return {
         id: String(review._id), authorName: username ?? null,

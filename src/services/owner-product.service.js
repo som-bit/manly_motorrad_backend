@@ -10,7 +10,7 @@ import { recordAudit } from './audit.service.js';
 import { reservedUnits } from './inventory.service.js';
 
 export const publicationStates = ['draft', 'published', 'unpublished', 'archived'];
-export const availabilities = ['in_stock', 'out_of_stock', 'made_to_order', 'coming_soon'];
+const availabilities = ['in_stock', 'out_of_stock', 'made_to_order', 'coming_soon'];
 const notArchived = { publicationState: { $ne: 'archived' } };
 const iso = date => date?.toISOString() ?? null;
 
@@ -74,7 +74,7 @@ export function ownerProduct(product, reserved = 0) {
 
 const findProduct = filter => Product.findOne(filter).populate('publicCatalog.category', 'name').lean();
 
-export async function requireProduct(id) {
+async function requireProduct(id) {
     const product = await findProduct({ _id: id });
     if (!product) throw new ApiError(404, 'Product not found');
     return product;

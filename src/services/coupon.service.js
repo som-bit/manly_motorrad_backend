@@ -16,7 +16,7 @@ const messages = {
     coupon_not_applicable: 'This coupon does not apply to these products'
 };
 
-export function couponConflict(code) {
+function couponConflict(code) {
     log('debug', 'checkout.coupon_rejected', { code });
     return new ApiError(409, messages[code], [{ field: 'couponCode', message: messages[code], code }]);
 }
@@ -29,7 +29,7 @@ export function normalizeCouponCode(value) {
 // Orders that hold a coupon use: unpaid reservations and paid orders.
 const holdsUse = { ...checkoutOrderFilter, status: { $in: ['pending_payment', 'payment_processing', 'paid'] } };
 
-export function discountFor(coupon, eligibleSubtotalPaise) {
+function discountFor(coupon, eligibleSubtotalPaise) {
     if (coupon.kind === 'fixed') return Math.min(coupon.value, eligibleSubtotalPaise);
     const percent = Math.floor(eligibleSubtotalPaise * coupon.value / 100);
     return coupon.maxDiscountPaise ? Math.min(percent, coupon.maxDiscountPaise) : percent;

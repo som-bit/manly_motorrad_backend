@@ -1,5 +1,4 @@
 import { AuditLog, auditRetentionDays } from '../models/audit-log.model.js';
-import { cursorFilter, cursorPage, newestFirst } from '../utils/cursor-page.js';
 import { errorKind, log, requestContext } from '../utils/logger.js';
 
 const detailValue = value => value === null || ['string', 'number', 'boolean'].includes(typeof value);
@@ -17,23 +16,4 @@ export async function recordAudit(actor, action, target, details = null) {
     } catch (error) {
         log('warn', 'audit.write_failed', { action, kind: errorKind(error) });
     }
-}
-
-export async function listAuditEntries({ targetType, targetId, action, cursor, limit }) {
-    const conditions = [];
-    if (targetType) conditions.push({ targetType });
-    if (targetId) conditions.push({ targetId });
-    if (action) conditions.push({ action });
-    if (cursor) conditions.push({ $or: cursorFilter(cursor) });
-    const rows = await AuditLog.find(conditions.length ? { $and: conditions } : {})
-        .sort(newestFirst).limit(limit + 1).lean();
-    const { page, nextCursor } = cursorPage(rows, limit);
-    return {
-        entries: page.map(entry => ({
-            id: String(entry._id), actorId: String(entry.actor), action: entry.action,
-            targetType: entry.targetType, targetId: entry.targetId, requestId: entry.requestId,
-            details: entry.details ?? null, createdAt: entry.createdAt.toISOString()
-        })),
-        nextCursor
-    };
 }

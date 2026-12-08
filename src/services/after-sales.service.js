@@ -14,7 +14,7 @@ import { returnWindowDays } from './store-settings.service.js';
 
 const dayMs = 86_400_000;
 
-export function afterSalesConflict(code, message, field = 'request') {
+function afterSalesConflict(code, message, field = 'request') {
     log('debug', 'after_sales.conflict', { code });
     return new ApiError(409, message, [{ field, message, code }]);
 }
@@ -97,7 +97,7 @@ export async function createAfterSalesRequest(userId, orderId, fields) {
 }
 
 const iso = date => date?.toISOString() ?? null;
-export function requestView(request, refunds, owner) {
+function requestView(request, refunds, owner) {
     return {
         id: String(request._id), kind: request.kind, orderId: String(request.order), status: request.status,
         reason: request.reason, details: request.details ?? null,

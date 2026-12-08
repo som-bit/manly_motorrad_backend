@@ -187,7 +187,7 @@ export async function listInvoices({ from, to, cursor, limit }) {
 
 const rupees = paise => `Rs. ${formatRupees(paise)}`;
 const istDate = date => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }).format(date);
-export const orderReference = id => String(id).slice(-8).toUpperCase();
+const orderReference = id => String(id).slice(-8).toUpperCase();
 
 function partyBlock(pdf, x, y, heading, value, width) {
     pdf.text(x, y, heading, { size: 8, bold: true });

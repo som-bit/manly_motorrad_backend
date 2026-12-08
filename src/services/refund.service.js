@@ -96,7 +96,7 @@ export async function updateRefund(actor, id, { status, reference, note }) {
 }
 
 const iso = date => date?.toISOString() ?? null;
-export function refundView(refund, owner = true) {
+function refundView(refund, owner = true) {
     return {
         id: String(refund._id), sourceType: refund.sourceType, sourceId: String(refund.source),
         requestId: refund.request ? String(refund.request) : null, amountPaise: refund.amountPaise,

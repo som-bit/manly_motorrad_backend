@@ -3,12 +3,12 @@ import { recordAudit } from './audit.service.js';
 import { defaultLowStockThreshold } from './inventory.service.js';
 
 // Owner-only settings. Public settings stay on /api/store-settings.
-export const invoiceDefaults = Object.freeze({
+const invoiceDefaults = Object.freeze({
     legalName: null, gstin: null, addressLines: [], stateCode: null, email: null, phone: null,
     hsnCode: null, shippingSac: null, gstRatePercent: null, prefix: 'MM', terms: null
 });
-export const defaultReturnWindowDays = 7;
-export const ownerSettingDefaults = Object.freeze({
+const defaultReturnWindowDays = 7;
+const ownerSettingDefaults = Object.freeze({
     lowStockThreshold: defaultLowStockThreshold, returnWindowDays: defaultReturnWindowDays, invoice: invoiceDefaults
 });
 const ownerFields = Object.keys(ownerSettingDefaults);
