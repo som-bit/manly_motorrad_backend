@@ -2,9 +2,9 @@ import { performance } from 'node:perf_hooks';
 import { User } from '../models/user.model.js';
 import { ApiError } from '../utils/api_error.js';
 import { cartItems, productFields, productIndex } from './cart/cart-lines.js';
-import { isIndianPincode } from '../utils/customer-validation.js';
 import { log } from '../utils/logger.js';
 import { config } from '../config.js';
+import { shippingRules, shipsTo } from './shipping/shipping.service.js';
 
 async function customer(req, projection, session = null) {
     const user = await User.findOne({ _id: req.user._id, isAdmin: { $ne: true } })
@@ -14,25 +14,12 @@ async function customer(req, projection, session = null) {
 }
 
 function checkoutConfig() {
-    const settings = config().checkout;
-    const configured = (settings.serviceablePincodes ?? '').trim();
-    const allIndia = configured.toUpperCase() === 'ALL_INDIA';
-    const pincodes = configured.split(',').map(pin => pin.trim());
-    const serviceablePincodesValid = allIndia || pincodes.every(isIndianPincode);
-    const flatShipping = (settings.flatShippingPaise ?? '').trim();
-    const shippingPaise = Number(flatShipping);
-    const flatShippingPaiseValid = /^(?:0|[1-9][0-9]*)$/.test(flatShipping) && Number.isSafeInteger(shippingPaise);
-    const priceModeValid = settings.priceMode === 'final_inr';
-    log('debug', 'checkout.quote_config_checked', { serviceablePincodesValid, flatShippingPaiseValid, priceModeValid });
-    return { allIndia, pincodes, shippingPaise, shippingValid: serviceablePincodesValid && flatShippingPaiseValid, priceModeValid };
-}
-
-// Whether checkout ships to this PIN, without pricing anything.
-export function serviceability(pincode) {
-    const { allIndia, pincodes, shippingValid, shippingPaise } = checkoutConfig();
-    if (!shippingValid) return { serviceable: false, reason: 'shipping_not_configured', shippingPaise: null };
-    const serviceable = allIndia || pincodes.includes(pincode);
-    return { serviceable, reason: serviceable ? null : 'destination_not_serviceable', shippingPaise: serviceable ? shippingPaise : null };
+    const shipping = shippingRules();
+    const priceModeValid = config().checkout.priceMode === 'final_inr';
+    log('debug', 'checkout.quote_config_checked', {
+        serviceablePincodesValid: shipping.serviceablePincodesValid, flatShippingPaiseValid: shipping.flatShippingPaiseValid, priceModeValid
+    });
+    return { shipping, priceModeValid };
 }
 
 // Prices cart lines for a destination PIN. adjust(subtotalPaise, items) may
@@ -94,12 +81,11 @@ export async function quoteLines(cart, pincode, { session = null, adjust = null 
 
     if (!itemCount) return complete('empty_cart');
     if (unavailableItemCount || !subtotalValid) return complete('cart_unavailable');
-    const { allIndia, pincodes, shippingValid, shippingPaise, priceModeValid } = checkoutConfig();
-    if (!shippingValid) return complete('shipping_not_configured');
+    const { shipping, priceModeValid } = checkoutConfig();
+    const { shippingPaise } = shipping;
+    if (!shipping.valid) return complete('shipping_not_configured');
     if (!priceModeValid) return complete('pricing_not_configured');
-    if (!isIndianPincode(pincode) || (!allIndia && !pincodes.includes(pincode))) {
-        return complete('destination_not_serviceable');
-    }
+    if (!shipsTo(shipping, pincode)) return complete('destination_not_serviceable');
     if (adjust) discount = await adjust(subtotalPaise, stockedItems, session);
     const totalPaise = subtotalPaise - discount.discountPaise + shippingPaise;
     if (!Number.isSafeInteger(totalPaise) || totalPaise < 0) return complete('pricing_not_configured');

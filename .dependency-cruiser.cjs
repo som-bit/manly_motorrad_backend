@@ -19,7 +19,7 @@ const strict = {
         // cart
         'src/controllers/guest-cart.controller.js'
     ],
-    services: ['src/services/owner/', 'src/services/catalog/', 'src/services/cart/']
+    services: ['src/services/owner/', 'src/services/catalog/', 'src/services/cart/', 'src/services/shipping/']
 };
 
 const anyOf = paths => `^(${paths.map(path => path.replace(/[.]/g, '\\.')).join('|')})`;

@@ -6,7 +6,7 @@ import {
 } from '../services/cart/guest-cart.service.js';
 import { productSlug } from '../utils/customer-validation.js';
 import { body, invalid, queryKeys } from '../utils/request-validation.js';
-import { serviceability } from '../services/checkout-quote.service.js';
+import { serviceability } from '../services/shipping/shipping.service.js';
 import { couponCodeInput } from './user_controllers/customer-collections.controller.js';
 import { isIndianPincode } from '../utils/customer-validation.js';
 import { config } from '../config.js';
