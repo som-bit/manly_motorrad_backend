@@ -6,6 +6,7 @@ import { ApiError } from '../utils/api_error.js';
 import { cursorFilter, cursorPage, newestFirst } from '../utils/cursor-page.js';
 import { log } from '../utils/logger.js';
 import { recordAudit } from './audit.service.js';
+import { reviewLifecycle } from './catalog/review.state.js';
 
 // Reviews stored before moderation existed have no status and count as published.
 // A review its author deleted is never visible.
@@ -155,11 +156,11 @@ export async function listReviewsForOwner({ status, productId, rating, verified,
 
 // changes: { status?, reply? (string, or null to remove) }
 export async function moderateReview(actor, id, changes) {
-    const update = { $set: {} };
-    if (changes.status !== undefined) update.$set.status = changes.status;
-    if (changes.reply !== undefined) update.$set.ownerReply = changes.reply === null ? null : { text: changes.reply, repliedAt: new Date() };
-    const filter = { _id: id, ...(changes.status === 'published' && { deletedByAuthorAt: null }) };
-    const review = await Review.findOneAndUpdate(filter, update, { new: true, runValidators: true }).lean();
+    const set = {};
+    if (changes.reply !== undefined) set.ownerReply = changes.reply === null ? null : { text: changes.reply, repliedAt: new Date() };
+    const review = changes.status === undefined
+        ? await Review.findOneAndUpdate({ _id: id }, { $set: set }, { new: true, runValidators: true }).lean()
+        : await reviewLifecycle.transition({ _id: id }, changes.status, { anyFrom: true, set });
     if (!review) {
         if (!await Review.exists({ _id: id })) throw new ApiError(404, 'Review not found');
         const message = 'The author deleted this review; it cannot be published';

@@ -8,6 +8,8 @@ import { recordAudit } from './audit.service.js';
 //   field         the stored path of the status ('status', 'fulfillment.status').
 //   current       doc => the status the table uses (a legacy null can read as a default).
 //   stored        doc => the raw stored value the write must still match.
+//   alsoStoredAs  { status: [raw, ...] }: legacy raw values that read as a status
+//                 (null for a field older documents lack); from/anyFrom match them too.
 //   guards        { to: (doc, ctx) => boolean }; false means "not now" (returns null).
 //   match         (doc, to, ctx) => extra filter fields that must still hold.
 //   update        (doc, to, ctx) => the update document for the write.
@@ -25,7 +27,7 @@ import { recordAudit } from './audit.service.js';
 // transitionMany(filter, to, ctx) moves every matching document from any source
 // status of `to` (a lazy bulk change such as expiry); update gets a null doc.
 export function defineLifecycle({
-    name, model, field = 'status', current = doc => doc[field], stored = current, transitions,
+    name, model, field = 'status', current = doc => doc[field], stored = current, alsoStoredAs = {}, transitions,
     guards = {}, match = () => ({}), update, writeOptions = {}, select, read = query => query.lean()
 }) {
     const table = Object.freeze(Object.fromEntries(
@@ -34,17 +36,18 @@ export function defineLifecycle({
         .map(to => [to, Object.freeze(Object.keys(table).filter(from => table[from].includes(to)))])));
 
     const canTransition = (from, to) => Object.hasOwn(table, from) && table[from].includes(to);
+    const storedValues = statuses => ({ $in: statuses.flatMap(status => [status, ...(alsoStoredAs[status] ?? [])]) });
 
     function statusFilter(doc, to, { anyFrom, from }) {
         if (from) {
             for (const source of from) {
                 if (!canTransition(source, to)) throw new Error(`${name}: ${source} -> ${to} is not an allowed transition`);
             }
-            return { $in: from };
+            return storedValues(from);
         }
         if (anyFrom) {
             if (!Object.hasOwn(sources, to)) throw new Error(`${name}: nothing may become ${to}`);
-            return { $in: sources[to] };
+            return storedValues(sources[to]);
         }
         const source = current(doc);
         if (!canTransition(source, to)) throw new Error(`${name}: ${source} -> ${to} is not an allowed transition`);
@@ -71,7 +74,7 @@ export function defineLifecycle({
 
     async function transitionMany(filter, to, ctx = {}) {
         if (!Object.hasOwn(sources, to)) throw new Error(`${name}: nothing may become ${to}`);
-        return model.updateMany({ ...filter, [field]: { $in: sources[to] } }, update(null, to, ctx),
+        return model.updateMany({ ...filter, [field]: storedValues(sources[to]) }, update(null, to, ctx),
             { ...optionsFor(null, to, ctx), session: ctx.session });
     }
 
