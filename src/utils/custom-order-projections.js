@@ -30,7 +30,7 @@ const timelineView = history => (history ?? []).map(entry => ({ status: entry.st
 
 const balanceDuePaise = order => settledStageStates.includes(order.payments.balance.state) ? 0 : order.payments.balance.amountPaise;
 
-export function deliveryAddressView(address) {
+function deliveryAddressView(address) {
     if (!address || typeof address !== 'object') return null;
     return Object.fromEntries(Object.entries(addressFields).map(([key, name]) =>
         [key, typeof address[name] === 'string' && address[name].trim() ? address[name] : null]));

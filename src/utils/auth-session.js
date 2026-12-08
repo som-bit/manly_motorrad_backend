@@ -4,7 +4,7 @@ import { Session } from '../models/session.model.js';
 export const cookieName = 'manly_session';
 export const hashSecret = value => createHash('sha256').update(value).digest('hex');
 export const randomSecret = () => randomBytes(32).toString('hex');
-export const cookieOptions = () => ({
+const cookieOptions = () => ({
     httpOnly: true, secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax', path: '/'
 });

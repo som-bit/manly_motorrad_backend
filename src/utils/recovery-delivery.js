@@ -20,7 +20,7 @@ function decrypt(payload, key) {
     cipher.setAuthTag(value.subarray(12, 28));
     return JSON.parse(Buffer.concat([cipher.update(value.subarray(28)), cipher.final()]).toString('utf8'));
 }
-export function createDurableMailAdapter({ key, transport, from }) {
+function createDurableMailAdapter({ key, transport, from }) {
     if (!/^[a-fA-F0-9]{64}$/.test(key || '')) throw new Error('AUTH_MAIL_ENCRYPTION_KEY must be 32 bytes of hex');
     if (!transport?.sendMail || !from || /[\r\n]/.test(from)) throw new Error('SMTP transport and sender are required');
     const encryptionKey = Buffer.from(key, 'hex');

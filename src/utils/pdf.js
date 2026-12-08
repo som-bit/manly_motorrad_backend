@@ -19,7 +19,7 @@ function encodeText(value) {
 // Approximate Helvetica advance widths (1/1000 em) for layout and truncation.
 const narrow = new Set([...'iljtfrI.,;:!|\' ']);
 const wide = new Set([...'mwMW@%']);
-export function textWidth(text, size) {
+function textWidth(text, size) {
     let units = 0;
     for (const char of String(text)) units += narrow.has(char) ? 280 : wide.has(char) ? 830 : /[A-Z0-9]/.test(char) ? 640 : 540;
     return units * size / 1000;

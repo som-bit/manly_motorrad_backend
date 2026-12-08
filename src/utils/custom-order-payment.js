@@ -11,7 +11,7 @@ const durable = { writeConcern: { w: 'majority' } };
 const staleCreationMs = 5 * 60_000;
 const payableStates = ['unpaid', 'creating', 'awaiting_payment'];
 
-export const customReceipt = (order, stage) => `co_${order._id}_${stage}`;
+const customReceipt = (order, stage) => `co_${order._id}_${stage}`;
 const field = (stage, key) => `payments.${stage}.${key}`;
 const reload = id => CustomOrder.findById(id).lean();
 

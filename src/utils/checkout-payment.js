@@ -11,15 +11,11 @@ import { log } from './logger.js';
 
 const durable = { writeConcern: { w: 'majority' } };
 
-export function terminalOrder(order) {
-    return order.status === 'paid' || order.status === 'canceled';
-}
-
 function requirePaymentAccount(order, gateway) {
     if (order.payment?.provider !== 'razorpay' || order.payment.keyId !== gateway.keyId) throw paymentUnavailable();
 }
 
-export function validateProviderOrder(order, remote) {
+function validateProviderOrder(order, remote) {
     const receipt = String(order._id);
     if (!razorpayOrderIdPattern.test(remote?.id) ||
         (order.payment.razorpayOrderId && order.payment.razorpayOrderId !== remote.id) ||

@@ -58,7 +58,7 @@ export function queryKeys(query, allowed) {
     return query;
 }
 
-export const objectIdPattern = /^[a-f0-9]{24}$/i;
+const objectIdPattern = /^[a-f0-9]{24}$/i;
 export function objectIdParam(value, field) {
     if (typeof value !== 'string' || !objectIdPattern.test(value)) invalid(field, 'Must be a 24-character hex ID');
     return value.toLowerCase();

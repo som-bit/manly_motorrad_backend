@@ -3,7 +3,7 @@
 const iso = date => date?.toISOString() ?? null;
 
 // Prices are integer paise; shipping is always included in pricePaise.
-export function quoteView(quote) {
+function quoteView(quote) {
     return {
         id: String(quote._id), status: quote.status, specs: quote.specs, currency: 'INR', shippingIncluded: true,
         pricePaise: quote.pricePaise, advancePaise: quote.advancePaise, balancePaise: quote.balancePaise,
