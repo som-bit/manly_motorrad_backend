@@ -1,14 +1,16 @@
 import {
     CustomOrder, cancelableCustomOrderStatuses, maxCustomOrderNotes, productionStatuses, settledStageStates
-} from '../models/custom-order.model.js';
-import { ApiError } from '../utils/api_error.js';
-import { cursorFilter, cursorPage, newestFirst } from '../utils/cursor-page.js';
-import { customOrderConflict } from '../utils/custom-order-payment.js';
-import { ownerCustomOrder, ownerCustomOrderSummary } from '../utils/custom-order-projections.js';
-import { log } from '../utils/logger.js';
-import { escapeRegex } from '../utils/request-validation.js';
-import { recordAudit } from './owner/audit.service.js';
-import { customOrderLifecycle, productionGates } from './custom-orders/custom-order.state.js';
+} from '../../models/custom-order.model.js';
+import { ApiError } from '../../utils/api_error.js';
+import { cursorFilter, cursorPage, newestFirst } from '../../utils/cursor-page.js';
+import { customOrderConflict } from '../../utils/custom-order-payment.js';
+import { customerCustomOrder, ownerCustomOrder, ownerCustomOrderSummary } from '../../utils/custom-order-projections.js';
+import { log } from '../../utils/logger.js';
+import { escapeRegex } from '../../utils/request-validation.js';
+import { recordAudit } from '../owner/audit.service.js';
+import { customOrderLifecycle, productionGates } from './custom-order.state.js';
+
+export { customOrderStatuses, paymentStages, productionStatuses } from '../../models/custom-order.model.js';
 
 // accepted is reached only by paying the advance; the owner moves the order
 // on from there one step at a time.
@@ -143,4 +145,20 @@ export async function cancelCustomOrder(actor, id, { reason, canceledBy = 'owner
         }
     }
     throw customOrderConflict('custom_order_changed', 'The custom order changed; reload it and try again');
+}
+
+// A customer's custom orders, newest first, one cursor page at a time.
+export async function listCustomOrdersForCustomer(userId, { cursor, limit }) {
+    const filter = { user: userId };
+    if (cursor !== undefined) filter.$or = cursorFilter(cursor);
+    const rows = await CustomOrder.find(filter).sort(newestFirst).limit(limit + 1).lean();
+    const { page, nextCursor } = cursorPage(rows, limit);
+    return { customOrders: page.map(customerCustomOrder), nextCursor };
+}
+
+// The customer's own custom order (stored form), or 404 for anyone else's.
+export async function customOrderForCustomer(userId, id) {
+    const order = await CustomOrder.findOne({ _id: id, user: userId }).lean();
+    if (!order) throw new ApiError(404, 'Custom order not found');
+    return order;
 }

@@ -1,8 +1,10 @@
-import { CustomOrder, paymentStages } from '../../models/custom-order.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
-import { cursorFilter, cursorPage, newestFirst, pageLimit } from '../../utils/cursor-page.js';
+import { pageLimit } from '../../utils/cursor-page.js';
+import {
+    customOrderForCustomer, listCustomOrdersForCustomer, paymentStages
+} from '../../services/custom-orders/custom-order.service.js';
 import { resumeCustomPayment, verifyCustomPayment } from '../../utils/custom-order-payment.js';
 import { customerCustomOrder } from '../../utils/custom-order-projections.js';
 import { log } from '../../utils/logger.js';
@@ -15,9 +17,7 @@ const respond = (res, data, status = 200) => res.status(status).json(new ApiResp
 
 async function ownedCustomOrder(req) {
     if (!/^[a-f0-9]{24}$/i.test(req.params.customOrderId)) invalid('customOrderId', 'Must be a custom order ID');
-    const order = await CustomOrder.findOne({ _id: req.params.customOrderId, user: req.user._id }).lean();
-    if (!order) throw new ApiError(404, 'Custom order not found');
-    return order;
+    return customOrderForCustomer(req.user._id, req.params.customOrderId);
 }
 
 function paymentStage(req) {
@@ -41,11 +41,7 @@ export const listCustomOrders = asyncHandler(async (req, res) => {
         if (typeof value !== 'string') invalid(key, 'Must occur once as a string');
     }
     const limit = pageLimit(req.query.limit, 50, 20);
-    const filter = { user: req.user._id };
-    if (req.query.cursor !== undefined) filter.$or = cursorFilter(req.query.cursor);
-    const rows = await CustomOrder.find(filter).sort(newestFirst).limit(limit + 1).lean();
-    const { page, nextCursor } = cursorPage(rows, limit);
-    return respond(res, { customOrders: page.map(customerCustomOrder), nextCursor });
+    return respond(res, await listCustomOrdersForCustomer(req.user._id, { cursor: req.query.cursor, limit }));
 });
 
 export const getCustomOrder = asyncHandler(async (req, res) =>

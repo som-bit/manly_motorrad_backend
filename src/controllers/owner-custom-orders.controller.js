@@ -1,7 +1,7 @@
-import { customOrderStatuses, productionStatuses } from '../models/custom-order.model.js';
 import {
-    addCustomOrderNote, advanceCustomOrderStatus, cancelCustomOrder, getCustomOrderForOwner, listCustomOrdersForOwner
-} from '../services/custom-order.service.js';
+    addCustomOrderNote, advanceCustomOrderStatus, cancelCustomOrder, customOrderStatuses, getCustomOrderForOwner,
+    listCustomOrdersForOwner, productionStatuses
+} from '../services/custom-orders/custom-order.service.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
 import { pageLimit } from '../utils/cursor-page.js';

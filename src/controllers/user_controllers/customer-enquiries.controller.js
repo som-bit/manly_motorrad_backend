@@ -1,19 +1,15 @@
-import mongoose from 'mongoose';
 import multer from 'multer';
-import { Enquiry, enquiryFinishes, maxEnquiryPhotos } from '../../models/enquiry.model.js';
-import { EnquiryPhoto } from '../../models/enquiry-photo.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
-import { cursorFilter, cursorPage, newestFirst, pageLimit } from '../../utils/cursor-page.js';
+import { pageLimit } from '../../utils/cursor-page.js';
 import { customerEnquiry } from '../../utils/enquiry-projections.js';
-import { expireQuotes, quoteConflict } from '../../utils/enquiry-quotes.js';
-import { enquiryLifecycle } from '../../services/custom-orders/enquiry.state.js';
-import { User } from '../../models/user.model.js';
+import {
+    acceptQuote as acceptEnquiryQuote, createEnquiry as saveEnquiry, customerEnquiryById, declineQuote as declineEnquiryQuote,
+    enquiryFinishes, enquiryPhoto, listEnquiriesForCustomer, maxEnquiryPhotos, withdrawEnquiry as withdrawOwnEnquiry
+} from '../../services/custom-orders/enquiry.service.js';
 import { customerCustomOrder } from '../../utils/custom-order-projections.js';
-import { ensureCustomOrder } from '../../utils/custom-orders.js';
 import { decodedImageMime } from '../../utils/image-upload.js';
-import { errorKind, log } from '../../utils/logger.js';
 import { body, invalid, requireBodyless, text } from '../../utils/request-validation.js';
 import { keyFor } from '../catalog_controllers/catalog-publish.controller.js';
 
@@ -63,31 +59,22 @@ function enquiryInput(req) {
     };
 }
 
-async function photoDocuments(files, enquiry, user) {
+// Decodes each uploaded photo; the stored type comes from the bytes.
+async function photoInputs(files) {
     const photos = [];
     for (const [index, file] of (files ?? []).entries()) {
         const mime = await decodedImageMime(file.buffer);
         if (!mime) invalid('photos', `Photo ${index + 1} must be a valid JPEG, PNG or WebP image up to 16 megapixels`);
-        photos.push({ _id: new mongoose.Types.ObjectId(), enquiry, user, bytes: file.buffer, mime });
+        photos.push({ bytes: file.buffer, mime });
     }
     return photos;
 }
 
 export const createEnquiry = asyncHandler(async (req, res) => {
     const values = enquiryInput(req);
-    const _id = new mongoose.Types.ObjectId();
-    const photos = await photoDocuments(req.files, _id, req.user._id);
-    if (photos.length) await EnquiryPhoto.insertMany(photos);
-    let enquiry;
-    try {
-        enquiry = await Enquiry.create({ _id, user: req.user._id, ...values, photoIds: photos.map(photo => photo._id) });
-    } catch (error) {
-        if (photos.length) await EnquiryPhoto.deleteMany({ enquiry: _id }).catch(cleanup =>
-            log('warn', 'enquiry.photo_cleanup_failed', { kind: errorKind(cleanup) }));
-        throw error;
-    }
-    log('info', 'enquiry.created', { photoCount: photos.length, finish: values.finish });
-    return respond(res, { enquiry: customerEnquiry(enquiry.toObject()) }, 201);
+    const photos = await photoInputs(req.files);
+    const enquiry = await saveEnquiry(req.user._id, values, photos);
+    return respond(res, { enquiry: customerEnquiry(enquiry) }, 201);
 });
 
 function enquiryId(req) {
@@ -95,12 +82,7 @@ function enquiryId(req) {
     return req.params.enquiryId;
 }
 
-async function ownedEnquiry(req) {
-    await expireQuotes({ _id: enquiryId(req), user: req.user._id });
-    const enquiry = await Enquiry.findOne({ _id: enquiryId(req), user: req.user._id }).lean();
-    if (!enquiry) throw new ApiError(404, 'Enquiry not found');
-    return enquiry;
-}
+const ownedEnquiry = req => customerEnquiryById(req.user._id, enquiryId(req));
 
 export const listEnquiries = asyncHandler(async (req, res) => {
     for (const [key, value] of Object.entries(req.query)) {
@@ -108,11 +90,7 @@ export const listEnquiries = asyncHandler(async (req, res) => {
         if (typeof value !== 'string') invalid(key, 'Must occur once as a string');
     }
     const limit = pageLimit(req.query.limit, 50, 20);
-    const filter = { user: req.user._id };
-    if (req.query.cursor !== undefined) filter.$or = cursorFilter(req.query.cursor);
-    await expireQuotes({ user: req.user._id });
-    const rows = await Enquiry.find(filter).sort(newestFirst).limit(limit + 1).lean();
-    const { page, nextCursor } = cursorPage(rows, limit);
+    const { page, nextCursor } = await listEnquiriesForCustomer(req.user._id, { cursor: req.query.cursor, limit });
     return respond(res, { enquiries: page.map(customerEnquiry), nextCursor });
 });
 
@@ -122,9 +100,7 @@ export const getEnquiry = asyncHandler(async (req, res) =>
 // Shared with the owner inbox: sends one stored photo of an enquiry.
 export async function sendEnquiryPhoto(res, enquiryFilter, photoId) {
     if (!objectId.test(photoId)) invalid('photoId', 'Must be a photo ID');
-    const enquiry = await Enquiry.findOne({ ...enquiryFilter, photoIds: photoId }).select('_id').lean();
-    const photo = enquiry && await EnquiryPhoto.findOne({ _id: photoId, enquiry: enquiry._id });
-    if (!photo) throw new ApiError(404, 'Photo not found');
+    const photo = await enquiryPhoto(enquiryFilter, photoId);
     res.set({ 'Content-Type': photo.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' })
         .send(photo.bytes);
 }
@@ -134,17 +110,7 @@ export const getEnquiryPhoto = asyncHandler(async (req, res) =>
 
 export const withdrawEnquiry = asyncHandler(async (req, res) => {
     requireBodyless(req);
-    const filter = { _id: enquiryId(req), user: req.user._id };
-    await expireQuotes(filter);
-    const saved = await enquiryLifecycle.transition(filter, 'withdrawn', { anyFrom: true, match: { user: req.user._id } });
-    if (saved) {
-        log('info', 'enquiry.withdrawn');
-        return respond(res, { enquiry: customerEnquiry(saved) });
-    }
-    const current = await ownedEnquiry(req);
-    if (current.status === 'withdrawn') return respond(res, { enquiry: customerEnquiry(current) });
-    const message = 'This enquiry can no longer be withdrawn';
-    throw new ApiError(409, message, [{ field: 'enquiry', message, code: 'enquiry_not_open' }]);
+    return respond(res, { enquiry: customerEnquiry(await withdrawOwnEnquiry(req.user._id, enquiryId(req))) });
 });
 
 function quoteId(req) {
@@ -152,45 +118,18 @@ function quoteId(req) {
     return req.params.quoteId.toLowerCase();
 }
 
-// Records the customer's decision on a live quote. The quote must still be
-// the enquiry's open quote and within its validity when the write lands.
-async function decideQuote(req, decision, fields, alreadyDone) {
-    const id = enquiryId(req);
-    const qid = quoteId(req);
-    const now = new Date();
-    await expireQuotes({ _id: id, user: req.user._id }, now);
-    const saved = await enquiryLifecycle.transition({ _id: id }, decision, {
-        anyFrom: true, decidedAt: now, quoteFields: fields,
-        match: { user: req.user._id, quotes: { $elemMatch: { _id: qid, status: 'sent', validUntil: { $gt: now } } } }
-    });
-    if (saved) {
-        log('info', `enquiry.quote_${decision}`);
-        return saved;
-    }
-    const current = await ownedEnquiry(req);
-    const quote = current.quotes?.find(entry => String(entry._id) === qid);
-    if (!quote) throw new ApiError(404, 'Quote not found');
-    if (quote.status === decision && alreadyDone(quote)) return current;
-    throw quoteConflict(current, quote);
-}
-
 export const acceptQuote = asyncHandler(async (req, res) => {
     const { addressId } = body(req, ['addressId'], ['addressId']);
     if (!objectId.test(addressId)) invalid('addressId', 'Must be an address ID');
-    const address = addressId.toLowerCase();
-    enquiryId(req);
-    quoteId(req);
-    const user = await User.findById(req.user._id).select('+savedAddresses').lean();
-    const delivery = user?.savedAddresses?.find(entry => String(entry._id) === address);
-    if (!delivery) throw new ApiError(404, 'Address not found');
-    const saved = await decideQuote(req, 'accepted', { addressId: address }, quote => String(quote.addressId) === address);
-    const order = await ensureCustomOrder(saved, delivery);
-    return respond(res, { enquiry: customerEnquiry(saved), customOrder: customerCustomOrder(order) });
+    const id = enquiryId(req);
+    const qid = quoteId(req);
+    const { enquiry, order } = await acceptEnquiryQuote(req.user._id, id, qid, addressId.toLowerCase());
+    return respond(res, { enquiry: customerEnquiry(enquiry), customOrder: customerCustomOrder(order) });
 });
 
 export const declineQuote = asyncHandler(async (req, res) => {
     const input = body(req, ['reason']);
     const declineReason = optional(input.reason, 'reason', 500);
-    const saved = await decideQuote(req, 'declined', { declineReason }, () => true);
+    const saved = await declineEnquiryQuote(req.user._id, enquiryId(req), quoteId(req), declineReason);
     return respond(res, { enquiry: customerEnquiry(saved) });
 });
