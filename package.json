@@ -18,7 +18,8 @@
     "catalog:import": "node scripts/import-catalog.js",
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "openapi:build": "node scripts/openapi/merge.js"
+    "openapi:build": "node scripts/openapi/merge.js",
+    "arch": "depcruise src --config .dependency-cruiser.cjs"
   },
   "keywords": [
     "motorcycle",
@@ -29,6 +30,7 @@
   "author": "Suvrangshu Roy",
   "license": "ISC",
   "devDependencies": {
+    "dependency-cruiser": "^18.9.0",
     "mongodb-memory-server": "^11.4.0",
     "prettier": "^3.2.5"
   },
