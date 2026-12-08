@@ -30,6 +30,9 @@ const afterSalesRequestSchema = new Schema({
     details: { type: String, trim: true, maxlength: 2000, default: null, immutable: true },
     photoIds: { type: [Schema.Types.ObjectId], default: [], immutable: true },
     status: { type: String, enum: afterSalesStatuses, required: true, default: 'requested' },
+    // Counts status changes; each one is a compare-and-set on it. Requests stored
+    // before it existed have none and are matched as null.
+    revision: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
     // true while the request is open; one open request per order.
     open: { type: Boolean, default: true },
     statusHistory: { type: [historySchema], default: [] },
