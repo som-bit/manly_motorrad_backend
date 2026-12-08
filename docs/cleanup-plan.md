@@ -1,0 +1,196 @@
+# Backend cleanup and architecture plan
+
+Status: **approved 2026-12-08, in progress.** Nothing is pushed at any point.
+Branch: `chore/cleanup` (no new branch). Base before execution: `3ecd166`.
+
+## Decisions (approved)
+
+1. Plan approved.
+2. Stay on `chore/cleanup`.
+3. Add `zod` (dependency) and `dependency-cruiser` (devDependency).
+4. Keep `scripts/provision-staging-owner.js`; add an npm script and document it in README. (Open: the name `provision:owner` sits next to the existing `owner:provision`; to confirm when we reach this step.)
+5. Delete the 8 stale docs; list them in the commit message.
+6. `Idempotency-Key` on payment endpoints and the Razorpay webhook. (Note: Razorpay sends `x-razorpay-event-id`, not `Idempotency-Key`; the webhook already dedupes on it via `payment-event`.)
+
+## Progress log (resume from the first unchecked item)
+
+- [ ] 0.1 Silent settlement failure + orders swept forever
+- [ ] 0.2 503 rule + hostname redaction
+- [ ] 0.3 Recovery logging + repeat warning
+- [ ] 0.4 Race-ordering and linked-filter tests
+- [ ] 0.5 deleteReview atomic
+- [ ] Phase 3 step 2: security High/Med
+- [ ] Phase 3 step 3: index pass
+- [ ] Phase 3 step 4: dead code
+- [ ] Phase 3 step 5: dep-cruiser + config
+- [ ] Phase 3 step 6: state machines
+- [ ] Phase 3 step 7: layer moves
+- [ ] Phase 3 step 8: providers
+- [ ] Phase 3 step 9: lint
+- [ ] Phase 3 step 10: docs
+- [ ] Phase 3 step 11: final review
+
+## Ground rules for execution
+
+- **Branch:** `chore/cleanup`.
+- **Commits:** small and conventional, one concern each. After every commit: `npm test` (and `npm run arch` once it exists). A commit that turns either red is fixed or reverted before the next one.
+- **API contract:** no response shape, status code or header changes without a test that pins the new behaviour first. Pure moves keep exported names stable or update every import in the same commit.
+- **Style:** match the existing files (single quotes, 4 spaces). Never run `prettier --write` on whole files.
+
+## Phase 0: open review findings (test first)
+
+Each item is one commit: failing test first, then the fix.
+
+| # | Item | Files | Test |
+|---|------|-------|------|
+| 0.1 | **Critical.** Per-order settlement failures in the expiry sweep are logged only at `debug`, which is off in production. A captured payment can stay in `payment_processing` with no log. Fix: `warn` with reason and kind (no IDs); set `reconciliationRequiredAt` when a captured payment fails validation; count failures for the health reporter. Same commit: orders with no captured payment (only authorized, failed or refunded) are released when every payment failed or was refunded, otherwise flagged and backed off instead of being retried every 5 minutes forever. | `src/utils/checkout-expiration.js`, `src/models/orders.model.js` (field, if missing) | `tests/checkout-recovery.test.js` |
+| 0.2 | Only network, server-selection and timeout errors (plus `TransientTransactionError`) return 503. Error 11000 returns 409 and logs the index key names, not their values. Everything else, including `MongooseError`, `ValidationError`, `CastError` and BadValue, goes to 500. Hostname redaction: drop `mongoMessage` for network-class errors and redact every FQDN and IP in the rest. | `src/utils/mongo-errors.js`, `src/app.js` | `tests/database-errors.test.js` |
+| 0.3 | The sweep returns `{ attempted, failed }`. It counts as recovered only when `attempted > 0 && failed === 0`. A persistent failure warns again every 15 minutes with a `consecutiveFailures` count. | `src/utils/checkout-expiration.js` | `tests/checkout-recovery.test.js`, `tests/database-errors.test.js` |
+| 0.4 | Missing tests: the webhook settles first and the sweep runs second (revision moves by exactly 1, no extra stock movement, coupon count unchanged); a capture webhook arrives after the sweep canceled the order; an expired order that is `payment_processing` but not `linked` is left alone; `averageRating` is excluded for deleted reviews; the full 409 body is checked with `X-Request-Id` and `Cache-Control`. | tests only | same files |
+| 0.5 | `deleteReview` runs its two writes in one transaction (or one read, then a branch). | `src/services/review.service.js` | `tests/reviews.test.js` |
+
+## Phase 1: audit results
+
+### Commands that ran
+
+| Check | Result |
+|---|---|
+| `npm audit` | 0 vulnerabilities (all severities). |
+| `gitleaks git . --redact -v` | 5 hits, all of type **generic-api-key**: `tests/enquiry-quotes.test.js:27`, `tests/enquiries.test.js:31` (test user password literals), `tests/catalog-publish.test.js:77,168` (catalogue filter `key:` fixtures), `docs/openapi.json:7165` (`attemptKey` example). All are test fixtures or doc examples, not real credentials. No `.env*` file has ever been committed. |
+| `npx knip` | See the dead code table. |
+| `/claude-security:claude-security scan --at medium` | **Not run.** The scan needs the Workflow tool, which this session does not have. Enable "Dynamic workflows" under `/config` and run it in a new session. `--at` is not a flag the scan knows; its effort flag is `--effort medium`. |
+| Node runtime | `v22.13.0`. The Semgrep Guardian hook reports high-severity CVEs (including RCE in the Brotli decoder, CVE-2026-111497) and asks for 22.23.4 or later. Not verified independently. |
+
+### Security (ranked)
+
+| Rank | Finding | Where | Action |
+|---|---|---|---|
+| High | Mongo error messages can log the Atlas hostname (bare host, SRV lookup). | `src/utils/mongo-errors.js:12-23` | Phase 0.2 |
+| High | Node 22.13.0 has a reported RCE (see above). | runtime | Upgrade Node (your machine and deploy target). Add `"engines": { "node": ">=22.23.4" }`. |
+| Med | Payment verify and resume endpoints have no rate limit; CLAUDE.md requires one on payment endpoints. | `src/routes/user_routes/user.routes.js`: `/me/orders/:orderId/{verify,resume,cancel}`, `/me/custom-orders/:id/payments/:stage/{resume,verify}` | Add `rateLimit('payment-verify', 30, 60_000)` and test the 429. |
+| Med | `express.urlencoded({ extended: true })` parses nested objects (`a[$ne]=1`) into bodies. No route accepts form bodies (`jsonBody` requires JSON), so this is attack surface without a use. | `src/app.js:68` | Remove it, or use `extended: false`. Test that a form body gets 415. |
+| Med | Express 4's default `qs` query parser turns `?status[$ne]=x` into objects. Controllers I sampled reject non-strings (`queryKeys`, `typeof` checks, enum `includes`), but `owner-orders.controller.js:16` and `customer-orders.controller.js:124` destructure `req.query` by hand. | `src/app.js`, those two controllers | `app.set('query parser', 'simple')`, then move both controllers to `queryKeys`. Test with an object query. |
+| Med | No HSTS or API CSP. Security headers are set by hand (nosniff, frame DENY, referrer, permissions) and there is no `helmet`. | `src/app.js:37-45` | Add `Strict-Transport-Security` in production, plus `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` for JSON responses. Either add the two headers by hand or add `helmet` (one new dependency). Recommended: by hand. |
+| Low | No `process.on('unhandledRejection')` logging. Node 22 crashes, which is fine, but the log line has no event name. | `src/index.js` | Log `api.unhandled_rejection` with its kind, then exit 1. |
+| Low | The `dotenv.config({ path: './env' })` second load path is undocumented. | `src/index.js:7` | Fold into the config module (Phase 2). |
+| OK | Every `/api/owner/*` route has `authenticate` and `authorize()`, and writes add `browserMutation`. Every `/api/users/me/*` route has `requireCustomer`, with `browserMutation` router-wide. Uploads use multer limits (4 MiB, 1 file) and a Sharp decode with a pixel cap. The webhook verifies the signature on the raw body and dedupes in `payment-event`. CORS uses an exact-origin allowlist. Errors return no stack traces. | | No action |
+
+### Runtime (ranked)
+
+| Rank | Finding | Where |
+|---|---|---|
+| High | Silent per-order failures in the sweep, and orders swept forever. | Phase 0.1 |
+| High | Non-transient Mongo errors return 503. | Phase 0.2 |
+| Med | False "recovered" log; warn once, never again. | Phase 0.3 |
+| Med | `deleteReview` race. | Phase 0.5 |
+| Med | **Index review not yet done in detail.** 71 index declarations exist. During execution, `explain()` the list and cursor queries in the owner orders, enquiries, custom orders, reviews and invoices code under MongoMemoryServer, and add an index for any query that does a COLLSCAN. | `src/models/*` |
+| Low | Missing-await sweep: a full pass with `eslint` `require-await` and `no-floating-promises` (needs the TypeScript parser). Recommended: `eslint-plugin-promise` only. | lint step (Phase 2) |
+
+### Dead code (knip, verified by hand before deletion)
+
+| Rank | Item | Action |
+|---|---|---|
+| High | `src/models/video.model.js`: unused model | Delete |
+| High | `mongoose-aggregate-paginate-v2`: unused dependency | Remove |
+| High | `tests/database-errors.test.js` imports `mongodb`, which is not in `package.json` (it works only as a transitive dependency) | Add `mongodb` to devDependencies, or import the error classes through `mongoose.mongo` |
+| Med | `scripts/provision-staging-owner.js`: no npm script references it | Confirm with you: delete, or add an `owner:provision:staging` script |
+| Med | 23 unused exports (list in the knip output: `findOrCreateCategory`, `gstRates`, `evaluateCheckout`, `listAuditEntries`, `discountFor`, `validateProviderOrder`, `createDurableMailAdapter`, ...) | Remove the `export` keyword where the symbol is used internally; delete it where it isn't. One commit per file group. |
+| Low | `prettier` devDependency: unused, and `.prettierrc` contradicts the code style | Either remove both, or fix `.prettierrc` to single quotes and 4 spaces. Recommended: fix it, so `--check` is useful. |
+| Keep | `scripts/openapi/**` (flagged unused) is the OpenAPI fragment build | Add `"openapi:build": "node scripts/openapi/merge.js"` so knip sees it |
+| Med | Stale docs: `docs/m2-*.md`, `m3-verification.md`, `launch-progress.md`, `staging-review.md`, `release-review.md`, `checkout-readiness.md` are milestone handoffs | Delete. Keep the API references (`auth-api`, `catalog-*`, `customer-features-api`, `owner-*`, `store-settings-api`, `request-tracing`, `decisions`, `development-guide`, `atlas-local-setup`) and fold them into `docs/architecture.md` later where they overlap. Confirm the list. |
+
+## Phase 2: target architecture
+
+### Layers
+
+```
+routes  ->  controllers  ->  services  ->  repositories  ->  models
+wiring      HTTP + validate   rules, tx    DB access only    schema
+```
+
+- **routes:** path, middleware, controller. Nothing else.
+- **controllers:** parse and validate `req`, call one service, send `ApiResponse`. No model imports. Today 17 controllers import models directly; all 17 move.
+- **services** (`src/services/<domain>/`): business rules, transactions, state transitions, provider calls. No `express`, `req` or `res`.
+- **repositories** (`src/services/<domain>/<domain>.repository.js`): queries, projections and `.lean()` reads, kept next to the domain. Added only where a service's queries are reused or non-trivial. A one-line `findById` stays in the service. Recommended over a separate top-level `repositories/` folder, so each domain is one directory.
+- **models:** schema, indexes, enums.
+
+### Domains
+
+`src/services/` gets one folder per domain:
+
+| Domain | Moves in from |
+|---|---|
+| `catalog/` | `owner-product.service.js` (404 lines, split into product, pricing and publication), `category`, `collection`, `product-media`, `catalog-*` controller logic |
+| `cart/` | `utils/cart-lines.js`, guest-cart controller logic, wishlist |
+| `checkout/` | `utils/checkout-orders.js`, `checkout-quote.service.js`, `checkout-expiration.js`, `shelf-inventory.js` |
+| `payments/` | `utils/checkout-payment.js`, `custom-order-payment.js`, `razorpay-checkout.js`, webhook controller logic, `refund.service.js` |
+| `orders/` | owner and customer order controller queries, fulfillment |
+| `custom-orders/` | `custom-order.service.js`, `utils/custom-orders.js`, `enquiry-quotes.js`, enquiry controller logic |
+| `after-sales/` | `after-sales.service.js`, reviews (`review.service.js`) |
+| `invoices/` | `invoice.service.js` (329 lines, split into numbering, document and PDF), `utils/gst.js`, `utils/pdf.js` |
+| `owner/` | dashboard, store settings, coupons, inventory, audit |
+| `notifications/` | `utils/recovery-delivery.js`, `recovery-mail.js` |
+| `shipping/` | serviceability (today inside the guest-cart controller) |
+| `accounts/` | `customer-account.service.js`, user controller logic, `auth-session.js` |
+
+`utils/` keeps only pure helpers: `api_error`, `api_response`, `async_handler`, `logger`, `request-validation`, `customer-validation`, `cursor-page`, `slug`, the `*-projections` files, `mongo-errors`, `instagram-url`.
+
+### Providers (dependency inversion)
+
+- `src/services/payments/providers/razorpay.provider.js` implements `{ createOrder, fetchPayments, capture, refund, verifySignature, verifyWebhook }`.
+- `src/services/notifications/providers/{smtp,local}.provider.js` implement `{ send }`.
+- `src/services/shipping/providers/static-pincode.provider.js` implements `{ serviceability }`.
+- `src/container.js` is a small factory that reads config and returns `{ payments, mailer, shipping }`. Services receive the provider as an argument or through `getProviders()`. Tests swap in `tests/helpers/razorpay-fake.js` through the same factory instead of patching the module.
+- A new provider is a new file plus one line in the factory. No service changes.
+
+Recommendation: a factory module, not a DI container library. Three providers do not justify a framework.
+
+### State machines
+
+One module per lifecycle, `src/services/<domain>/<thing>.state.js`, built the same way:
+
+```js
+export const transitions = { pending_payment: ['payment_processing', 'canceled', 'expired'], ... };
+export const guards = { paid: (order, ctx) => ... };
+export async function transition(doc, to, ctx)   // checks table + guard, CAS update on revision,
+                                                  // writes audit-log entry, returns the saved doc or null
+```
+
+Lifecycles: checkout order (payment status plus reservation), fulfillment, custom order (stages and payments), enquiry and quote, after-sales request, refund, review moderation. `transitionOrder` in `checkout-orders.js` is already close to this shape and becomes the template. After the move, a test greps `src/` for writes to `status:` outside `*.state.js` and fails on any it finds.
+
+### Consistency
+
+- A transaction for every write that spans payment, order and stock. Today `checkoutTransaction` covers checkout; after-sales refunds and custom-order payments get audited and the same helper.
+- Idempotency: the webhook already dedupes on `payment-event`. Add an `Idempotency-Key` header (optional, stored 24 hours) to `POST /me/checkout/payment` and the custom-order payment verify endpoints. This adds request-contract surface, so it is documented in `openapi.json` and tested.
+- Optimistic concurrency: the `paymentRevision` compare-and-set pattern extends to custom orders, refunds and after-sales through `transition()`.
+
+### Cross-cutting
+
+- **Config:** `src/config.js` validates env once at startup with `zod` (new dependency) and exports a frozen object. `process.env` reads anywhere else are replaced and linted against.
+- **Errors:** `ApiError` subclasses `ValidationError(400)`, `AuthError(401)`, `ForbiddenError(403)`, `NotFoundError(404)`, `ConflictError(409)` and `UnavailableError(503)`. The central handler stays in `app.js`, moves to `middlewares/error-handler.js`, and keeps the current JSON shape.
+- **Logging:** keep `log()` and request IDs. No change beyond the Phase 0 fixes.
+- **Validation:** the current helper functions (`queryKeys`, `pageLimit`, `invalid`) become the one approach, and every controller uses them. Recommended over moving everything to zod schemas: rewriting about 60 endpoints' validation is a large contract risk with little gain. Zod is for config only.
+- **Pagination:** cursor paging (`cursor`, `limit`, response `nextCursor`) is the standard. Catalogue and review page-number paging stays as is, because changing it breaks the storefront contract.
+
+### Enforcement
+
+- `dependency-cruiser` (new devDependency) with rules: `routes` must not import `models`, `services` or `repositories`; `controllers` must not import `models` or `mongoose`; `services` must not import `express` or `controllers`; `models` must not import `services`; no circular imports.
+- `npm run arch` runs `depcruise src --config .dependency-cruiser.cjs`.
+- The rules start as `warn`. Each domain's move turns its own paths to `error`, so the check is green at every commit.
+
+## Phase 3: execution order
+
+1. **Phase 0:** 0.1, then 0.2, 0.3, 0.4 and 0.5. About 5 commits.
+2. **Security High and Med:** `engines` field, payment rate limits, `query parser` and `urlencoded`, two headers, unhandled-rejection log. About 4 commits.
+3. **Runtime:** index `explain()` pass and any indexes it needs. 1 or 2 commits.
+4. **Dead code:** model, dependency, exports, stale docs, `mongodb` devDependency, `openapi:build` script, `.prettierrc`. About 4 commits.
+5. **Tooling first:** add `dependency-cruiser` with `warn` rules and `npm run arch`; add `src/config.js`. 2 commits.
+6. **State machines:** one lifecycle per commit (order first, as the template), with transition-table tests. About 7 commits.
+7. **Layer moves:** one domain per commit, in risk order: owner, catalog, cart, shipping, orders, invoices, accounts, after-sales, custom-orders, checkout, payments. Each commit moves the domain's logic, makes its paths `error` in dep-cruiser, and leaves `npm test` and `npm run arch` green. About 12 commits.
+8. **Providers:** payments, notifications, shipping, plus `container.js`. Tests use the factory. About 3 commits.
+9. **Lint:** all dep-cruiser rules at `error`, the `process.env` and `status:` write checks, and `eslint-plugin-promise`. 1 or 2 commits.
+10. **Docs:** update `CLAUDE.md` (it no longer says there is no `src/services/`, and gains new folder map, layer rules and `npm run arch`), and add `docs/architecture.md` with a diagram. 1 commit.
+11. **Final:** `/pr-review-toolkit:review-pr` on the branch and a 10-line summary.
+
+About 40 commits in total. Stop points where I check back with you: after step 4 (cleanup done, nothing structural yet) and after the first state machine and the first domain move (template review).
+
