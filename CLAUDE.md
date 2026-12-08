@@ -13,10 +13,11 @@ npm run dev                          # watch mode
 npm test                             # all tests (tests/*.test.js)
 node --test tests/checkout-orders.test.js   # one file: run this while iterating
 node --test --test-name-pattern="refund" tests/custom-orders.test.js
+npm run arch                         # layer rules (dependency-cruiser); must exit 0
 node --check src/path/file.js        # quick syntax check
 npx prettier --check <file>          # check only; see Style
 ```
-Run the one relevant test file while iterating. Run `npm test` once before saying a task is done.
+Run the one relevant test file while iterating. Run `npm test` and `npm run arch` once before saying a task is done.
 
 ## Architecture (3 layers, one direction)
 ```
@@ -25,26 +26,29 @@ routes  ->  controllers  ->  services  ->  models
 ```
 - **routes/** (`src/routes/`): path, method, middleware chain, controller. No logic. Every router uses `{ caseSensitive: true }` and is mounted through `mountApi` in `src/app.js`.
 - **controllers/** (`src/controllers/`): read `req`, validate input with `src/utils/request-validation.js`, call one service, send `ApiResponse` / throw `ApiError`. Wrap in `asyncHandler`. No Mongoose queries, no Razorpay calls, no business rules.
-- **services/** (`src/services/<domain>.service.js`): all business rules, DB queries, transactions, payment and mail calls. Plain async functions; no `req`/`res`. Throw `ApiError` for expected failures.
+- **services/** (`src/services/<domain>/`): all business rules, DB queries, transactions, payment and mail calls. Plain async functions; no `req`/`res`. Throw `ApiError` for expected failures.
 - **models/** (`src/models/<name>.model.js`): schema, indexes, enums, small instance helpers. No HTTP, no cross-model workflows.
 - **utils/**: pure helpers only (validation, projections, cursor paging, logger).
 
-### Current reality and migration rule
-There is no `src/services/` yet. Domain logic lives in `src/utils/` (`checkout-orders.js`, `checkout-payment.js`, `custom-order-payment.js`, `custom-orders.js`, `enquiry-quotes.js`, `shelf-inventory.js`, `cart-lines.js`) and some controllers still query models directly (e.g. `owner-orders.controller.js`).
-- New business logic goes in `src/services/`. Never add new domain logic to `utils/` or controllers.
-- When you change an existing controller, move only the logic you touch into a service (boy-scout rule). No repo-wide refactor unless asked.
-- Move a file only with its tests passing before and after; keep exported names stable or update every import in the same change.
+### Layer rules in practice
+`npm run arch` fails on any import that breaks the arrows above, and `tests/architecture.test.js` adds two checks. Read `docs/architecture.md` before adding a domain, provider or lifecycle.
+- **Lifecycles:** every status change goes through the domain's `*.state.js` table (`defineLifecycle` in `src/services/lifecycle.js`). Add a transition to the table, never a `$set` of a status elsewhere.
+- **Providers:** Razorpay, mail and shipping sit behind `src/services/<domain>/providers/`, chosen in `src/container.js`. Services call `paymentGateway()` and its named methods, never the Razorpay client.
+- **Config:** read settings through `config()` from `src/config.js`, the only reader of `process.env`.
+- **Enums for validation:** a controller imports enums through its domain service (services re-export them), not from `src/models/`.
 
 ## Folder map
 ```
 src/app.js            express app, security headers, CORS, mountApi
+src/config.js         settings from the environment (config(), startupConfig())
+src/container.js      provider choice: payments, shipping, mailer
 src/index.js          boot (db connect + listen)
 src/routes/           routers (some in *_routes/ subfolders)
 src/controllers/      HTTP handlers (some in *_controllers/ subfolders)
-src/services/         business logic (create on first use)
+src/services/         business logic, one folder per domain; lifecycle.js (state-machine template)
 src/models/           Mongoose schemas
 src/middlewares/      auth, CSRF/browser-security, api-gate, request-tracing
-src/utils/            ApiError, ApiResponse, asyncHandler, logger, validation, projections
+src/utils/            pure helpers: ApiError, ApiResponse, asyncHandler, logger, validation, projections, cookies
 tests/                *.test.js, helpers/ (razorpay-fake, catalog-fixtures)
 docs/openapi.json     API contract: update with every route/schema change
 scripts/              owner provisioning, catalog import, demos
