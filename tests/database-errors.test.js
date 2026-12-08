@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
-import { MongoServerError } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { app } from '../src/app.js';
 import { Session } from '../src/models/session.model.js';
 import { Order } from '../src/models/orders.model.js';
-import { mongoErrorFields } from '../src/utils/mongo-errors.js';
+import { mongoErrorFields, mongoErrorResponse } from '../src/utils/mongo-errors.js';
+
+const { MongoNetworkError, MongoServerError, MongoServerSelectionError } = mongoose.mongo;
+const serverSelection = message => new MongoServerSelectionError(message, { error: undefined, servers: new Map() });
 import { startCheckoutExpiration, sweepHealthReporter } from '../src/utils/checkout-expiration.js';
 
 const unauthorized = () => new MongoServerError({
@@ -58,6 +60,46 @@ test('mongo error fields keep code and operation but drop values and hosts', () 
     assert.doesNotMatch(mongoErrorFields(indexConflict()).mongoMessage, /status/);
 });
 
+test('mongo error fields never carry a bare host name or address', () => {
+    for (const message of [
+        'getaddrinfo ENOTFOUND cluster0-shard-00-01.abcde.mongodb.net',
+        'querySrv ENOTFOUND _mongodb._tcp.cluster0.abcde.mongodb.net',
+        'connect ECONNREFUSED 10.1.2.3'
+    ]) {
+        const network = mongoErrorFields(new MongoNetworkError(message));
+        assert.equal(network.kind, 'MongoNetworkError');
+        assert.equal(network.mongoMessage, undefined, 'network errors log no message');
+        const server = mongoErrorFields(new MongoServerError({ code: 6, codeName: 'HostUnreachable', errmsg: message }));
+        assert.doesNotMatch(server.mongoMessage, /abcde|mongodb\.net|10\.1\.2\.3/, message);
+    }
+    assert.equal(mongoErrorFields(serverSelection('Server selection timed out: cluster0.abcde.mongodb.net')).mongoMessage, undefined);
+    assert.deepEqual(mongoErrorFields(Object.assign(duplicateKey(), { keyPattern: { email: 1 }, keyValue: { email: 'rider@example.test' } })), {
+        kind: 'MongoServerError', mongoCode: 11000, mongoCodeName: 'DuplicateKey', mongoMessage: 'duplicate key', mongoIndexKeys: ['email']
+    });
+});
+
+test('only unavailability maps to 503; duplicate keys map to 409; other database errors are bugs', () => {
+    const response = error => mongoErrorResponse(error)?.status ?? 500;
+    const transient = new MongoServerError({ code: 112, codeName: 'WriteConflict', errmsg: 'write conflict' });
+    transient.addErrorLabel('TransientTransactionError');
+    const cases = [
+        [new MongoNetworkError('connection closed'), 503],
+        [serverSelection('Server selection timed out'), 503],
+        [Object.assign(new mongoose.Error('Operation `sessions.findOne()` buffering timed out after 10000ms')), 503],
+        [new MongoServerError({ code: 91, codeName: 'ShutdownInProgress', errmsg: 'shutting down' }), 503],
+        [new MongoServerError({ code: 10107, codeName: 'NotWritablePrimary', errmsg: 'not primary' }), 503],
+        [transient, 503],
+        [unauthorized(), 503],
+        [duplicateKey(), 409],
+        [new MongoServerError({ code: 2, codeName: 'BadValue', errmsg: 'unknown operator: $foo' }), 500],
+        [new MongoServerError({ code: 121, codeName: 'DocumentValidationFailure', errmsg: 'Document failed validation' }), 500],
+        [new mongoose.Error('Model.findOne() no longer accepts a callback'), 500],
+        [new mongoose.Error.ValidationError(), 500],
+        [new TypeError('boom'), 500]
+    ];
+    for (const [error, status] of cases) assert.equal(response(error), status, `${error.name} ${error.code ?? ''}`);
+});
+
 test('database failures during a request return JSON 503 or 409 and log the mongo code', async t => {
     const mongo = await MongoMemoryServer.create();
     let server;
@@ -100,10 +142,30 @@ test('database failures during a request return JSON 503 or 409 and log the mong
                     const requestId = randomUUID();
                     const response = await getMe(requestId);
                     assert.equal(response.status, 409);
-                    assert.equal(response.body.success, false);
+                    assert.deepEqual(response.body, { success: false, message: 'The request conflicts with existing data', errors: [] });
+                    assert.equal(response.headers.get('x-request-id'), requestId);
+                    assert.equal(response.headers.get('cache-control'), 'no-store');
                     const failure = logged.find(record => record.event === 'db.request_failed' && record.requestId === requestId);
                     assert.equal(failure.mongoCode, 11000);
                     assert.ok(!JSON.stringify(logged).includes('rider@example.test'));
+                } finally {
+                    findOne.mock.restore();
+                }
+            });
+
+            await t.test('a query bug is a 500 with its mongo code logged, not a 503', async () => {
+                const findOne = mock.method(Session, 'findOne', () => Promise.reject(
+                    new MongoServerError({ code: 2, codeName: 'BadValue', errmsg: 'unknown operator: $foo' })));
+                try {
+                    const requestId = randomUUID();
+                    const response = await getMe(requestId);
+                    assert.equal(response.status, 500);
+                    assert.deepEqual(response.body, { success: false, message: 'Internal server error', errors: [] });
+                    assert.equal(response.headers.get('x-request-id'), requestId);
+                    const failure = logged.find(record => record.event === 'http.unhandled_error' && record.requestId === requestId);
+                    assert.deepEqual([failure.level, failure.kind, failure.mongoCode, failure.mongoCodeName],
+                        ['error', 'MongoServerError', 2, 'BadValue']);
+                    assert.ok(!logged.some(record => record.event === 'db.request_failed' && record.requestId === requestId));
                 } finally {
                     findOne.mock.restore();
                 }

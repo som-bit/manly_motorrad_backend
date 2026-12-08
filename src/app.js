@@ -111,14 +111,15 @@ app.use((err, req, res, next) => {
         });
     }
 
-    if (isMongoError(err)) {
-        const { status, message } = mongoErrorResponse(err);
+    const database = mongoErrorResponse(err);
+    if (database) {
+        const { status, message } = database;
         log('error', 'db.request_failed', { status, ...mongoErrorFields(err) });
         res.set('Cache-Control', 'no-store');
         return res.status(status).json({ success: false, message, errors: [] });
     }
 
-    log('error', 'http.unhandled_error', { kind: errorKind(err) });
+    log('error', 'http.unhandled_error', isMongoError(err) ? mongoErrorFields(err) : { kind: errorKind(err) });
     return res.status(500).json({
         success: false,
         message: 'Internal server error',
