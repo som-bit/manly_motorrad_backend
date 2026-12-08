@@ -1,5 +1,4 @@
 import multer from 'multer';
-import { Product } from '../../models/product.models.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
@@ -7,7 +6,7 @@ import { canonicalInstagramUrl, instagramUrlError } from '../../utils/instagram-
 import { log } from '../../utils/logger.js';
 import { decodedImageMime } from '../../utils/image-upload.js';
 import { keyFor } from '../../utils/slug.js';
-import { findOrCreateCategory } from '../../services/category.service.js';
+import { createPublishedProduct, publishedCatalogueImage } from '../../services/catalog/catalogue-publish.service.js';
 
 export { keyFor };
 
@@ -103,33 +102,15 @@ export const publishCatalogueProduct = asyncHandler(async (req, res) => {
     const instagram = instagramFields(body);
     const bytes = req.file?.buffer;
     const mime = await imageType(bytes);
-    if (await Product.exists({ slug })) throw new ApiError(409, 'A product with that name already exists');
-    const category = await findOrCreateCategory(categoryName);
-    try {
-        await Product.create({
-            name, slug, description, category: category._id, price: Number(amount), stock, availability: availability === 'in_stock',
-            publicationState: 'published',
-            publicCatalog: {
-                name, category: category._id, description: description || null, availability, ...instagram,
-                price: amount ? { amount: Number(amount), currency: 'INR' } : null,
-                fitment: { status: model ? 'known' : 'unknown', entries: model ? [{ model, modelName }] : [] },
-                leadTime: minDays === null ? null : { minDays, maxDays },
-                media: [{ url: `/api/catalog/products/${slug}/image`, alt, credit: { name: 'Manly Motorrad' } }]
-            },
-            catalogueImage: { bytes, mime }
-        });
-    } catch (error) {
-        if (error.code === 11000) throw new ApiError(409, 'A product with that name already exists');
-        throw error;
-    }
+    await createPublishedProduct({
+        name, slug, categoryName, description, model, modelName, availability, stock, amount, minDays, maxDays, alt, instagram, image: { bytes, mime }
+    });
     log('info', 'catalog.product_published');
     res.status(201).json(new ApiResponse(201, { slug }, 'Product published'));
 });
 
 export const getCatalogueImage = asyncHandler(async (req, res) => {
-    const product = await Product.findOne({ slug: req.params.slug, publicationState: 'published' })
-        .select('slug +catalogueImage');
-    const image = product?.catalogueImage;
+    const image = await publishedCatalogueImage(req.params.slug);
     if (!image?.bytes) throw new ApiError(404, 'Photo not found');
     res.setHeader('Content-Type', image.mime);
     res.set('X-Content-Type-Options', 'nosniff')

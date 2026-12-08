@@ -8,9 +8,16 @@ const strict = {
         'src/controllers/store-settings.controller.js',
         'src/controllers/owner-coupons.controller.js',
         'src/controllers/owner-inventory.controller.js',
-        'src/controllers/owner-instagram.controller.js'
+        'src/controllers/owner-instagram.controller.js',
+        // catalog
+        'src/controllers/catalog_controllers/catalog.controllers.js',
+        'src/controllers/catalog_controllers/catalog-browse.controller.js',
+        'src/controllers/catalog_controllers/catalog-publish.controller.js',
+        'src/controllers/product_controllers/product.controllers.js',
+        'src/controllers/owner-catalog.controller.js',
+        'src/controllers/owner-products.controller.js'
     ],
-    services: ['src/services/owner/']
+    services: ['src/services/owner/', 'src/services/catalog/']
 };
 
 const anyOf = paths => `^(${paths.map(path => path.replace(/[.]/g, '\\.')).join('|')})`;

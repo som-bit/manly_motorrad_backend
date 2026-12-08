@@ -1,13 +1,13 @@
-import { Product, maxFitmentEntries, productFinishes, productWeaves, skuPattern } from '../models/product.models.js';
+import { Product, maxFitmentEntries, productFinishes, productWeaves, skuPattern } from '../../models/product.models.js';
 import { findOrCreateCategory } from './category.service.js';
-import { ApiError } from '../utils/api_error.js';
-import { canonicalInstagramUrl, instagramUrlError } from '../utils/instagram-url.js';
-import { log } from '../utils/logger.js';
-import { escapeRegex, invalid, text } from '../utils/request-validation.js';
-import { stockProduct, stockProductFields } from '../utils/shelf-inventory.js';
-import { keyFor } from '../utils/slug.js';
-import { recordAudit } from './owner/audit.service.js';
-import { reservedUnits } from './owner/inventory.service.js';
+import { ApiError } from '../../utils/api_error.js';
+import { canonicalInstagramUrl, instagramUrlError } from '../../utils/instagram-url.js';
+import { log } from '../../utils/logger.js';
+import { escapeRegex, invalid, text } from '../../utils/request-validation.js';
+import { stockProduct, stockProductFields } from '../../utils/shelf-inventory.js';
+import { keyFor } from '../../utils/slug.js';
+import { recordAudit } from '../owner/audit.service.js';
+import { reservedUnits } from '../owner/inventory.service.js';
 
 export const publicationStates = ['draft', 'published', 'unpublished', 'archived'];
 const availabilities = ['in_stock', 'out_of_stock', 'made_to_order', 'coming_soon'];

@@ -1,9 +1,9 @@
-import { Collection, maxCollectionProducts } from '../models/collection.model.js';
-import { Product } from '../models/product.models.js';
-import { ApiError } from '../utils/api_error.js';
-import { invalid } from '../utils/request-validation.js';
-import { keyFor } from '../utils/slug.js';
-import { recordAudit } from './owner/audit.service.js';
+import { Collection, maxCollectionProducts } from '../../models/collection.model.js';
+import { Product } from '../../models/product.models.js';
+import { ApiError } from '../../utils/api_error.js';
+import { invalid } from '../../utils/request-validation.js';
+import { keyFor } from '../../utils/slug.js';
+import { recordAudit } from '../owner/audit.service.js';
 
 const iso = date => date?.toISOString() ?? null;
 

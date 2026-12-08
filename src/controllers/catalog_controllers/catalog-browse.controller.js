@@ -1,12 +1,12 @@
-import { listCategories } from '../../services/category.service.js';
-import { getPublicCollection, listPublicCollections } from '../../services/collection.service.js';
-import { publishedProductImage } from '../../services/product-media.service.js';
+import { listCategories } from '../../services/catalog/category.service.js';
+import { getPublicCollection, listPublicCollections } from '../../services/catalog/collection.service.js';
+import { publishedProductImage } from '../../services/catalog/product-media.service.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
 import { productSlug } from '../../utils/customer-validation.js';
 import { invalid, queryKeys } from '../../utils/request-validation.js';
-import { serialize } from './catalog.controllers.js';
+import { serialize } from '../../services/catalog/catalog.service.js';
 
 const respond = (res, data) => res.status(200).json(new ApiResponse(200, data));
 

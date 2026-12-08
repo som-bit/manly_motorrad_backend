@@ -1,11 +1,11 @@
 import multer from 'multer';
-import { createCategory, deleteCategory, listCategories, updateCategory } from '../services/category.service.js';
+import { createCategory, deleteCategory, listCategories, updateCategory } from '../services/catalog/category.service.js';
 import {
     createCollection, deleteCollection, getOwnerCollection, listOwnerCollections, setCollectionProducts, updateCollection
-} from '../services/collection.service.js';
+} from '../services/catalog/collection.service.js';
 import {
     addProductImage, removeProductImage, reorderProductImages, updateProductImage
-} from '../services/product-media.service.js';
+} from '../services/catalog/product-media.service.js';
 import { getOwnerSettings, updateOwnerSettings } from '../services/owner/store-settings.service.js';
 import { ApiError } from '../utils/api_error.js';
 import { ApiResponse } from '../utils/api_response.js';

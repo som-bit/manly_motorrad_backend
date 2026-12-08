@@ -1,7 +1,7 @@
 import {
     archiveProduct, createProduct, editableFields, getProduct, listProducts, ownerProduct, publicationStates,
     setPrice, setPublication, updateProduct
-} from '../services/owner-product.service.js';
+} from '../services/catalog/owner-product.service.js';
 import { lowStockFilter, storeLowStockThreshold } from '../services/owner/inventory.service.js';
 import { ApiError } from '../utils/api_error.js';
 import { ApiResponse } from '../utils/api_response.js';
