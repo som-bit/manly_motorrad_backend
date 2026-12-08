@@ -17,22 +17,22 @@ export async function customerCheckoutOrder(userId, orderId, projection) {
 // the same attempt key resumes the order it created. inputs: validated
 // { addressId, expectedTotalPaise, attemptKey, buyNow, couponCode }.
 // Returns { order, razorpay, created }.
-export function startCheckout(req, inputs) {
+export function startCheckout(userId, inputs) {
     return paymentOperation(async () => {
-        const existing = await existingAttempt(req.user._id, inputs);
+        const existing = await existingAttempt(userId, inputs);
         if (existing) return { ...await resumeCheckout(existing), created: false };
         let reservation, gateway;
         try {
-            await requireNoActiveOrder(req.user._id);
-            await evaluatePaymentQuote(req, inputs);
+            await requireNoActiveOrder(userId);
+            await evaluatePaymentQuote(userId, inputs);
             const duration = reservationDurationMs();
             gateway = await paymentGateway();
             await providerCall(() => gateway.listOrders({ count: 1 }));
-            reservation = await reserveCheckout(req, inputs, duration, gateway.keyId);
+            reservation = await reserveCheckout(userId, inputs, duration, gateway.keyId);
         } catch (error) {
             // Another request with this attempt key may have reserved the cart
             // since the first lookup, including its last available unit.
-            const winner = await existingAttempt(req.user._id, inputs);
+            const winner = await existingAttempt(userId, inputs);
             if (winner) return { ...await resumeCheckout(winner), created: false };
             throw error;
         }

@@ -75,6 +75,5 @@ Model, then service in its domain folder, then controller, route, `docs/openapi.
 
 ## Known limits
 
-- `customer-account.service.js` (`customer`, `changeCustomer` and the address, wishlist and cart functions) and `checkout-quote.service.js` / `checkout-orders.js` (`evaluateCheckout`, `evaluatePaymentQuote`, `reserveCheckout`) take `req` and read `req.user`. Passing the user id instead is a follow-up.
 - `utils/auth-session.js` holds the session cookie helpers; session writes are in `accounts/session.service.js`.
 - Two owner lists read more rows than they return: invoices filtered by date range and custom orders filtered by `balanceDue` (accepted; see "Known limits" in `docs/cleanup-plan.md`).

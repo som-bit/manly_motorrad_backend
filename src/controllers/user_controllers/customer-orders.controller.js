@@ -35,7 +35,7 @@ async function findOwnedOrder(req, projection) {
 export const startPayment = asyncHandler(async (req, res) => {
     const inputs = paymentInputs(req);
     log('debug', 'checkout.payment_started');
-    const result = await startCheckout(req, inputs);
+    const result = await startCheckout(req.user._id, inputs);
     return respond(res, { order: summarizeOrder(result.order), razorpay: result.razorpay }, result.created ? 201 : 200);
 });
 

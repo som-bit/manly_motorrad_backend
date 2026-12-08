@@ -6,8 +6,8 @@ import { cartView, maxLineQuantity, published, requireCartLine } from '../cart/c
 import { log } from '../../utils/logger.js';
 
 // The signed-in customer's account document with the given projection.
-export async function customer(req, projection, session = null) {
-    const user = await User.findOne({ _id: req.user._id, isAdmin: { $ne: true } })
+export async function customer(userId, projection, session = null) {
+    const user = await User.findOne({ _id: userId, isAdmin: { $ne: true } })
         .select(projection).session(session).lean();
     if (!user) throw new ApiError(401, 'Authentication required');
     return user;
@@ -15,9 +15,9 @@ export async function customer(req, projection, session = null) {
 
 // Compare and replace the collection on its owning document. A competing write
 // must re-read the collection and reapply its rules before it can commit.
-async function changeCustomer(req, projection, event, update) {
+async function changeCustomer(userId, projection, event, update) {
     for (let attempt = 0; attempt < 8; attempt++) {
-        const user = await customer(req, projection + ' +customerRevision');
+        const user = await customer(userId, projection + ' +customerRevision');
         const edits = await update(user);
         const saved = await User.findOneAndUpdate({
             _id: user._id, isAdmin: { $ne: true },
@@ -35,8 +35,8 @@ async function changeCustomer(req, projection, event, update) {
 
 // Moves a wishlist product into the cart in one account write. The cart line
 // grows by quantity (capped at 99) and must be purchasable now.
-export async function moveWishlistItemToCart(req, slug, quantity) {
-    const saved = await changeCustomer(req, '+wishlist +cart', 'customer.wishlist_moved_to_cart', async account => {
+export async function moveWishlistItemToCart(userId, slug, quantity) {
+    const saved = await changeCustomer(userId, '+wishlist +cart', 'customer.wishlist_moved_to_cart', async account => {
         const wishlist = account.wishlist ?? [];
         if (!wishlist.includes(slug)) throw new ApiError(404, 'Product is not in the wishlist');
         const cart = (account.cart ?? []).map(line => ({ ...line }));
@@ -53,16 +53,16 @@ export async function moveWishlistItemToCart(req, slug, quantity) {
 const addressProjection = '+savedAddresses +defaultAddressId';
 
 // The first saved address becomes the default.
-export function addAddress(req, values) {
+export function addAddress(userId, values) {
     const _id = new mongoose.Types.ObjectId();
-    return changeCustomer(req, addressProjection, 'customer.address_created', user => ({
+    return changeCustomer(userId, addressProjection, 'customer.address_created', user => ({
         savedAddresses: [...(user.savedAddresses ?? []), { ...values, _id }],
         defaultAddressId: user.defaultAddressId ?? _id
     }));
 }
 
-function changeAddress(req, addressId, event, update) {
-    return changeCustomer(req, addressProjection, event, user => {
+function changeAddress(userId, addressId, event, update) {
+    return changeCustomer(userId, addressProjection, event, user => {
         const addresses = user.savedAddresses ?? [];
         const index = addresses.findIndex(address => String(address._id) === addressId.toLowerCase());
         if (index === -1) throw new ApiError(404, 'Address not found');
@@ -72,16 +72,16 @@ function changeAddress(req, addressId, event, update) {
 
 // readValues() returns the validated changes. It runs once the address is
 // found, so an unknown address answers 404 before any body error.
-export function updateAddress(req, addressId, readValues) {
-    return changeAddress(req, addressId, 'customer.address_updated', (addresses, index) => {
+export function updateAddress(userId, addressId, readValues) {
+    return changeAddress(userId, addressId, 'customer.address_updated', (addresses, index) => {
         addresses[index] = { ...addresses[index], ...readValues() };
         return { savedAddresses: addresses };
     });
 }
 
 // Deleting the default address makes the first remaining one the default.
-export function deleteAddress(req, addressId) {
-    return changeAddress(req, addressId, 'customer.address_deleted', (addresses, index, defaultId) => {
+export function deleteAddress(userId, addressId) {
+    return changeAddress(userId, addressId, 'customer.address_deleted', (addresses, index, defaultId) => {
         const [removed] = addresses.splice(index, 1);
         return {
             savedAddresses: addresses,
@@ -90,16 +90,16 @@ export function deleteAddress(req, addressId) {
     });
 }
 
-export function setDefaultAddress(req, addressId) {
-    return changeAddress(req, addressId, 'customer.address_default_set', (addresses, index) => ({
+export function setDefaultAddress(userId, addressId) {
+    return changeAddress(userId, addressId, 'customer.address_default_set', (addresses, index) => ({
         defaultAddressId: addresses[index]._id
     }));
 }
 
 // Adds a published product to the wishlist (once) or removes it.
-export function changeWishlist(req, slug, add) {
+export function changeWishlist(userId, slug, add) {
     const event = add ? 'customer.wishlist_added' : 'customer.wishlist_removed';
-    return changeCustomer(req, '+wishlist', event, async account => {
+    return changeCustomer(userId, '+wishlist', event, async account => {
         const items = account.wishlist ?? [];
         if (!add) return { wishlist: items.filter(item => item !== slug) };
         if (items.includes(slug)) return { wishlist: items };
@@ -113,8 +113,8 @@ export function changeWishlist(req, slug, add) {
 
 // Sets a cart line's quantity; a new line or a larger quantity must be
 // purchasable now.
-export function setCartQuantity(req, slug, quantity) {
-    return changeCustomer(req, '+cart', 'customer.cart_quantity_set', async account => {
+export function setCartQuantity(userId, slug, quantity) {
+    return changeCustomer(userId, '+cart', 'customer.cart_quantity_set', async account => {
         const cart = account.cart ?? [];
         const index = cart.findIndex(item => item.slug === slug);
         if (index === -1 || quantity > cart[index].quantity) {
@@ -126,8 +126,8 @@ export function setCartQuantity(req, slug, quantity) {
     });
 }
 
-export function removeCartLine(req, slug) {
-    return changeCustomer(req, '+cart', 'customer.cart_item_removed', account => ({
+export function removeCartLine(userId, slug) {
+    return changeCustomer(userId, '+cart', 'customer.cart_item_removed', account => ({
         cart: (account.cart ?? []).filter(item => item.slug !== slug)
     }));
 }

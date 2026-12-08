@@ -6,8 +6,8 @@ import { log } from '../../utils/logger.js';
 import { config } from '../../config.js';
 import { shippingRules, shipsTo } from '../shipping/shipping.service.js';
 
-async function customer(req, projection, session = null) {
-    const user = await User.findOne({ _id: req.user._id, isAdmin: { $ne: true } })
+async function customer(userId, projection, session = null) {
+    const user = await User.findOne({ _id: userId, isAdmin: { $ne: true } })
         .select(projection).session(session).lean();
     if (!user) throw new ApiError(401, 'Authentication required');
     return user;
@@ -93,8 +93,8 @@ export async function quoteLines(cart, pincode, { session = null, adjust = null 
 }
 
 // options.buyNow: { slug, quantity } prices that one line instead of the cart.
-export async function evaluateCheckout(req, addressId, session = null, { buyNow = null, adjust = null } = {}) {
-    const user = await customer(req, '+savedAddresses +cart +customerRevision', session);
+export async function evaluateCheckout(userId, addressId, session = null, { buyNow = null, adjust = null } = {}) {
+    const user = await customer(userId, '+savedAddresses +cart +customerRevision', session);
     const addressKey = addressId.toLowerCase();
     const address = (user.savedAddresses ?? []).find(entry => String(entry._id).toLowerCase() === addressKey);
     if (!address) {

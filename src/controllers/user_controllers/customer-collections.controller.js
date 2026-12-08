@@ -27,11 +27,11 @@ function addressList(user) {
 }
 
 export const listAddresses = asyncHandler(async (req, res) =>
-    ok(res, addressList(await customer(req, addressProjection))));
+    ok(res, addressList(await customer(req.user._id, addressProjection))));
 
 export const createAddress = asyncHandler(async (req, res) => {
     const values = addressValues(body(req, addressKeys, requiredAddressKeys));
-    return ok(res, addressList(await addAddress(req, values)), 201);
+    return ok(res, addressList(await addAddress(req.user._id, values)), 201);
 });
 
 function addressIdParam(req) {
@@ -41,7 +41,7 @@ function addressIdParam(req) {
 }
 
 export const updateAddress = asyncHandler(async (req, res) => {
-    const saved = await changeAddress(req, addressIdParam(req), () => {
+    const saved = await changeAddress(req.user._id, addressIdParam(req), () => {
         const values = addressValues(body(req, addressKeys));
         if (!Object.keys(values).length) invalid('body', 'At least one address field is required');
         return values;
@@ -50,10 +50,10 @@ export const updateAddress = asyncHandler(async (req, res) => {
 });
 
 export const deleteAddress = asyncHandler(async (req, res) =>
-    ok(res, addressList(await removeAddress(req, addressIdParam(req)))));
+    ok(res, addressList(await removeAddress(req.user._id, addressIdParam(req)))));
 
 export const setDefaultAddress = asyncHandler(async (req, res) =>
-    ok(res, addressList(await makeDefaultAddress(req, addressIdParam(req)))));
+    ok(res, addressList(await makeDefaultAddress(req.user._id, addressIdParam(req)))));
 
 async function wishlistData(user) {
     const slugs = user.wishlist ?? [];
@@ -62,11 +62,11 @@ async function wishlistData(user) {
 }
 
 export const getWishlist = asyncHandler(async (req, res) =>
-    ok(res, await wishlistData(await customer(req, '+wishlist'))));
+    ok(res, await wishlistData(await customer(req.user._id, '+wishlist'))));
 
 function wishlistMutation(add) {
     return asyncHandler(async (req, res) =>
-        ok(res, await wishlistData(await changeWishlist(req, productSlug(req.params.slug), add))));
+        ok(res, await wishlistData(await changeWishlist(req.user._id, productSlug(req.params.slug), add))));
 }
 
 export const moveWishlistToCart = asyncHandler(async (req, res) => {
@@ -75,7 +75,7 @@ export const moveWishlistToCart = asyncHandler(async (req, res) => {
     if (hasBody && !req.is('application/json')) throw new ApiError(415, 'Content-Type must be application/json');
     const input = hasBody ? body(req, ['quantity']) : {};
     const quantity = input.quantity === undefined ? 1 : cartQuantity(input.quantity);
-    const { cart, wishlistSlugs } = await moveWishlistItemToCart(req, slug, quantity);
+    const { cart, wishlistSlugs } = await moveWishlistItemToCart(req.user._id, slug, quantity);
     const products = await productIndex(wishlistSlugs);
     return ok(res, { cart, wishlist: { items: wishlistSlugs.map(item => productSummary(item, products.get(item))) } });
 });
@@ -86,7 +86,7 @@ export const removeFromWishlist = wishlistMutation(false);
 const cartData = user => cartView(user.cart ?? []);
 
 export const getCart = asyncHandler(async (req, res) =>
-    ok(res, await cartData(await customer(req, '+cart'))));
+    ok(res, await cartData(await customer(req.user._id, '+cart'))));
 
 // Optional buyNow: { slug, quantity } prices one product instead of the cart.
 export function buyNowInput(value) {
@@ -113,7 +113,7 @@ export const quoteCheckout = asyncHandler(async (req, res) => {
         invalid('addressId', 'Must be an address ID');
     }
     const code = couponCodeInput(couponCode);
-    const { quote } = await evaluateCheckout(req, addressId, null, {
+    const { quote } = await evaluateCheckout(req.user._id, addressId, null, {
         buyNow: buyNowInput(buyNow), adjust: code ? couponAdjuster(code, req.user._id) : null
     });
     return ok(res, quote);
@@ -122,8 +122,8 @@ export const quoteCheckout = asyncHandler(async (req, res) => {
 export const setCartItem = asyncHandler(async (req, res) => {
     const slug = productSlug(req.params.slug);
     const quantity = cartQuantity(body(req, ['quantity']).quantity);
-    return ok(res, await cartData(await setCartQuantity(req, slug, quantity)));
+    return ok(res, await cartData(await setCartQuantity(req.user._id, slug, quantity)));
 });
 
 export const removeCartItem = asyncHandler(async (req, res) =>
-    ok(res, await cartData(await removeCartLine(req, productSlug(req.params.slug)))));
+    ok(res, await cartData(await removeCartLine(req.user._id, productSlug(req.params.slug)))));

@@ -92,9 +92,9 @@ export async function requireNoActiveOrder(user, session = null) {
     if (active) throw checkoutConflict('active_order_conflict', active._id);
 }
 
-export async function evaluatePaymentQuote(req, inputs, session = null) {
-    const adjust = inputs.couponCode ? couponAdjuster(inputs.couponCode, req.user._id) : null;
-    const details = await evaluateCheckout(req, inputs.addressId, session, { buyNow: inputs.buyNow ?? null, adjust });
+export async function evaluatePaymentQuote(userId, inputs, session = null) {
+    const adjust = inputs.couponCode ? couponAdjuster(inputs.couponCode, userId) : null;
+    const details = await evaluateCheckout(userId, inputs.addressId, session, { buyNow: inputs.buyNow ?? null, adjust });
     const { quote, insufficientStock } = details;
     if (quote.status !== 'quoted') {
         throw checkoutConflict(insufficientStock && quote.reason === 'cart_unavailable'
@@ -105,15 +105,15 @@ export async function evaluatePaymentQuote(req, inputs, session = null) {
     return details;
 }
 
-export async function reserveCheckout(req, inputs, durationMs, keyId) {
+export async function reserveCheckout(userId, inputs, durationMs, keyId) {
     await ensureCheckoutIndexes();
-    const user = req.user._id;
+    const user = userId;
     try {
         const result = await checkoutTransaction(async session => {
             const existing = await existingAttempt(user, inputs, session);
             if (existing) return { order: existing, created: false };
             await requireNoActiveOrder(user, session);
-            const { quote, products, items, address, cartRevision } = await evaluatePaymentQuote(req, inputs, session);
+            const { quote, products, items, address, cartRevision } = await evaluatePaymentQuote(userId, inputs, session);
 
             const _id = new mongoose.Types.ObjectId();
             const snapshots = [], movements = [];
