@@ -20,8 +20,8 @@ Branch: `chore/cleanup` (no new branch). Base before execution: `3ecd166`.
 - [x] 0.4 Race-ordering and linked-filter tests
 - [x] 0.5 deleteReview atomic
 - [x] Phase 3 step 2: security High/Med (engines + unhandled rejection, payment rate limits, simple query parser + no urlencoded, CSP + HSTS). helmet not added, by decision.
-- [ ] Phase 3 step 3: index pass
-- [ ] Phase 3 step 4: dead code
+- [x] Phase 3 step 3: index pass. `explain()` on seeded skewed data, not empty collections: no list COLLSCANs, but owner orders by status or fulfillment and refunds by request read far more than they returned. Added two order indexes; replaced the refund `request` index (its `$type` partial filter made it unusable). `tests/query-indexes.test.js` pins the plans. Not changed: invoice `from`/`to` walks newer invoices (sort is `createdAt`, filter is `issuedAt`; fixing it changes the cursor contract); custom-order `balanceDue` reads about 15x rows (small collection). The old `request_1` index stays in Atlas until dropped by hand.
+- [x] Phase 3 step 4: dead code (knip clean except `prettier`). Empty video model, `mongoose-aggregate-paginate-v2`, 31 exports (3 deleted: `listAuditEntries`, `terminalOrder`, `paise`), 8 stale docs, `openapi:build` and `owner:provision:staging` scripts, `knip.json`, `main` field. `mongodb` devDependency not needed: the test already uses `mongoose.mongo`. **Open:** `.prettierrc`: no config fits (99 of 109 `src` files differ even with single quotes, 4 spaces, width 130), so fixing it does not make `--check` useful; remove prettier and the config instead? **Open:** README does not exist (decision 4 said to document the staging script there); it is documented in `docs/owner-workshop.md`.
 - [ ] Phase 3 step 5: dep-cruiser + config
 - [ ] Phase 3 step 6: state machines
 - [ ] Phase 3 step 7: layer moves
