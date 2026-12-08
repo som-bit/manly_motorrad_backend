@@ -38,7 +38,6 @@
     "express": "^4.22.3",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.24.11",
-    "mongoose-aggregate-paginate-v2": "^1.0.7",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.1",
     "razorpay": "^2.9.8",
