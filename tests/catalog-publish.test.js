@@ -122,7 +122,7 @@ test('owner multipart publish through public list, detail, and photo with dispos
                 () => Response.json({ html: 'x'.repeat(64 * 1024) }),
                 () => ({ ok: true, headers: new Headers({ 'content-length': String(64 * 1024 + 1) }),
                     body: declaredBody }),
-                (_url, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+                (_url, { signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
             ];
             const unavailable = 'https://www.instagram.com/p/Unavailable/';
             for (const failure of failures) {

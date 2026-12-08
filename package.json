@@ -19,7 +19,8 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "openapi:build": "node scripts/openapi/merge.js",
-    "arch": "depcruise src --config .dependency-cruiser.cjs"
+    "arch": "depcruise src --config .dependency-cruiser.cjs",
+    "lint": "eslint src tests scripts"
   },
   "keywords": [
     "motorcycle",
@@ -31,6 +32,8 @@
   "license": "ISC",
   "devDependencies": {
     "dependency-cruiser": "^18.9.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-promise": "^7.3.0",
     "mongodb-memory-server": "^11.4.0"
   },
   "dependencies": {

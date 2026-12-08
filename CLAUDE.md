@@ -14,9 +14,10 @@ npm test                             # all tests (tests/*.test.js)
 node --test tests/checkout-orders.test.js   # one file: run this while iterating
 node --test --test-name-pattern="refund" tests/custom-orders.test.js
 npm run arch                         # layer rules (dependency-cruiser); must exit 0
+npm run lint                         # promise rules (eslint-plugin-promise); must exit 0
 node --check src/path/file.js        # quick syntax check
 ```
-Run the one relevant test file while iterating. Run `npm test` and `npm run arch` once before saying a task is done.
+Run the one relevant test file while iterating. Run `npm test`, `npm run arch` and `npm run lint` once before saying a task is done.
 
 ## Architecture (3 layers, one direction)
 ```

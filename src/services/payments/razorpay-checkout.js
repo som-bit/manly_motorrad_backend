@@ -24,7 +24,7 @@ export async function providerCall(call) {
     let timer;
     const timedOut = paymentUnavailable();
     try {
-        const timeout = new Promise((_, reject) => {
+        const timeout = new Promise((_resolve, reject) => {
             timer = setTimeout(() => reject(timedOut), 10_000);
             timer.unref();
         });
