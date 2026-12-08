@@ -1,13 +1,11 @@
-import { Enquiry } from '../models/enquiry.model.js';
 import { ApiError } from './api_error.js';
 import { log } from './logger.js';
+import { expireOverdueQuotes } from '../services/custom-orders/enquiry.state.js';
 
 // Quotes expire lazily: every read or decision first marks the enquiry's
 // overdue sent quote as expired. One update per call, scoped by filter.
 export async function expireQuotes(filter, now = new Date()) {
-    const result = await Enquiry.updateMany(
-        { ...filter, status: 'quoted', quotes: { $elemMatch: { status: 'sent', validUntil: { $lte: now } } } },
-        { $set: { status: 'expired', 'quotes.$.status': 'expired' } });
+    const result = await expireOverdueQuotes(filter, now);
     if (result.modifiedCount) log('debug', 'enquiry.quotes_expired', { count: result.modifiedCount });
 }
 

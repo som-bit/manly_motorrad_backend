@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import multer from 'multer';
-import { Enquiry, enquiryFinishes, maxEnquiryPhotos, openEnquiryStatuses } from '../../models/enquiry.model.js';
+import { Enquiry, enquiryFinishes, maxEnquiryPhotos } from '../../models/enquiry.model.js';
 import { EnquiryPhoto } from '../../models/enquiry-photo.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
@@ -8,6 +8,7 @@ import { asyncHandler } from '../../utils/async_handler.js';
 import { cursorFilter, cursorPage, newestFirst, pageLimit } from '../../utils/cursor-page.js';
 import { customerEnquiry } from '../../utils/enquiry-projections.js';
 import { expireQuotes, quoteConflict } from '../../utils/enquiry-quotes.js';
+import { enquiryLifecycle } from '../../services/custom-orders/enquiry.state.js';
 import { User } from '../../models/user.model.js';
 import { customerCustomOrder } from '../../utils/custom-order-projections.js';
 import { ensureCustomOrder } from '../../utils/custom-orders.js';
@@ -135,9 +136,7 @@ export const withdrawEnquiry = asyncHandler(async (req, res) => {
     requireBodyless(req);
     const filter = { _id: enquiryId(req), user: req.user._id };
     await expireQuotes(filter);
-    const saved = await Enquiry.findOneAndUpdate({ ...filter, status: { $in: openEnquiryStatuses } },
-        { $set: { status: 'withdrawn', 'quotes.$[live].status': 'canceled' } },
-        { new: true, arrayFilters: [{ 'live.status': 'sent' }] }).lean();
+    const saved = await enquiryLifecycle.transition(filter, 'withdrawn', { anyFrom: true, match: { user: req.user._id } });
     if (saved) {
         log('info', 'enquiry.withdrawn');
         return respond(res, { enquiry: customerEnquiry(saved) });
@@ -160,12 +159,10 @@ async function decideQuote(req, decision, fields, alreadyDone) {
     const qid = quoteId(req);
     const now = new Date();
     await expireQuotes({ _id: id, user: req.user._id }, now);
-    const set = { status: decision, 'quotes.$.status': decision, 'quotes.$.decidedAt': now };
-    for (const [key, value] of Object.entries(fields)) set[`quotes.$.${key}`] = value;
-    const saved = await Enquiry.findOneAndUpdate({
-        _id: id, user: req.user._id, status: 'quoted',
-        quotes: { $elemMatch: { _id: qid, status: 'sent', validUntil: { $gt: now } } }
-    }, { $set: set }, { new: true, runValidators: true }).lean();
+    const saved = await enquiryLifecycle.transition({ _id: id }, decision, {
+        anyFrom: true, decidedAt: now, quoteFields: fields,
+        match: { user: req.user._id, quotes: { $elemMatch: { _id: qid, status: 'sent', validUntil: { $gt: now } } } }
+    });
     if (saved) {
         log('info', `enquiry.quote_${decision}`);
         return saved;

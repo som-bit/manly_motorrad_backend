@@ -5,6 +5,7 @@ import { asyncHandler } from '../utils/async_handler.js';
 import { cursorFilter, cursorPage, newestFirst, pageLimit } from '../utils/cursor-page.js';
 import { ownerEnquiry, ownerEnquirySummary } from '../utils/enquiry-projections.js';
 import { enquiryConflict, expireQuotes } from '../utils/enquiry-quotes.js';
+import { enquiryLifecycle } from '../services/custom-orders/enquiry.state.js';
 import { log } from '../utils/logger.js';
 import { body, invalid, parseTimestamp, text } from '../utils/request-validation.js';
 import { sendEnquiryPhoto } from './user_controllers/customer-enquiries.controller.js';
@@ -74,9 +75,9 @@ export const closeOwnerEnquiry = asyncHandler(async (req, res) => {
     const id = enquiryId(req);
     const reason = text(body(req, ['reason'], ['reason']).reason, 'reason', 500);
     await expireQuotes({ _id: id });
-    const saved = await withCustomer(Enquiry.findOneAndUpdate({ _id: id, status: { $in: openEnquiryStatuses } },
-        { $set: { status: 'closed', closedReason: reason, 'quotes.$[live].status': 'canceled' } },
-        { new: true, runValidators: true, arrayFilters: [{ 'live.status': 'sent' }] }), true);
+    const saved = await enquiryLifecycle.transition({ _id: id }, 'closed', {
+        anyFrom: true, closedReason: reason, read: query => withCustomer(query, true)
+    });
     if (saved) {
         log('debug', 'owner.enquiry_closed');
         return respond(res, { enquiry: ownerEnquiry(saved) });
@@ -136,9 +137,9 @@ export const createOwnerQuote = asyncHandler(async (req, res) => {
     if (current.quotes.length >= maxQuotes) throw conflict('quotes_full', `An enquiry holds at most ${maxQuotes} quotes`);
     const quotes = current.quotes.map(earlier => earlier.status === 'sent' ? { ...earlier, status: 'superseded' } : earlier);
     // Any concurrent decision, expiry or quote changes the status or the count.
-    const saved = await withCustomer(Enquiry.findOneAndUpdate(
-        { _id: id, status: current.status, quotes: { $size: current.quotes.length } },
-        { $set: { status: 'quoted', quotes: [...quotes, quote] } }, { new: true, runValidators: true }), true);
+    const saved = await enquiryLifecycle.transition(current, 'quoted', {
+        match: { quotes: { $size: current.quotes.length } }, quotes: [...quotes, quote], read: query => withCustomer(query, true)
+    });
     if (!saved) throw conflict('enquiry_changed', 'The enquiry changed; reload it and try again');
     log('info', 'owner.enquiry_quoted', { quoteCount: saved.quotes.length, defaultAdvance: req.body.advancePaise === undefined });
     return respond(res, { enquiry: ownerEnquiry(saved) }, 201);
