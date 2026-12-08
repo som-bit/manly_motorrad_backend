@@ -7,7 +7,6 @@
       "Bash(npm run test:*)",
       "Bash(node --test *)",
       "Bash(node --check *)",
-      "Bash(npx prettier --check *)",
       "Bash(git status)",
       "Bash(git diff *)",
       "Bash(git log *)",

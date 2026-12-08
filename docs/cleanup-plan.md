@@ -15,7 +15,7 @@ Branch: `chore/cleanup` (no new branch). Base before execution: `3ecd166`.
 8. `listAuditEntries` stays deleted; an audit endpoint is added later if needed.
 9. The old refund `request_1` index is dropped by hand (see Manual steps for owner).
 10. Invoice `from`/`to` list efficiency is left as is (see Known limits).
-11. `.prettierrc` and `prettier`: still open, no answer yet. Unchanged.
+11. `.prettierrc` and `prettier`: removed (prettier, `.prettierrc`, `.prettierignore`); no formatter.
 
 ## Progress log (resume from the first unchecked item)
 

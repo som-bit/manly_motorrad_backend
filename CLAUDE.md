@@ -15,7 +15,6 @@ node --test tests/checkout-orders.test.js   # one file: run this while iterating
 node --test --test-name-pattern="refund" tests/custom-orders.test.js
 npm run arch                         # layer rules (dependency-cruiser); must exit 0
 node --check src/path/file.js        # quick syntax check
-npx prettier --check <file>          # check only; see Style
 ```
 Run the one relevant test file while iterating. Run `npm test` and `npm run arch` once before saying a task is done.
 
@@ -65,7 +64,7 @@ New files: kebab-case, suffix by layer (`custom-order.service.js`, `owner-orders
 - Errors: `throw new ApiError(status, message)`; the global handler shapes the response. No stack traces to clients.
 
 ## Style
-Match the surrounding file: ESM imports with `.js` extension, single quotes, 4-space indent. The `.prettierrc` (double quotes, 2 spaces) does not match the code, so never run `prettier --write` on whole files or folders; it rewrites every line.
+Match the surrounding file: ESM imports with `.js` extension, single quotes, 4-space indent. There is no formatter; keep diffs to the lines you change.
 
 ## Security
 - Secrets only in `.env*` (all gitignored). Never read, print, commit or paste `.env`, `.env.atlas.local` or their values.
