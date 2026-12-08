@@ -1,0 +1,263 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac, randomUUID } from 'node:crypto';
+import { Categories } from '../src/models/categories.model.js';
+import { Coupon } from '../src/models/coupon.model.js';
+import { Order } from '../src/models/orders.model.js';
+import { Product } from '../src/models/product.models.js';
+import { StockMovement } from '../src/models/stock-movement.model.js';
+import { User } from '../src/models/user.model.js';
+import { sweepExpiredReservations } from '../src/utils/checkout-expiration.js';
+import { password, testEnv, withApi } from './helpers/harness.js';
+
+async function withRecoveryCheckout(name, run, stock = 3) {
+    await withApi(name, { replSet: true }, async ctx => {
+        const { request } = ctx;
+        const category = await Categories.create({ name: 'Recovery fixtures' });
+        const product = await Product.create({
+            name: 'Recovery panel', slug: 'recovery-panel', category: category._id, price: 1000, stock,
+            publicationState: 'published',
+            publicCatalog: { name: 'Recovery panel', category: category._id, availability: 'in_stock', price: { amount: 1000, currency: 'INR' } }
+        });
+        const coupon = await Coupon.create({ code: 'RECOVERY', kind: 'fixed', value: 1000, usageLimit: 2, perCustomerLimit: 2 });
+        const setCart = (cookie, quantity) => request('/api/users/me/cart/recovery-panel', { method: 'PUT', cookie, body: { quantity } });
+
+        async function reserve(cookie) {
+            const address = await request('/api/users/me/addresses', { method: 'POST', cookie, body: {
+                recipientName: 'Test Rider', phone: '9876543210', addressLine1: '1 Test Street', locality: 'Test Locality',
+                cityOrDistrict: 'Bengaluru', stateOrUnionTerritory: 'Karnataka', pincode: '560001'
+            } });
+            assert.equal(address.status, 201);
+            assert.equal((await setCart(cookie, 1)).status, 200);
+            const checkout = await request('/api/users/me/checkout/payment', { method: 'POST', cookie, body: {
+                addressId: address.body.data.addresses[0].id, expectedTotalPaise: 104000,
+                attemptKey: randomUUID(), couponCode: coupon.code
+            } });
+            assert.equal(checkout.status, 201, checkout.body?.errors?.[0]?.code);
+            return checkout.body.data;
+        }
+
+        const inventory = async () => ({
+            stock: (await Product.findById(product._id).lean()).stock,
+            couponUses: (await Coupon.findById(coupon._id).lean()).usedCount
+        });
+        await run({ ...ctx, reserve, setCart, inventory });
+    });
+}
+
+function verify(request, cookie, checkout, payment) {
+    const razorpayOrderId = checkout.razorpay.razorpayOrderId;
+    return request(`/api/users/me/orders/${checkout.order.id}/verify`, {
+        method: 'POST', cookie, body: {
+            razorpayOrderId, razorpayPaymentId: payment.id,
+            razorpaySignature: createHmac('sha256', testEnv.RAZORPAY_KEY_SECRET)
+                .update(`${razorpayOrderId}|${payment.id}`).digest('hex')
+        }
+    });
+}
+
+function captureWebhook(request, payment) {
+    const body = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: payment } } });
+    return request('/api/webhooks/razorpay', { method: 'POST', csrf: false, body, headers: {
+        'Content-Type': 'application/json', 'X-Razorpay-Event-Id': randomUUID(),
+        'X-Razorpay-Signature': createHmac('sha256', testEnv.RAZORPAY_WEBHOOK_SECRET).update(body).digest('hex')
+    } });
+}
+
+async function expireOrder(id) {
+    const past = new Date(Date.now() - 60_000);
+    const stored = await Order.findById(id).select('_id').lean();
+    const result = await Order.collection.updateOne({ _id: stored._id }, { $set: { expiresAt: past, nextSweepAt: past } });
+    assert.equal(result.modifiedCount, 1);
+}
+
+async function assertPaidInBothLists(request, customerCookie, ownerCookie, id) {
+    for (const [path, cookie] of [['/api/users/me/orders', customerCookie], ['/api/owner/orders?status=paid', ownerCookie]]) {
+        const response = await request(path, { cookie });
+        assert.equal(response.status, 200);
+        assert.equal(response.body.data.orders.find(order => order.id === id)?.status, 'paid');
+    }
+}
+
+test('expiry sweep recovers a captured checkout and releases an unpaid checkout exactly once', async t => {
+    await withRecoveryCheckout('recovery', async ({ request, login, customerCookie, ownerCookie, razorpay, reserve, inventory }) => {
+        await User.create({ username: 'unpaid-rider', fullname: 'Test Rider', email: 'unpaid@example.test', password });
+        const unpaidCookie = await login('unpaid-rider');
+        const processing = await reserve(customerCookie);
+        const unpaid = await reserve(unpaidCookie);
+        const providerOrderId = processing.razorpay.razorpayOrderId;
+        const payment = razorpay.pay(providerOrderId, 'authorized');
+        const verified = await verify(request, customerCookie, processing, payment);
+        assert.equal(verified.status, 200);
+        assert.equal(verified.body.data.order.status, 'payment_processing');
+
+        async function orderState(id) {
+            const order = await Order.findById(id).lean();
+            const movements = await StockMovement.find({ refType: 'order', refId: id }).lean();
+            return {
+                status: order.status, reservation: order.reservationState, revision: order.paymentRevision,
+                paid: order.isPaid && order.paidAt instanceof Date,
+                movements: movements.map(({ reason, delta }) => ({ reason, delta })).sort((a, b) => a.delta - b.delta)
+            };
+        }
+
+        async function snapshot() {
+            return {
+                processing: await orderState(processing.order.id), unpaid: await orderState(unpaid.order.id),
+                ...await inventory()
+            };
+        }
+
+        const before = await snapshot();
+        const reserved = [{ reason: 'order_reserved', delta: -1 }];
+        assert.deepEqual([before.processing.status, before.unpaid.status], ['payment_processing', 'pending_payment']);
+        for (const order of [before.processing, before.unpaid]) {
+            assert.equal(order.reservation, 'reserved');
+            assert.equal(order.paid, false);
+            assert.deepEqual(order.movements, reserved);
+        }
+        assert.deepEqual([before.stock, before.couponUses], [1, 2]);
+
+        await expireOrder(processing.order.id);
+        await expireOrder(unpaid.order.id);
+        // The fake stores this object by reference. Razorpay now reports capture without another callback.
+        payment.status = 'captured';
+        const { items } = await razorpay.orders.fetchPayments(providerOrderId);
+        assert.ok(items.some(item => item.id === payment.id && item.order_id === providerOrderId &&
+            item.status === 'captured' && item.amount === processing.order.totalPaise && item.currency === processing.order.currency));
+        await sweepExpiredReservations();
+        const firstSweep = await snapshot();
+        razorpay.pay(unpaid.razorpay.razorpayOrderId, 'captured');
+        await sweepExpiredReservations();
+        const secondSweep = await snapshot();
+
+        t.diagnostic(`Before sweep ${JSON.stringify(before)}`);
+        t.diagnostic(`After first sweep ${JSON.stringify(firstSweep)}`);
+        t.diagnostic(`After second sweep ${JSON.stringify(secondSweep)}`);
+
+        await t.test('ordinary unpaid expiry releases one stock unit and one coupon use', () => {
+            const expected = {
+                status: 'canceled', reservation: 'released', revision: before.unpaid.revision + 1, paid: false,
+                movements: [...reserved, { reason: 'order_released', delta: 1 }]
+            };
+            for (const state of [firstSweep, secondSweep]) {
+                assert.deepEqual(state.unpaid, expected);
+                assert.deepEqual([state.stock, state.couponUses], [2, 1]);
+            }
+        });
+
+        await t.test('matching capture settles the processing order once and retains its stock and coupon use', async () => {
+            const expected = {
+                status: 'paid', reservation: 'consumed', revision: before.processing.revision + 1, paid: true,
+                movements: reserved
+            };
+            for (const state of [firstSweep, secondSweep]) {
+                assert.deepEqual(state.processing, expected);
+                assert.deepEqual([state.stock, state.couponUses], [2, 1]);
+            }
+            await assertPaidInBothLists(request, customerCookie, ownerCookie, processing.order.id);
+            assert.deepEqual((await request('/api/users/me/cart', { cookie: customerCookie })).body.data.items, []);
+        });
+    });
+});
+
+test('expiry sweep retries unresolved payments and settles once when callbacks race it', async t => {
+    await withRecoveryCheckout('recovery-race', async ({ request, customerCookie, ownerCookie, razorpay, reserve, setCart, inventory }) => {
+        const fetchPayments = razorpay.orders.fetchPayments;
+        const fetchPayment = razorpay.payments.fetch;
+        for (const callback of ['verify', 'webhook']) {
+            await t.test(`sweep racing ${callback} settles once`, async race => {
+                const checkout = await reserve(customerCookie);
+                const { id } = checkout.order;
+                const payment = razorpay.pay(checkout.razorpay.razorpayOrderId, 'authorized');
+                const authorized = await verify(request, customerCookie, checkout, payment);
+                assert.equal(authorized.status, 200);
+                assert.equal(authorized.body.data.order.status, 'payment_processing');
+                const before = await Order.findById(id).lean();
+                const reservedInventory = await inventory();
+                await expireOrder(id);
+
+                if (callback === 'verify') {
+                    await race.test('authorization, unavailable provider and mismatched capture keep the lease retryable', async () => {
+                        const amount = payment.amount;
+                        for (const observation of ['authorized', 'unavailable', 'mismatch']) {
+                            await expireOrder(id);
+                            if (observation === 'unavailable') razorpay.orders.fetchPayments = async () => { throw new Error('Fake unavailable'); };
+                            if (observation === 'mismatch') Object.assign(payment, { status: 'captured', amount: amount - 1 });
+                            try {
+                                await sweepExpiredReservations();
+                            } finally {
+                                razorpay.orders.fetchPayments = fetchPayments;
+                            }
+                            const current = await Order.findById(id).lean();
+                            assert.deepEqual([current.status, current.reservationState, current.paymentRevision],
+                                ['payment_processing', 'reserved', before.paymentRevision], observation);
+                            assert.ok(current.nextSweepAt > new Date(), observation);
+                            assert.deepEqual(await inventory(), reservedInventory, observation);
+                        }
+                        payment.amount = amount;
+                    });
+                    await expireOrder(id);
+                } else {
+                    assert.equal((await setCart(customerCookie, 2)).status, 200);
+                }
+                payment.status = 'captured';
+
+                const workerReading = Promise.withResolvers();
+                const releaseWorker = Promise.withResolvers();
+                const callbackReading = Promise.withResolvers();
+                const releaseCallback = Promise.withResolvers();
+                razorpay.orders.fetchPayments = async orderId => {
+                    workerReading.resolve();
+                    await releaseWorker.promise;
+                    return fetchPayments(orderId);
+                };
+                if (callback === 'webhook') {
+                    razorpay.payments.fetch = async paymentId => {
+                        callbackReading.resolve();
+                        await releaseCallback.promise;
+                        return fetchPayment(paymentId);
+                    };
+                }
+                const sweep = sweepExpiredReservations();
+                let completion;
+                try {
+                    await Promise.race([workerReading.promise, sweep.then(() => assert.fail('worker did not check payment'))]);
+                    if (callback === 'verify') {
+                        completion = verify(request, customerCookie, checkout, payment);
+                    } else {
+                        completion = captureWebhook(request, payment);
+                        await Promise.race([callbackReading.promise, completion.then(() => assert.fail('webhook did not check payment'))]);
+                        releaseWorker.resolve();
+                        await sweep;
+                        assert.equal((await Order.findById(id).lean()).status, 'paid');
+                        releaseCallback.resolve();
+                    }
+                    const response = await completion;
+                    assert.equal(response.status, 200);
+                    if (callback === 'verify') assert.equal(response.body.data.order.status, 'paid');
+                    else assert.deepEqual(response.body.data, { received: true });
+                } finally {
+                    releaseWorker.resolve();
+                    releaseCallback.resolve();
+                    await Promise.allSettled([sweep, completion]);
+                    razorpay.orders.fetchPayments = fetchPayments;
+                    razorpay.payments.fetch = fetchPayment;
+                }
+                await sweep;
+
+                const settled = await Order.findById(id).lean();
+                assert.deepEqual([settled.status, settled.reservationState, settled.paymentRevision, settled.payment.razorpayPaymentId],
+                    ['paid', 'consumed', before.paymentRevision + 1, payment.id]);
+                assert.deepEqual(await inventory(), reservedInventory);
+                const movements = await StockMovement.find({ refType: 'order', refId: id }).lean();
+                assert.deepEqual(movements.map(({ reason, delta }) => [reason, delta]), [['order_reserved', -1]]);
+                await assertPaidInBothLists(request, customerCookie, ownerCookie, id);
+                const cart = await request('/api/users/me/cart', { cookie: customerCookie });
+                assert.equal(cart.status, 200);
+                assert.deepEqual(cart.body.data.items.map(({ product, quantity }) => [product.slug, quantity]),
+                    callback === 'verify' ? [] : [['recovery-panel', 2]]);
+            });
+        }
+    }, 4);
+});
