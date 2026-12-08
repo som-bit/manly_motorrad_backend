@@ -14,6 +14,9 @@ const refundSchema = new Schema({
     amountPaise: { type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true },
     method: { type: String, enum: refundMethods, required: true, immutable: true },
     status: { type: String, enum: refundStatuses, required: true },
+    // Counts changes; each one is a compare-and-set on it. Refunds stored before
+    // it existed have none and are matched as null.
+    revision: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
     reference: { type: String, trim: true, maxlength: 100, default: null },
     note: { type: String, trim: true, maxlength: 1000, default: null },
     processedAt: { type: Date, default: null }
