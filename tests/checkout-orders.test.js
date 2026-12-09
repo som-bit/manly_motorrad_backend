@@ -9,6 +9,7 @@ import { Categories } from '../src/models/categories.model.js';
 import { Order } from '../src/models/orders.model.js';
 import { PaymentEvent } from '../src/models/payment-event.model.js';
 import { Product } from '../src/models/product.models.js';
+import { Notification } from '../src/models/notification.model.js';
 import { User } from '../src/models/user.model.js';
 import { setRazorpayClientForTests } from '../src/services/payments/providers/razorpay.provider.js';
 import { sweepExpiredReservations } from '../src/services/checkout/checkout-expiration.js';
@@ -332,6 +333,15 @@ test('checkout, Razorpay payment, order history and owner fulfillment', async t 
             assert.deepEqual(visible.body.data.order.fulfillment,
                 { ...shipped.body.data.order.fulfillment, carrier: 'Fixture Couriers', trackingNumber: 'FX123' });
             assert.equal(visible.body.data.order.fulfillment.status, 'shipped');
+        });
+
+        await t.test('state changes queued their emails', async () => {
+            const events = await Notification.distinct('event');
+            for (const event of ['order.paid', 'order.shipped']) assert.ok(events.includes(event), `${event} was queued`);
+            const shipped = await Notification.findOne({ event: 'order.shipped' }).lean();
+            assert.deepEqual([shipped.data.carrier, shipped.data.trackingNumber], ['Fixture Couriers', 'FX123']);
+            assert.equal(await Notification.countDocuments({ event: 'order.paid', 'recipient.kind': 'owner' }) > 0, true, 'the owner hears about a new paid order');
+            assert.equal(JSON.stringify(await Notification.find().lean()).includes('@'), false, 'the outbox stores no addresses');
         });
 
         await t.test('logs carry no secrets, identifiers or personal data', () => {

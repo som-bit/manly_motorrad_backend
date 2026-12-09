@@ -4,18 +4,19 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import sharp from 'sharp';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { app } from '../src/app.js';
 import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { Enquiry } from '../src/models/enquiry.model.js';
 import { EnquiryPhoto } from '../src/models/enquiry-photo.model.js';
+import { Notification } from '../src/models/notification.model.js';
 import { User } from '../src/models/user.model.js';
 import { provisionOwner } from '../scripts/provision-owner.js';
 
 const image = format => sharp({ create: { width: 8, height: 8, channels: 3, background: '#335577' } })[format]().toBuffer();
 
 test('custom-order enquiries: customer submission, photos, owner inbox and notes', async t => {
-    const mongo = await MongoMemoryServer.create();
+    const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
     const keys = ['STOREFRONT_ORIGINS', 'NODE_ENV', 'MANLY_DEBUG', 'MANLY_LOG_FORMAT'];
     const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
     const logged = [];
@@ -253,6 +254,12 @@ test('custom-order enquiries: customer submission, photos, owner inbox and notes
             const limited = await submit(valid);
             assert.equal(limited.status, 429);
             assert.ok(Number(limited.headers.get('retry-after')) > 0);
+        });
+
+        await subtest('state changes queued their emails', async () => {
+            const events = await Notification.distinct('event');
+            for (const event of ['enquiry.submitted']) assert.ok(events.includes(event), `${event} was queued`);
+            assert.equal(JSON.stringify(await Notification.find().lean()).includes('@'), false, 'the outbox stores no addresses');
         });
 
         await subtest('logs carry no enquiry details, contacts or identifiers', () => {

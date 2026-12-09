@@ -8,6 +8,7 @@ import { errorKind, log } from '../../utils/logger.js';
 import { ensureCustomOrder } from './custom-orders.js';
 import { enquiryConflict, expireQuotes, quoteConflict } from './enquiry-quotes.js';
 import { enquiryLifecycle } from './enquiry.state.js';
+import { queueNotifications, shortRef } from '../notifications/notification.service.js';
 
 export { enquiryFinishes, enquiryStatuses, maxEnquiryPhotos, quoteLimits } from '../../models/enquiry.model.js';
 
@@ -19,7 +20,11 @@ export async function createEnquiry(userId, values, photos) {
     if (documents.length) await EnquiryPhoto.insertMany(documents);
     let enquiry;
     try {
-        enquiry = await Enquiry.create({ _id, user: userId, ...values, photoIds: documents.map(photo => photo._id) });
+        enquiry = await mongoose.connection.transaction(async session => {
+            const [created] = await Enquiry.create([{ _id, user: userId, ...values, photoIds: documents.map(photo => photo._id) }], { session });
+            await queueNotifications('enquiry.submitted', { sourceId: _id, user: userId, data: { enquiryRef: shortRef(_id), linkId: String(_id) } }, session);
+            return created;
+        });
     } catch (error) {
         if (documents.length) await EnquiryPhoto.deleteMany({ enquiry: _id }).catch(cleanup =>
             log('warn', 'enquiry.photo_cleanup_failed', { kind: errorKind(cleanup) }));
@@ -74,9 +79,17 @@ export async function withdrawEnquiry(userId, id) {
 async function decideQuote(userId, id, quoteId, decision, fields, alreadyDone) {
     const now = new Date();
     await expireQuotes({ _id: id, user: userId }, now);
-    const saved = await enquiryLifecycle.transition({ _id: id }, decision, {
-        anyFrom: true, decidedAt: now, quoteFields: fields,
-        match: { user: userId, quotes: { $elemMatch: { _id: quoteId, status: 'sent', validUntil: { $gt: now } } } }
+    const saved = await mongoose.connection.transaction(async session => {
+        const result = await enquiryLifecycle.transition({ _id: id }, decision, {
+            anyFrom: true, decidedAt: now, quoteFields: fields, session,
+            match: { user: userId, quotes: { $elemMatch: { _id: quoteId, status: 'sent', validUntil: { $gt: now } } } }
+        });
+        if (result) {
+            await queueNotifications(`quote.${decision === 'accepted' ? 'accepted' : 'declined'}`, {
+                sourceId: quoteId, user: userId, data: { enquiryRef: shortRef(id), linkId: String(id) }
+            }, session);
+        }
+        return result;
     });
     if (saved) {
         log('info', `enquiry.quote_${decision}`);
@@ -154,6 +167,17 @@ export async function closeEnquiry(id, reason) {
     throw enquiryConflict('enquiry_not_open', 'This enquiry can no longer be closed');
 }
 
+function queueQuoteSent(enquiry, session) {
+    const sent = enquiry.quotes.at(-1);
+    return queueNotifications('quote.sent', {
+        sourceId: sent._id, user: enquiry.user,
+        data: {
+            enquiryRef: shortRef(enquiry._id), linkId: String(enquiry._id), pricePaise: sent.pricePaise, advancePaise: sent.advancePaise, balancePaise: sent.balancePaise,
+            leadMinDays: sent.leadTime.minDays, leadMaxDays: sent.leadTime.maxDays, validUntil: sent.validUntil.toISOString()
+        }
+    }, session);
+}
+
 // Sends a new quote; a still-open earlier quote is superseded. Allowed until
 // the enquiry is accepted, withdrawn or closed. quote: validated, status sent.
 export async function sendQuote(id, quote, now) {
@@ -164,8 +188,13 @@ export async function sendQuote(id, quote, now) {
     if (current.quotes.length >= maxQuotes) throw enquiryConflict('quotes_full', `An enquiry holds at most ${maxQuotes} quotes`);
     const quotes = current.quotes.map(earlier => earlier.status === 'sent' ? { ...earlier, status: 'superseded' } : earlier);
     // Any concurrent decision, expiry or quote changes the status or the count.
-    const saved = await enquiryLifecycle.transition(current, 'quoted', {
-        match: { quotes: { $size: current.quotes.length } }, quotes: [...quotes, quote], read: query => withCustomer(query, true)
+    const saved = await mongoose.connection.transaction(async session => {
+        const result = await enquiryLifecycle.transition(current, 'quoted', {
+            match: { quotes: { $size: current.quotes.length } }, quotes: [...quotes, quote], session,
+            read: query => withCustomer(query, true)
+        });
+        if (result) await queueQuoteSent(result, session);
+        return result;
     });
     if (!saved) throw enquiryConflict('enquiry_changed', 'The enquiry changed; reload it and try again');
     return saved;

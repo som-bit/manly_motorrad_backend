@@ -131,3 +131,6 @@ dist
 
 # Generated images and screenshots
 generated_images/
+
+# Local notification outbox (NOTIFY_EMAIL_MODE=local)
+tmp/

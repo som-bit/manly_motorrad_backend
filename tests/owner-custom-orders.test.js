@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createHmac, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { app } from '../src/app.js';
 import { AuditLog } from '../src/models/audit-log.model.js';
 import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { CustomOrder } from '../src/models/custom-order.model.js';
 import { Enquiry } from '../src/models/enquiry.model.js';
 import { PaymentEvent } from '../src/models/payment-event.model.js';
+import { Notification } from '../src/models/notification.model.js';
 import { User } from '../src/models/user.model.js';
 import { setRazorpayClientForTests } from '../src/services/payments/providers/razorpay.provider.js';
 import { provisionOwner } from '../scripts/provision-owner.js';
@@ -23,7 +24,7 @@ const env = {
 const hmac = (message, secret) => createHmac('sha256', secret).update(message).digest('hex');
 
 test('owner custom orders: list, detail and production status with payment gates', async t => {
-    const mongo = await MongoMemoryServer.create();
+    const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
     const keys = [...Object.keys(env), 'STOREFRONT_ORIGINS'];
     const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
     const logged = [];
@@ -315,6 +316,14 @@ test('owner custom orders: list, detail and production status with payment gates
             const response = await cancel(pending, { reason: 'x' });
             assert.equal(response.status, 409);
             assert.equal(code(response), 'payment_in_progress');
+        });
+
+        await t.test('state changes queued their emails', async () => {
+            const events = await Notification.distinct('event');
+            for (const event of ['custom_order.in_production', 'custom_order.quality_check', 'custom_order.ready_for_dispatch', 'custom_order.shipped', 'custom_order.delivered', 'custom_order.canceled']) assert.ok(events.includes(event), `${event} was queued`);
+            const shipped = await Notification.findOne({ event: 'custom_order.shipped' }).lean();
+            assert.deepEqual(Object.keys(shipped.data).sort(), ['carrier', 'linkId', 'orderRef', 'trackingNumber']);
+            assert.equal(JSON.stringify(await Notification.find().lean()).includes('@'), false, 'the outbox stores no addresses');
         });
 
         await t.test('logs carry no tracking, carriers, contacts or identifiers', () => {

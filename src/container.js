@@ -1,4 +1,6 @@
 import { config } from './config.js';
+import { createLocalOutboxChannel } from './services/notifications/providers/local-outbox.provider.js';
+import { createResendChannel } from './services/notifications/providers/resend.provider.js';
 import { createLocalMailAdapter } from './services/notifications/providers/local.provider.js';
 import { createEnvironmentMailAdapter } from './services/notifications/providers/smtp.provider.js';
 import { razorpayProvider } from './services/payments/providers/razorpay.provider.js';
@@ -19,4 +21,24 @@ export function createMailer(settings = config()) {
     if (settings.mail.mode === 'smtp') return createEnvironmentMailAdapter(settings);
     if (settings.mail.mode === 'local' && !settings.production) return createLocalMailAdapter();
     return null;
+}
+
+let channelOverride = null;
+
+// Tests inject a fake channel set ({ email, whatsapp }). Production refuses it.
+export function setNotificationChannelsForTests(channels) {
+    if (channels && config().production) throw new Error('A test notification channel cannot be used in production');
+    channelOverride = channels;
+}
+
+// The notification channels for NOTIFY_EMAIL_MODE: resend, local (files in
+// tmp/outbox, never in production) or none (no email channel). Each channel is
+// { send({ to, template, data }) } returning { providerMessageId }. There is no
+// whatsapp channel yet: its notifications are skipped.
+export function notificationChannels(settings = config()) {
+    if (channelOverride) return channelOverride;
+    const { emailMode, resendApiKey, from } = settings.notify;
+    if (emailMode === 'resend') return { email: createResendChannel({ apiKey: resendApiKey, from }) };
+    if (emailMode === 'local' && !settings.production) return { email: createLocalOutboxChannel() };
+    return {};
 }

@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createHmac, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { app } from '../src/app.js';
 import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { CustomOrder } from '../src/models/custom-order.model.js';
 import { Enquiry } from '../src/models/enquiry.model.js';
 import { PaymentEvent } from '../src/models/payment-event.model.js';
+import { Notification } from '../src/models/notification.model.js';
 import { User } from '../src/models/user.model.js';
 import { setRazorpayClientForTests } from '../src/services/payments/providers/razorpay.provider.js';
 import { provisionOwner } from '../scripts/provision-owner.js';
@@ -22,7 +23,7 @@ const env = {
 const hmac = (message, secret) => createHmac('sha256', secret).update(message).digest('hex');
 
 test('custom orders: accepted quotes become orders paid by Razorpay advance and balance', async t => {
-    const mongo = await MongoMemoryServer.create();
+    const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
     const keys = [...Object.keys(env), 'STOREFRONT_ORIGINS'];
     const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
     const logged = [];
@@ -295,6 +296,14 @@ test('custom orders: accepted quotes become orders paid by Razorpay advance and 
             assert.deepEqual([stored.status, stored.payments.advance.state], ['canceled', 'awaiting_payment']);
             assert.ok(stored.reconciliationRequiredAt instanceof Date);
             assert.equal(code(await resume(order.id, 'advance')), 'order_canceled');
+        });
+
+        await t.test('state changes queued their emails', async () => {
+            const events = await Notification.distinct('event');
+            for (const event of ['quote.accepted', 'custom_order.advance_paid', 'custom_order.balance_paid', 'payment.reconciliation_needed']) assert.ok(events.includes(event), `${event} was queued`);
+            const owners = await Notification.countDocuments({ 'recipient.kind': 'owner', event: { $in: ['custom_order.advance_paid', 'custom_order.balance_paid'] } });
+            assert.ok(owners >= 2, 'the owner hears about payments received');
+            assert.equal(JSON.stringify(await Notification.find().lean()).includes('@'), false, 'the outbox stores no addresses');
         });
 
         await t.test('logs carry no specs, addresses, payment references or secrets', () => {

@@ -25,17 +25,22 @@ try {
     await Review.init();
     const { RecoveryJob } = await import('./models/recovery-job.model.js');
     const { startRecoveryWorker } = await import('./services/notifications/recovery-worker.js');
+    const { Notification } = await import('./models/notification.model.js');
+    const { startNotificationWorker } = await import('./services/notifications/notification-worker.js');
     const { startCheckoutExpiration } = await import('./services/checkout/checkout-expiration.js');
     let stopWorker;
     if (app.locals.recoveryMailer?.processNext) {
         await RecoveryJob.init();
         stopWorker = startRecoveryWorker(app.locals.recoveryMailer);
     }
+    await Notification.init();
+    const stopNotifications = startNotificationWorker();
     const server = app.listen(port, () => log('info', 'api.listening', { port, mode: 'configured' }));
     const stopCheckoutExpiration = startCheckoutExpiration();
     async function stop() {
         await Promise.all([new Promise(resolve => server.close(resolve)), stopCheckoutExpiration()]);
         await stopWorker?.();
+        await stopNotifications();
         await mongoose.disconnect();
     }
     process.once('SIGTERM', stop);

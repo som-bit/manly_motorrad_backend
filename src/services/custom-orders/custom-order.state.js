@@ -83,7 +83,8 @@ function stageLifecycle(stage) {
                 $push: historyPush('accepted', at), $inc: { revision: 1 }
             };
         },
-        writeOptions: durable
+        // A transaction carries its own write concern; a lone write asks for majority.
+        writeOptions: (order, to, ctx) => (ctx.session ? {} : durable)
     });
 }
 

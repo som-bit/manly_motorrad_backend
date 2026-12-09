@@ -2,6 +2,7 @@ import { paymentGateway } from '../../container.js';
 import { Order, activeOrderFilter } from '../../models/orders.model.js';
 import { checkoutTransaction, ensureCheckoutIndexes, logOrderTransition, transitionOrder, versionFilter } from './checkout-orders.js';
 import { cancelCheckout, fetchOrderPayments, validateProviderPayment } from '../payments/checkout-payment.js';
+import { queueNotifications, shortRef } from '../notifications/notification.service.js';
 import { errorKind, log } from '../../utils/logger.js';
 import { isMongoError, mongoErrorFields } from '../../utils/mongo-errors.js';
 
@@ -12,13 +13,22 @@ const batchSize = 10;
 
 // A person must look at this order: back it off so the sweep stops retrying it every lease.
 async function flagForReconciliation(order, reason) {
-    const result = await Order.updateOne({ ...versionFilter(order), status: order.status, reservationState: 'reserved' }, [{
-        $set: {
-            reconciliationRequiredAt: { $ifNull: ['$reconciliationRequiredAt', '$$NOW'] },
-            nextSweepAt: new Date(Date.now() + reconciliationBackoffMs)
+    const first = await checkoutTransaction(async session => {
+        const result = await Order.updateOne({ ...versionFilter(order), status: order.status, reservationState: 'reserved' }, [{
+            $set: {
+                reconciliationRequiredAt: { $ifNull: ['$reconciliationRequiredAt', '$$NOW'] },
+                nextSweepAt: new Date(Date.now() + reconciliationBackoffMs)
+            }
+        }], { session });
+        const flagged = result.modifiedCount > 0 && !order.reconciliationRequiredAt;
+        if (flagged) {
+            await queueNotifications('payment.reconciliation_needed', {
+                sourceId: order._id, data: { orderRef: shortRef(order._id), kind: 'order', linkId: String(order._id) }
+            }, session);
         }
-    }]);
-    if (result.modifiedCount && !order.reconciliationRequiredAt) {
+        return flagged;
+    });
+    if (first) {
         log('warn', 'checkout.payment_reconciliation_required', { source: 'expiry_sweep', reason });
     }
 }

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { paymentGateway } from '../../container.js';
 import { CustomOrder, paymentStages } from '../../models/custom-order.model.js';
 import { ApiError } from '../../utils/api_error.js';
@@ -8,10 +9,10 @@ import {
     paymentUnavailable, providerCall, razorpayOrderIdPattern, razorpayPaymentIdPattern, supportedPaymentAmount
 } from './razorpay-checkout.js';
 import { paymentOperation } from './payment-operation.js';
+import { queueNotifications, shortRef } from '../notifications/notification.service.js';
 
 // Every transition is one conditional update on the stage's current state, so
 // repeated or concurrent verify calls and webhooks apply at most once.
-const durable = { writeConcern: { w: 'majority' } };
 const staleCreationMs = 5 * 60_000;
 const payableStates = ['unpaid', 'creating', 'awaiting_payment'];
 
@@ -48,9 +49,17 @@ async function linkStage(order, stage, remote) {
 }
 
 async function flagReconciliation(id) {
-    const flagged = await CustomOrder.updateOne({ _id: id, reconciliationRequiredAt: null },
-        { $set: { reconciliationRequiredAt: new Date() } }, durable);
-    if (flagged.modifiedCount) log('warn', 'custom_order.payment_reconciliation_required');
+    const flagged = await mongoose.connection.transaction(async session => {
+        const result = await CustomOrder.updateOne({ _id: id, reconciliationRequiredAt: null },
+            { $set: { reconciliationRequiredAt: new Date() } }, { session });
+        if (result.modifiedCount) {
+            await queueNotifications('payment.reconciliation_needed', {
+                sourceId: id, data: { orderRef: shortRef(id), kind: 'custom_order', linkId: String(id) }
+            }, session);
+        }
+        return result.modifiedCount;
+    });
+    if (flagged) log('warn', 'custom_order.payment_reconciliation_required');
 }
 
 // A create claim whose response was lost. Link the provider order if it
@@ -126,11 +135,21 @@ function validatePayment(order, stage, payment, paymentId) {
 // the order from awaiting_advance to accepted in the same update.
 async function applyPayment(order, stage, payment) {
     const now = new Date();
-    const saved = payment.status === 'captured'
-        ? await stageLifecycles[stage].transition(order, 'paid', {
-            anyFrom: true, at: now, set: { razorpayPaymentId: payment.id, paidAt: now }
-        })
-        : await stageLifecycles[stage].transition(order, 'processing', { anyFrom: true, set: { razorpayPaymentId: payment.id } });
+    const captured = payment.status === 'captured';
+    const saved = await mongoose.connection.transaction(async session => {
+        const result = captured
+            ? await stageLifecycles[stage].transition(order, 'paid', {
+                anyFrom: true, at: now, set: { razorpayPaymentId: payment.id, paidAt: now }, session
+            })
+            : await stageLifecycles[stage].transition(order, 'processing', { anyFrom: true, set: { razorpayPaymentId: payment.id }, session });
+        if (result && captured) {
+            await queueNotifications(`custom_order.${stage}_paid`, {
+                sourceId: order._id, user: order.user,
+                data: { orderRef: shortRef(order._id), amountPaise: order.payments[stage].amountPaise, stage, linkId: String(order._id) }
+            }, session);
+        }
+        return result;
+    });
     if (saved) {
         log('info', 'custom_order.payment_applied', { stage, state: saved.payments[stage].state, status: saved.status });
         return { order: saved };

@@ -35,7 +35,7 @@ One folder per domain under `src/services/`. A controller calls into its own dom
 | `checkout/` | quotes, reservation and stock, the checkout order lifecycle, expiry sweep, payment start |
 | `custom-orders/` | enquiries, quotes, custom orders and their production and payment stages |
 | `invoices/` | invoice issue and numbering, GST, PDFs and packing slips |
-| `notifications/` | password-recovery mail: settings check, delivery worker, mail providers |
+| `notifications/` | password-recovery mail (settings check, delivery worker, mail providers) and the email outbox: `queueNotifications` in each state change's transaction, templates, delivery worker, `resend` and `local` channels |
 | `orders/` | owner and customer order reads, fulfillment |
 | `owner/` | dashboard, store settings, coupons, inventory, audit log |
 | `payments/` | Razorpay checkout and custom-order payments, the webhook, refunds |
@@ -66,6 +66,7 @@ External systems sit behind a provider in `src/services/<domain>/providers/`, ch
 | `payments/providers/razorpay.provider.js` | `connect()` returns a gateway: `keyId`, `listOrders`, `createOrder`, `fetchOrder`, `fetchOrderPayments`, `fetchPayment`, `verifySignature` | `paymentGateway()` |
 | `shipping/providers/static-pincode.provider.js` | `rules()`, `shipsTo(rules, pincode)`, `serviceability(pincode)` | `shipping.service.js` |
 | `notifications/providers/{smtp,local}.provider.js` | `sendPasswordReset(message)`; the SMTP queue adds `processNext()` | `createMailer()` in `app.js` |
+| `notifications/providers/{resend,local-outbox}.provider.js` | `send({ to, template, data })` returning `{ providerMessageId }` | `notificationChannels()` |
 
 A new provider is a new file implementing the same interface plus one line in `src/container.js`. Tests inject a fake Razorpay client with `setRazorpayClientForTests` (`tests/helpers/razorpay-fake.js`); production refuses it.
 

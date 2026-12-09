@@ -9,6 +9,7 @@ import { log } from '../../utils/logger.js';
 import { shelfStockUpdate } from '../checkout/shelf-inventory.js';
 import { recordAudit } from '../owner/audit.service.js';
 import { afterSalesLifecycle } from './after-sales.state.js';
+import { queueNotifications, shortRef } from '../notifications/notification.service.js';
 import { recordStockMovements } from '../owner/inventory.service.js';
 import { recordRefund, refundsForRequest } from '../payments/refund.service.js';
 import { returnWindowDays } from '../owner/store-settings.service.js';
@@ -86,9 +87,13 @@ export async function createAfterSalesRequest(userId, orderId, fields) {
     const photos = fields.photos.map(photo => ({ _id: new mongoose.Types.ObjectId(), request: _id, user: userId, ...photo }));
     if (photos.length) await AfterSalesPhoto.insertMany(photos);
     try {
-        const request = await AfterSalesRequest.create({
-            _id, kind: fields.kind, user: userId, order: order._id, items, reason: fields.reason, details: fields.details ?? null,
-            photoIds: photos.map(photo => photo._id), statusHistory: [{ status: 'requested', at: now }]
+        const request = await mongoose.connection.transaction(async session => {
+            const [created] = await AfterSalesRequest.create([{
+                _id, kind: fields.kind, user: userId, order: order._id, items, reason: fields.reason, details: fields.details ?? null,
+                photoIds: photos.map(photo => photo._id), statusHistory: [{ status: 'requested', at: now }]
+            }], { session });
+            await queueRequestEvent('after_sales.requested', created, session);
+            return created;
         });
         log('info', 'after_sales.requested', { kind: fields.kind, photoCount: photos.length });
         return requestView(request.toObject(), [], false);
@@ -152,6 +157,21 @@ async function transition(request, fromStatuses, status, extra = {}, session = n
     return saved;
 }
 
+function queueRequestEvent(event, request, session) {
+    return queueNotifications(event, {
+        sourceId: request._id, user: request.user, data: { requestRef: shortRef(request._id), kind: request.kind, linkId: String(request.order) }
+    }, session);
+}
+
+// transition plus the customer's email, in one transaction.
+function transitionAndNotify(request, fromStatuses, status, extra) {
+    return mongoose.connection.transaction(async session => {
+        const saved = await transition(request, fromStatuses, status, extra, session);
+        await queueRequestEvent(`after_sales.${status}`, saved, session);
+        return saved;
+    });
+}
+
 async function restock(request, session) {
     const movements = [];
     for (const item of request.items) {
@@ -187,7 +207,9 @@ async function approveCancellation(actor, request, note) {
                 sourceType: 'order', sourceId: request.order, requestId: request._id, amountPaise, method: 'razorpay', status: 'pending'
             }, session);
         }
-        return transition(request, ['requested'], 'completed', { resolutionNote: note, restocked: true }, session);
+        const completed = await transition(request, ['requested'], 'completed', { resolutionNote: note, restocked: true }, session);
+        await queueRequestEvent('after_sales.approved', completed, session);
+        return completed;
     });
     return saved;
 }
@@ -196,9 +218,9 @@ export async function decideRequest(actor, id, { decision, note }) {
     const request = await requireRequest(id);
     if (request.status !== 'requested') throw afterSalesConflict('invalid_transition', `A ${request.status} request cannot be decided`, 'status');
     let saved;
-    if (decision === 'reject') saved = await transition(request, ['requested'], 'rejected', { resolutionNote: note });
+    if (decision === 'reject') saved = await transitionAndNotify(request, ['requested'], 'rejected', { resolutionNote: note });
     else if (request.kind === 'cancellation') saved = await approveCancellation(actor, request, note);
-    else saved = await transition(request, ['requested'], 'approved', { resolutionNote: note });
+    else saved = await transitionAndNotify(request, ['requested'], 'approved', { resolutionNote: note });
     await recordAudit(actor, `after_sales.${decision === 'reject' ? 'rejected' : 'approved'}`, { type: 'after_sales', id }, { kind: request.kind });
     log('info', 'after_sales.decided', { kind: request.kind, decision });
     return view(saved, true);
@@ -220,7 +242,7 @@ export async function receiveRequest(actor, id, { restock: putBack }) {
 
 export async function completeRequest(actor, id, { note }) {
     const request = await requireRequest(id);
-    const saved = await transition(request, ['received'], 'completed', note === undefined ? {} : { resolutionNote: note });
+    const saved = await transitionAndNotify(request, ['received'], 'completed', note === undefined ? {} : { resolutionNote: note });
     await recordAudit(actor, 'after_sales.completed', { type: 'after_sales', id }, { kind: request.kind });
     return view(saved, true);
 }

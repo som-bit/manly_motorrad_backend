@@ -7,6 +7,7 @@ import { cursorFilter, cursorPage, newestFirst } from '../../utils/cursor-page.j
 import { log } from '../../utils/logger.js';
 import { recordAudit } from '../owner/audit.service.js';
 import { refundLifecycle } from '../after-sales/refund.state.js';
+import { queueNotifications, shortRef } from '../notifications/notification.service.js';
 
 export { refundMethods, refundStatuses } from '../../models/refund.model.js';
 
@@ -43,6 +44,13 @@ async function adjustRefunded(source, delta, session) {
     if (!result.modifiedCount) throw refundConflict('refund_exceeds_paid', 'Refunds cannot exceed the amount paid');
 }
 
+function queueRefundEvent(status, refund, session) {
+    return queueNotifications(`refund.${status}`, {
+        sourceId: refund._id, user: refund.user, data: { refundRef: shortRef(refund._id), amountPaise: refund.amountPaise,
+            sourceType: refund.sourceType, linkId: String(refund.source) }
+    }, session);
+}
+
 // Records a refund. Inside the caller's transaction when given one; the caller
 // then writes the audit entry, since a transaction callback may run twice.
 // fields: { sourceType, sourceId, requestId?, amountPaise, method, status, reference?, note? }
@@ -56,6 +64,7 @@ export async function recordRefund(actor, fields, session = null) {
             reference: fields.reference ?? null, note: fields.note ?? null,
             processedAt: fields.status === 'processed' ? new Date() : null
         }], { session: txn });
+        if (refund.status === 'processed') await queueRefundEvent('processed', refund, txn);
         return refund.toObject();
     };
     if (session) return refundView(await run(session));
@@ -91,6 +100,7 @@ export async function updateRefund(actor, id, { status, reference, note }) {
         }
         const saved = await refundLifecycle.transition(current, next, { set: changes, session });
         if (!saved) throw new ApiError(409, 'Refund changed concurrently. Retry the request');
+        if (next !== current.status && ['processed', 'failed'].includes(next)) await queueRefundEvent(next, saved, session);
         return saved;
     });
     await recordAudit(actor, 'refund.updated', { type: 'refund', id }, { status: refund.status });

@@ -11,9 +11,11 @@ import { paymentUnavailable, supportedPaymentAmount } from '../payments/razorpay
 import { shelfStockUpdate } from './shelf-inventory.js';
 import { StockMovement } from '../../models/stock-movement.model.js';
 import { recordStockMovements } from '../owner/inventory.service.js';
+import { Notification } from '../../models/notification.model.js';
 import { Coupon } from '../../models/coupon.model.js';
 import { claimCouponUse, couponAdjuster, releaseCouponUse } from '../owner/coupon.service.js';
 import { orderLifecycle } from './order.state.js';
+import { queueNotifications, shortRef } from '../notifications/notification.service.js';
 
 const conflictMessages = {
     quote_changed: 'The checkout quote changed',
@@ -44,7 +46,8 @@ export async function ensureCheckoutIndexes() {
     if (indexedDatabase !== database || !indexSetup) {
         indexedDatabase = database;
         const setup = Promise.all([
-            Order.createIndexes(), PaymentEvent.createCollection(), StockMovement.createCollection(), Coupon.createCollection()
+            Order.createIndexes(), PaymentEvent.createCollection(), StockMovement.createCollection(), Coupon.createCollection(),
+            Notification.createCollection()
         ]);
         indexSetup = setup;
         try {
@@ -184,7 +187,12 @@ async function clearPurchasedCart(order, session) {
 export async function transitionOrder(order, status, { session, paymentId }) {
     const saved = await orderLifecycle.transition(order, status, { session, paymentId });
     if (!saved) return null;
-    if (status === 'paid') await clearPurchasedCart(order, session);
+    if (status === 'paid') {
+        await clearPurchasedCart(order, session);
+        await queueNotifications('order.paid', {
+            sourceId: order._id, user: order.user, data: { orderRef: shortRef(order._id), linkId: String(order._id), totalPaise: order.totalPaise }
+        }, session);
+    }
     if (status === 'canceled') {
         const movements = [];
         for (const item of order.items) {

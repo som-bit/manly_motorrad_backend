@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import {
     CustomOrder, cancelableCustomOrderStatuses, maxCustomOrderNotes, productionStatuses, settledStageStates
 } from '../../models/custom-order.model.js';
@@ -7,6 +8,7 @@ import { customOrderConflict } from '../payments/custom-order-payment.js';
 import { customerCustomOrder, ownerCustomOrder, ownerCustomOrderSummary } from '../../utils/custom-order-projections.js';
 import { log } from '../../utils/logger.js';
 import { escapeRegex } from '../../utils/request-validation.js';
+import { queueNotifications, shortRef } from '../notifications/notification.service.js';
 import { recordAudit } from '../owner/audit.service.js';
 import { customOrderLifecycle, productionGates } from './custom-order.state.js';
 
@@ -83,7 +85,16 @@ export async function advanceCustomOrderStatus(actor, id, change) {
     const order = await requireCustomOrder(id);
     const update = plannedUpdate(order, change);
     if (!update) return ownerCustomOrder(order);
-    const saved = await customOrderLifecycle.transition(order, change.status, update);
+    const saved = await mongoose.connection.transaction(async session => {
+        const result = await customOrderLifecycle.transition(order, change.status, { ...update, session });
+        if (result) {
+            await queueNotifications(`custom_order.${change.status}`, {
+                sourceId: id, user: result.user,
+                data: { orderRef: shortRef(id), linkId: String(id), carrier: result.shipment?.carrier, trackingNumber: result.shipment?.trackingNumber }
+            }, session);
+        }
+        return result;
+    });
     if (saved) {
         log('info', 'owner.custom_order_status_updated', { status: saved.status });
         await recordAudit(actor, 'custom_order.status_updated', { type: 'custom_order', id }, { status: saved.status });
@@ -127,13 +138,21 @@ export async function cancelCustomOrder(actor, id, { reason, canceledBy = 'owner
             throw customOrderConflict('payment_in_progress', 'A payment is in progress; try again once it settles');
         }
         const at = new Date();
-        const saved = await customOrderLifecycle.transition(order, 'canceled', {
-            at,
-            match: {
-                updatedAt: order.updatedAt,
-                'payments.advance.state': order.payments.advance.state, 'payments.balance.state': order.payments.balance.state
-            },
-            set: { cancellation: { reason, canceledBy, canceledAt: at, refundDuePaise: paidPaise(order) } }
+        const saved = await mongoose.connection.transaction(async session => {
+            const result = await customOrderLifecycle.transition(order, 'canceled', {
+                at, session,
+                match: {
+                    updatedAt: order.updatedAt,
+                    'payments.advance.state': order.payments.advance.state, 'payments.balance.state': order.payments.balance.state
+                },
+                set: { cancellation: { reason, canceledBy, canceledAt: at, refundDuePaise: paidPaise(order) } }
+            });
+            if (result) {
+                await queueNotifications('custom_order.canceled', {
+                    sourceId: id, user: result.user, data: { orderRef: shortRef(id), linkId: String(id), refundDuePaise: result.cancellation.refundDuePaise }
+                }, session);
+            }
+            return result;
         });
         if (saved) {
             log('info', 'custom_order.canceled', { canceledBy, refundDue: saved.cancellation.refundDuePaise > 0 });
