@@ -116,12 +116,22 @@ function whatsappProblem({ production, whatsapp }) {
     return null;
 }
 
+// Settings a production deploy cannot work without. Only names are reported, never values.
+function productionProblem({ production, mongo, razorpay, trustProxy }) {
+    if (!production) return null;
+    const missing = [
+        [mongo.url, 'MONGODB_URL'], [mongo.dbName, 'MONGODB_DB_NAME'], [razorpay.keyId, 'RAZORPAY_KEY_ID'],
+        [razorpay.keySecret, 'RAZORPAY_KEY_SECRET'], [razorpay.webhookSecret, 'RAZORPAY_WEBHOOK_SECRET'], [trustProxy, 'TRUST_PROXY']
+    ].filter(([value]) => !value?.trim()).map(([, name]) => name);
+    return missing.length ? `Missing required production settings: ${missing.join(', ')}` : null;
+}
+
 // Checks run once at boot. Throws a plain Error with the first problem.
 export function startupConfig() {
     const settings = config();
     const result = startupSchema.safeParse(settings);
     if (!result.success) throw new Error(result.error.issues[0].message);
-    const problem = notifyProblem(settings) ?? whatsappProblem(settings);
+    const problem = notifyProblem(settings) ?? whatsappProblem(settings) ?? productionProblem(settings);
     if (problem) throw new Error(problem);
     return settings;
 }

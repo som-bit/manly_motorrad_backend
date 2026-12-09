@@ -120,3 +120,16 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     `python *`, `python3 *`) now live in the gitignored `.claude/settings.local.json`, and
     `Bash(cat *)` moved there too after a review flagged it as a way around the `.env` deny
     rules. The shared file gained `Read(**/.env*)` and `Bash(cat *.env*)` deny rules.
+27. **Production boot checks.** Production now also refuses to start without `MONGODB_URL`,
+    `MONGODB_DB_NAME`, the three Razorpay values and `TRUST_PROXY` (the error lists the missing
+    names only). Payment settings were feature-level 503s before; failing at boot beats
+    discovering a dead checkout from a customer. `TRUST_PROXY` is required because Render sits
+    behind a proxy and every rate limit would otherwise see one shared client address. Mail and
+    WhatsApp stay optional (`none` is valid), and `CORS_ORIGIN` is not required.
+28. **render.yaml.** Every variable the config reads is listed with `sync: false` and no value;
+    a test fails if the file and `src/config.js` drift. `autoDeploy: false` and the `starter`
+    plan are my defaults: change them in the dashboard if you want push-to-deploy or a bigger
+    instance. `ENABLE_SWAGGER` and the debug flags are listed but ignored in production.
+29. **Storefront origins.** `STOREFRONT_ORIGINS` is a comma list of exact origins; both
+    `https://<domain>` and `https://www.<domain>` must be listed. A test proves both pass CORS
+    and the CSRF check while lookalikes (`.evil.example`, http, subdomains, trailing slash) fail.

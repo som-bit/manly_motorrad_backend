@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { config, parseConfig, startupConfig } from '../src/config.js';
 
+const requiredInProduction = {
+    MONGODB_URL: 'mongodb://fixture.invalid/', MONGODB_DB_NAME: 'fixture', RAZORPAY_KEY_ID: 'rzp_test_fixture',
+    RAZORPAY_KEY_SECRET: 'fixture-secret', RAZORPAY_WEBHOOK_SECRET: 'fixture-webhook', TRUST_PROXY: '1'
+};
+
 async function withEnv(values, work) {
     const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
     try {
@@ -62,7 +67,7 @@ test('startupConfig rejects a bad port and non-HTTPS production origins with the
         await withEnv({ PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS }, () =>
             assert.throws(() => startupConfig(), originMessage));
     }
-    await withEnv({ PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS: 'https://shop.example', NOTIFY_EMAIL_MODE: 'none', NOTIFY_WHATSAPP_MODE: 'none' }, () =>
+    await withEnv({ PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS: 'https://shop.example', NOTIFY_EMAIL_MODE: 'none', NOTIFY_WHATSAPP_MODE: 'none', ...requiredInProduction }, () =>
         assert.equal(startupConfig().port, 8004));
     await withEnv({ PORT: undefined, NODE_ENV: 'test', STOREFRONT_ORIGINS: undefined }, () =>
         assert.equal(startupConfig().port, 8000));
@@ -80,7 +85,7 @@ test('notification email settings default to local, and production refuses local
         assert.throws(() => startupConfig(), { message: 'NOTIFY_EMAIL_MODE must be resend, local or none' }));
     await withEnv({ ...production, NOTIFY_EMAIL_MODE: 'resend', RESEND_API_KEY: undefined, NOTIFY_EMAIL_FROM: undefined }, () =>
         assert.throws(() => startupConfig(), { message: 'NOTIFY_EMAIL_MODE=resend needs RESEND_API_KEY and NOTIFY_EMAIL_FROM' }));
-    await withEnv({ ...production, NOTIFY_EMAIL_MODE: 'resend', RESEND_API_KEY: 're_fixture', NOTIFY_EMAIL_FROM: 'Manly <orders@shop.example>', NOTIFY_WHATSAPP_MODE: 'none' }, () =>
+    await withEnv({ ...production, NOTIFY_EMAIL_MODE: 'resend', RESEND_API_KEY: 're_fixture', NOTIFY_EMAIL_FROM: 'Manly <orders@shop.example>', NOTIFY_WHATSAPP_MODE: 'none', ...requiredInProduction }, () =>
         assert.equal(startupConfig().notify.emailMode, 'resend'));
     await withEnv({ NODE_ENV: 'test', NOTIFY_EMAIL_MODE: undefined, PORT: '8004' }, () =>
         assert.equal(startupConfig().notify.emailMode, 'local'));
@@ -96,11 +101,29 @@ test('WhatsApp settings default to local, and production refuses local', async (
     }
     await withEnv({ ...production, NOTIFY_WHATSAPP_MODE: 'sms' }, () =>
         assert.throws(() => startupConfig(), { message: 'NOTIFY_WHATSAPP_MODE must be cloud, local or none' }));
-    const cloud = { ...production, NOTIFY_WHATSAPP_MODE: 'cloud', WHATSAPP_TOKEN: 'tok', WHATSAPP_PHONE_NUMBER_ID: '123', WHATSAPP_APP_SECRET: 'sec', WHATSAPP_WEBHOOK_VERIFY_TOKEN: 'ver' };
+    const cloud = { ...production, ...requiredInProduction, NOTIFY_WHATSAPP_MODE: 'cloud', WHATSAPP_TOKEN: 'tok', WHATSAPP_PHONE_NUMBER_ID: '123', WHATSAPP_APP_SECRET: 'sec', WHATSAPP_WEBHOOK_VERIFY_TOKEN: 'ver' };
     for (const missing of ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN']) {
         await withEnv({ ...cloud, [missing]: undefined }, () =>
             assert.throws(() => startupConfig(), /NOTIFY_WHATSAPP_MODE=cloud needs/));
     }
     await withEnv(cloud, () => assert.equal(startupConfig().whatsapp.mode, 'cloud'));
-    await withEnv({ ...production, NOTIFY_WHATSAPP_MODE: 'none' }, () => assert.equal(startupConfig().whatsapp.mode, 'none'));
+    await withEnv({ ...production, ...requiredInProduction, NOTIFY_WHATSAPP_MODE: 'none' }, () => assert.equal(startupConfig().whatsapp.mode, 'none'));
+});
+
+test('production refuses to boot without its required settings and names only the missing ones', async () => {
+    const production = {
+        PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS: 'https://shop.example,https://www.shop.example',
+        NOTIFY_EMAIL_MODE: 'none', NOTIFY_WHATSAPP_MODE: 'none', ...requiredInProduction
+    };
+    await withEnv(production, () => assert.deepEqual(startupConfig().storefrontOrigins, ['https://shop.example', 'https://www.shop.example']));
+    for (const key of Object.keys(requiredInProduction)) {
+        for (const value of [undefined, '', '  ']) {
+            await withEnv({ ...production, [key]: value }, () =>
+                assert.throws(() => startupConfig(), { message: `Missing required production settings: ${key}` }));
+        }
+    }
+    await withEnv({ ...production, MONGODB_URL: undefined, RAZORPAY_KEY_SECRET: undefined }, () =>
+        assert.throws(() => startupConfig(), error => /MONGODB_URL, RAZORPAY_KEY_SECRET$/.test(error.message) && !/fixture/.test(error.message)));
+    await withEnv({ ...production, NODE_ENV: 'test', MONGODB_URL: undefined, RAZORPAY_KEY_SECRET: undefined, TRUST_PROXY: undefined }, () =>
+        assert.equal(startupConfig().production, false));
 });
