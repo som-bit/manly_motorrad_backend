@@ -70,8 +70,10 @@ const userSchema = new Schema({
         default: false,
         required:true
     },
-    // Consent to WhatsApp messages: whatsappOptInAt is when it last changed.
+    // Consent to WhatsApp messages, bound to the profile phone it was given for
+    // (whatsappOptInNumber, E.164); whatsappOptInAt is when it last changed.
     whatsappOptIn: { type: Boolean, default: false },
+    whatsappOptInNumber: { type: String, default: null },
     whatsappOptInAt: { type: Date, default: null },
     refreashtoken: { type: String, select: false },
     authVersion: { type: Number, default: 0, select: false },
@@ -90,8 +92,7 @@ const userSchema = new Schema({
     ]
 }, { timestamps: true });
 
-userSchema.index({ phone: 1 }, { sparse: true });
-userSchema.index({ 'savedAddresses.phone': 1 }, { sparse: true });
+userSchema.index({ whatsappOptInNumber: 1 }, { sparse: true });
 
 // Pre-save hook for hashing the password
 userSchema.pre("save", async function (next) {

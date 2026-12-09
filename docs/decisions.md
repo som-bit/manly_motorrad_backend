@@ -60,13 +60,16 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
 15. **Stacked on the merged email outbox.** The WhatsApp channel reuses the `Notification`
     outbox, worker, lease, backoff and `queueNotifications`. Every outbox event that has a
     WhatsApp template queues a second row (`channel: 'whatsapp'`) next to its email row.
-16. **Consent and number are checked when sending, not when queueing.** WhatsApp rows are
-    queued for every customer so hot transactions need no extra user read. At send time the
-    row is skipped with `no_consent` or `no_phone`, so a STOP that arrives between queueing
-    and sending still stops the message. The number is the profile phone, else the default
-    saved address phone (`whatsapp-number.js`), normalised to +91 E.164. The STOP handler
-    matches the profile phone and every saved address phone, so it can never miss the number
-    the sender would use; a number shared by several accounts opts all of them out.
+16. **Consent is bound to the customer's own profile phone and checked when sending.** WhatsApp
+    rows are queued for every customer so hot transactions need no extra user read; at send time
+    the row is skipped with `no_consent` or `no_phone`, so a STOP between queueing and sending
+    still stops the message. Opting in stores the normalised +91 profile phone as
+    `whatsappOptInNumber` (an opt-in with no profile phone is a 400); the sender requires the
+    current profile phone to still equal it, and changing the phone ends consent until the
+    customer opts in again. Address phones are never used (a gift recipient never agreed). STOP
+    matches `whatsappOptInNumber`, the same field the sender reads, so it cannot miss; a number
+    shared by several accounts opts all of them out. (A security review flagged an earlier
+    address-phone fallback; this replaced it.)
 17. **Graph API version is pinned** in `whatsapp-cloud.provider.js` (`v23.0`). Bump it in one
     place when Meta retires it.
 18. **One URL button per template**, registered as `<storefront origin>/{{1}}`. The variable

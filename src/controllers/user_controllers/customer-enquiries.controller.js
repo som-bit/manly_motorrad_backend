@@ -10,10 +10,11 @@ import {
 } from '../../services/custom-orders/enquiry.service.js';
 import { customerCustomOrder } from '../../utils/custom-order-projections.js';
 import { decodedImageMime } from '../../utils/image-upload.js';
+import { optInFlag } from '../../utils/customer-validation.js';
 import { body, invalid, requireBodyless, text } from '../../utils/request-validation.js';
 import { keyFor } from '../catalog_controllers/catalog-publish.controller.js';
 
-const enquiryFields = ['modelName', 'year', 'part', 'finish', 'finishNote', 'notes'];
+const enquiryFields = ['modelName', 'year', 'part', 'finish', 'finishNote', 'notes', 'whatsappOptIn'];
 const photoBytes = 4 * 1024 * 1024;
 const objectId = /^[a-f0-9]{24}$/i;
 const respond = (res, data, status = 200) => res.status(status).json(new ApiResponse(status, data));
@@ -54,8 +55,12 @@ function enquiryInput(req) {
     if (input.finish === 'other' && !finishNote) invalid('finishNote', 'Describe the finish when choosing other');
     if (input.finish !== 'other' && finishNote) invalid('finishNote', 'Only the other finish takes a note');
     return {
-        bike: { modelName, modelKey, year: Number(input.year) }, part, finish: input.finish, finishNote,
-        notes: optional(input.notes, 'notes', 2000)
+        values: {
+            bike: { modelName, modelKey, year: Number(input.year) }, part, finish: input.finish, finishNote,
+            notes: optional(input.notes, 'notes', 2000)
+        },
+        // Consent travels with the enquiry but is stored on the customer, never on the enquiry.
+        whatsappOptIn: input.whatsappOptIn === undefined ? undefined : optInFlag(input.whatsappOptIn, 'whatsappOptIn', { text: true })
     };
 }
 
@@ -71,9 +76,9 @@ async function photoInputs(files) {
 }
 
 export const createEnquiry = asyncHandler(async (req, res) => {
-    const values = enquiryInput(req);
+    const { values, whatsappOptIn } = enquiryInput(req);
     const photos = await photoInputs(req.files);
-    const enquiry = await saveEnquiry(req.user._id, values, photos);
+    const enquiry = await saveEnquiry(req.user._id, values, photos, { whatsappOptIn });
     return respond(res, { enquiry: customerEnquiry(enquiry) }, 201);
 });
 

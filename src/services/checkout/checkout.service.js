@@ -4,6 +4,7 @@ import { invalid } from '../../utils/request-validation.js';
 import { cancelCheckout, resumeCheckout, verifyCheckoutPayment } from '../payments/checkout-payment.js';
 import { providerCall, reservationDurationMs } from '../payments/razorpay-checkout.js';
 import { paymentOperation } from '../payments/payment-operation.js';
+import { setWhatsappOptIn } from '../accounts/whatsapp-consent.service.js';
 import { evaluatePaymentQuote, existingAttempt, ownedOrder, requireNoActiveOrder, reserveCheckout } from './checkout-orders.js';
 
 // The customer's own checkout order, or 404 for anyone else's.
@@ -19,6 +20,7 @@ export async function customerCheckoutOrder(userId, orderId, projection) {
 // Returns { order, razorpay, created }.
 export function startCheckout(userId, inputs) {
     return paymentOperation(async () => {
+        if (inputs.whatsappOptIn !== undefined) await setWhatsappOptIn(userId, inputs.whatsappOptIn);
         const existing = await existingAttempt(userId, inputs);
         if (existing) return { ...await resumeCheckout(existing), created: false };
         let reservation, gateway;

@@ -1,4 +1,4 @@
-import { indianMobile, normalizeIndianMobile } from '../../utils/customer-validation.js';
+import { indianMobile, normalizeIndianMobile, optInFlag } from '../../utils/customer-validation.js';
 import { invalid, body, text, email, password } from '../../utils/request-validation.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
@@ -8,6 +8,7 @@ import {
     changePassword as replaceOwnPassword, registerCustomer, requestPasswordReset, resetPassword as resetWithToken,
     updateProfile as saveProfile, verifyLogin
 } from '../../services/accounts/account.service.js';
+import { consentFields } from '../../services/accounts/whatsapp-consent.service.js';
 import { createSession, endSession } from '../../services/accounts/session.service.js';
 import { recoveryConfig } from '../../services/notifications/recovery.service.js';
 import { mergeGuestCart } from '../guest-cart.controller.js';
@@ -26,10 +27,11 @@ function userResponse(res, status, user, message) {
 }
 
 export const createUser = asyncHandler(async (req, res) => {
-    const b = body(req, ['username', 'fullname', 'email', 'password', 'phone', 'address'], ['username', 'fullname', 'email', 'password']);
+    const b = body(req, ['username', 'fullname', 'email', 'password', 'phone', 'address', 'whatsappOptIn'], ['username', 'fullname', 'email', 'password']);
     const data = { username: text(b.username, 'username', 100).toLowerCase(),
         fullname: text(b.fullname, 'fullname', 200), email: email(b.email), password: password(b.password), isAdmin: false };
     for (const field of ['phone', 'address']) if (b[field] !== undefined) data[field] = optional(b[field], field);
+    if (b.whatsappOptIn !== undefined) Object.assign(data, consentFields(optInFlag(b.whatsappOptIn), data.phone));
     const user = await registerCustomer(data);
     await startSession(req, res, user);
     await mergeGuestCart(req, res, user);
@@ -58,7 +60,7 @@ export const currentUser = asyncHandler(async (req, res) =>
     userResponse(res, 200, req.user, 'Current user retrieved successfully'));
 
 export const updateProfile = asyncHandler(async (req, res) => {
-    const b = body(req, ['fullname', 'phone', 'address', 'accountDetails']);
+    const b = body(req, ['fullname', 'phone', 'address', 'accountDetails', 'whatsappOptIn']);
     if (!Object.keys(b).length) invalid('body', 'At least one profile field is required');
     const updates = {};
     if (b.accountDetails !== undefined && b.accountDetails !== true) {
@@ -72,6 +74,17 @@ export const updateProfile = asyncHandler(async (req, res) => {
         if (b.phone !== undefined) updates.phone = normalizeIndianMobile(b.phone) ?? optional(b.phone, 'phone');
     }
     if (b.address !== undefined) updates.address = optional(b.address, 'address');
+    // Consent is bound to the phone it was given for: a new phone ends it unless this request opts in again.
+    const phone = updates.phone ?? req.user.phone;
+    const optIn = b.whatsappOptIn === undefined ? undefined : optInFlag(b.whatsappOptIn);
+    const rebinding = optIn === true && normalizeIndianMobile(phone) !== req.user.whatsappOptInNumber;
+    const phoneChanged = req.user.whatsappOptIn === true && updates.phone !== undefined &&
+        normalizeIndianMobile(updates.phone) !== req.user.whatsappOptInNumber;
+    if (rebinding || (optIn !== undefined && optIn !== (req.user.whatsappOptIn === true))) {
+        Object.assign(updates, consentFields(optIn, phone));
+    } else if (phoneChanged && optIn !== true) {
+        Object.assign(updates, consentFields(false));
+    }
     const user = await saveProfile(req.user._id, updates);
     return userResponse(res, 200, user, 'Profile updated successfully');
 });

@@ -18,6 +18,6 @@ export function publicUser(user) {
     return {
         id: String(user._id), username: user.username, fullname: user.fullname,
         email: user.email, phone: user.phone ?? null, address: user.address ?? null,
-        avatar: user.avatar ?? null, role: user.isAdmin === true ? 'owner' : 'customer'
+        avatar: user.avatar ?? null, whatsappOptIn: user.whatsappOptIn === true, role: user.isAdmin === true ? 'owner' : 'customer'
     };
 }

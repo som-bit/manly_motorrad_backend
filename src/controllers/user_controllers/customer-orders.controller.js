@@ -1,6 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
+import { optInFlag } from '../../utils/customer-validation.js';
 import { body, invalid, requireBodyless } from '../../utils/request-validation.js';
 import {
     cancelCheckoutOrder, customerCheckoutOrder, resumeCheckoutOrder, startCheckout, verifyCheckoutOrder
@@ -16,15 +17,15 @@ const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const respond = (res, data, status = 200) => res.status(status).json(new ApiResponse(status, data));
 
 function paymentInputs(req) {
-    const { addressId, expectedTotalPaise, attemptKey, buyNow, couponCode } =
-        body(req, ['addressId', 'expectedTotalPaise', 'attemptKey', 'buyNow', 'couponCode']);
+    const { addressId, expectedTotalPaise, attemptKey, buyNow, couponCode, whatsappOptIn } =
+        body(req, ['addressId', 'expectedTotalPaise', 'attemptKey', 'buyNow', 'couponCode', 'whatsappOptIn']);
     if (typeof addressId !== 'string' || !objectId.test(addressId)) invalid('addressId', 'Must be an address ID');
     if (!Number.isSafeInteger(expectedTotalPaise) || expectedTotalPaise < 0) {
         invalid('expectedTotalPaise', 'Must be a nonnegative safe integer');
     }
     if (typeof attemptKey !== 'string' || !uuidV4.test(attemptKey)) invalid('attemptKey', 'Must be a UUIDv4');
     return { addressId: addressId.toLowerCase(), expectedTotalPaise, attemptKey: attemptKey.toLowerCase(), buyNow: buyNowInput(buyNow),
-        couponCode: couponCodeInput(couponCode) };
+        couponCode: couponCodeInput(couponCode), ...(whatsappOptIn !== undefined && { whatsappOptIn: optInFlag(whatsappOptIn) }) };
 }
 
 async function findOwnedOrder(req, projection) {
