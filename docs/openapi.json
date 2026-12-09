@@ -1060,6 +1060,10 @@
                   "address": {
                     "type": "string",
                     "nullable": true
+                  },
+                  "whatsappOptIn": {
+                    "type": "boolean",
+                    "description": "Consent to WhatsApp order and build updates. Opting in binds it to the profile phone (an Indian mobile number is required, else 400); changing the phone ends it. Omit to leave consent unchanged."
                   }
                 },
                 "required": [
@@ -1791,6 +1795,10 @@
                         "pattern": "^\\s*\\S(?:[\\s\\S]{0,998}\\S)?\\s*$",
                         "description": "Leading and trailing whitespace is trimmed. The remaining text must contain 1 to 1000 characters. Send null to clear.",
                         "nullable": true
+                      },
+                      "whatsappOptIn": {
+                        "type": "boolean",
+                        "description": "Consent to WhatsApp order and build updates. Opting in binds it to the profile phone (an Indian mobile number is required, else 400); changing the phone ends it. Omit to leave consent unchanged."
                       }
                     },
                     "minProperties": 1,
@@ -1821,6 +1829,10 @@
                         "pattern": "^\\s*\\S(?:[\\s\\S]{0,998}\\S)?\\s*$",
                         "description": "Leading and trailing whitespace is trimmed. The remaining text must contain 1 to 1000 characters. Send null to clear.",
                         "nullable": true
+                      },
+                      "whatsappOptIn": {
+                        "type": "boolean",
+                        "description": "Consent to WhatsApp order and build updates. Opting in binds it to the profile phone (an Indian mobile number is required, else 400); changing the phone ends it. Omit to leave consent unchanged."
                       }
                     },
                     "required": [
@@ -31954,6 +31966,370 @@
           }
         }
       }
+    },
+    "/api/webhooks/whatsapp": {
+      "get": {
+        "tags": [
+          "Store"
+        ],
+        "summary": "WhatsApp webhook verification",
+        "description": "Called by Meta when the webhook is registered, not by the storefront. No session, Origin or CSRF marker. With hub.mode=subscribe and a hub.verify_token equal to WHATSAPP_WEBHOOK_VERIFY_TOKEN the response is hub.challenge as plain text; otherwise 403.",
+        "parameters": [
+          {
+            "name": "hub.mode",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "subscribe"
+              ]
+            }
+          },
+          {
+            "name": "hub.verify_token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hub.challenge",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\w-]{1,200}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "hub.challenge echoed as plain text",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verification failed",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not permitted, or browser mutation rejected (Origin / X-Requested-With)",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests from this client (1200 a minute)",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many requests",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Store"
+        ],
+        "summary": "WhatsApp webhook",
+        "description": "Called by Meta, not the storefront. No session, Origin or CSRF marker. The raw body (at most 256 KB) must carry a valid X-Hub-Signature-256 (sha256= and an HMAC-SHA256 with WHATSAPP_APP_SECRET). Records delivered, read and failed statuses for messages we sent, by provider message id, and moves them forward only; a failure code that can never succeed (number not on WhatsApp, template not approved) ends the message as skipped. A STOP text reply sets whatsappOptIn to false for every account that opted in with that number. Replays and out-of-order callbacks change nothing. Logs carry counts only.",
+        "parameters": [
+          {
+            "name": "X-Hub-Signature-256",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^sha256=[0-9a-fA-F]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "WhatsApp webhook",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "received": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "required": [
+                        "received"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing or invalid signature, or invalid JSON",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not permitted, or browser mutation rejected (Origin / X-Requested-With)",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests from this client (1200 a minute)",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many requests",
+                  "errors": []
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "object"
+                ],
+                "properties": {
+                  "object": {
+                    "type": "string"
+                  },
+                  "entry": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              "example": {
+                "object": "whatsapp_business_account",
+                "entry": [
+                  {
+                    "changes": [
+                      {
+                        "field": "messages",
+                        "value": {
+                          "statuses": [
+                            {
+                              "id": "wamid.EXAMPLE",
+                              "status": "delivered"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -32043,6 +32419,10 @@
               "customer",
               "owner"
             ]
+          },
+          "whatsappOptIn": {
+            "type": "boolean",
+            "description": "Whether the customer consents to WhatsApp updates."
           }
         },
         "required": [
@@ -32053,7 +32433,8 @@
           "phone",
           "address",
           "avatar",
-          "role"
+          "role",
+          "whatsappOptIn"
         ]
       },
       "StoreSettings": {
@@ -33453,6 +33834,10 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$",
             "description": "Validated server-side; a rejected code returns 409 with its reason.",
             "nullable": true
+          },
+          "whatsappOptIn": {
+            "type": "boolean",
+            "description": "Consent to WhatsApp order and build updates. Opting in binds it to the profile phone (an Indian mobile number is required, else 400); changing the phone ends it. Omit to leave consent unchanged."
           }
         },
         "required": [
@@ -34566,6 +34951,14 @@
               "format": "binary"
             },
             "description": "JPEG, PNG or WebP, at most 4 MiB and 16 megapixels each."
+          },
+          "whatsappOptIn": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "Form field. Same consent as the profile field; stored on the customer, not the enquiry."
           }
         }
       },

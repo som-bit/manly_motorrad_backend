@@ -10,6 +10,7 @@ import { categoryRoutes, collectionRoutes } from './routes/catalog_routes/catalo
 import ownerDashboardRoutes from './routes/owner-dashboard.routes.js';
 import guestCartRoutes, { checkoutRoutes } from './routes/guest-cart.routes.js';
 import razorpayWebhookRoutes from './routes/razorpay-webhook.routes.js';
+import whatsappWebhookRoutes from './routes/whatsapp-webhook.routes.js';
 import { apiGate } from './middlewares/api-gate.js';
 import { traceRequest, routePrefix } from './middlewares/request-tracing.js';
 import { ApiError } from './utils/api_error.js';
@@ -68,6 +69,7 @@ function mountApi(prefix, router) {
 }
 
 mountApi('/api/webhooks/razorpay', razorpayWebhookRoutes);
+mountApi('/api/webhooks/whatsapp', whatsappWebhookRoutes);
 app.use(cookieParser());
 app.use('/api', apiGate(!!apiDocs, path => routeMethods(apiMounts, path)));
 app.use(express.json({ limit: '16kb' }));

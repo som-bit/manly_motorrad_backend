@@ -8,13 +8,15 @@ import { errorKind, log } from '../../utils/logger.js';
 import { ensureCustomOrder } from './custom-orders.js';
 import { enquiryConflict, expireQuotes, quoteConflict } from './enquiry-quotes.js';
 import { enquiryLifecycle } from './enquiry.state.js';
+import { setWhatsappOptIn } from '../accounts/whatsapp-consent.service.js';
 import { queueNotifications, shortRef } from '../notifications/notification.service.js';
 
 export { enquiryFinishes, enquiryStatuses, maxEnquiryPhotos, quoteLimits } from '../../models/enquiry.model.js';
 
-// values: validated enquiry fields; photos: [{ bytes, mime }], already decoded.
+// values: validated enquiry fields; photos: [{ bytes, mime }], already decoded;
+// whatsappOptIn: the customer's consent, saved with the enquiry (undefined: unchanged).
 // Photos are stored first; if the enquiry then fails, they are removed.
-export async function createEnquiry(userId, values, photos) {
+export async function createEnquiry(userId, values, photos, { whatsappOptIn } = {}) {
     const _id = new mongoose.Types.ObjectId();
     const documents = photos.map(photo => ({ _id: new mongoose.Types.ObjectId(), enquiry: _id, user: userId, ...photo }));
     if (documents.length) await EnquiryPhoto.insertMany(documents);
@@ -22,6 +24,7 @@ export async function createEnquiry(userId, values, photos) {
     try {
         enquiry = await mongoose.connection.transaction(async session => {
             const [created] = await Enquiry.create([{ _id, user: userId, ...values, photoIds: documents.map(photo => photo._id) }], { session });
+            if (whatsappOptIn !== undefined) await setWhatsappOptIn(userId, whatsappOptIn, session);
             await queueNotifications('enquiry.submitted', { sourceId: _id, user: userId, data: { enquiryRef: shortRef(_id), linkId: String(_id) } }, session);
             return created;
         });
@@ -86,7 +89,11 @@ async function decideQuote(userId, id, quoteId, decision, fields, alreadyDone) {
         });
         if (result) {
             await queueNotifications(`quote.${decision === 'accepted' ? 'accepted' : 'declined'}`, {
-                sourceId: quoteId, user: userId, data: { enquiryRef: shortRef(id), linkId: String(id) }
+                sourceId: quoteId, user: userId,
+                data: {
+                    enquiryRef: shortRef(id), linkId: String(id),
+                    advancePaise: result.quotes.find(entry => String(entry._id) === quoteId)?.advancePaise
+                }
             }, session);
         }
         return result;

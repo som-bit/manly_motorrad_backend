@@ -62,7 +62,7 @@ test('startupConfig rejects a bad port and non-HTTPS production origins with the
         await withEnv({ PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS }, () =>
             assert.throws(() => startupConfig(), originMessage));
     }
-    await withEnv({ PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS: 'https://shop.example', NOTIFY_EMAIL_MODE: 'none' }, () =>
+    await withEnv({ PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS: 'https://shop.example', NOTIFY_EMAIL_MODE: 'none', NOTIFY_WHATSAPP_MODE: 'none' }, () =>
         assert.equal(startupConfig().port, 8004));
     await withEnv({ PORT: undefined, NODE_ENV: 'test', STOREFRONT_ORIGINS: undefined }, () =>
         assert.equal(startupConfig().port, 8000));
@@ -80,8 +80,27 @@ test('notification email settings default to local, and production refuses local
         assert.throws(() => startupConfig(), { message: 'NOTIFY_EMAIL_MODE must be resend, local or none' }));
     await withEnv({ ...production, NOTIFY_EMAIL_MODE: 'resend', RESEND_API_KEY: undefined, NOTIFY_EMAIL_FROM: undefined }, () =>
         assert.throws(() => startupConfig(), { message: 'NOTIFY_EMAIL_MODE=resend needs RESEND_API_KEY and NOTIFY_EMAIL_FROM' }));
-    await withEnv({ ...production, NOTIFY_EMAIL_MODE: 'resend', RESEND_API_KEY: 're_fixture', NOTIFY_EMAIL_FROM: 'Manly <orders@shop.example>' }, () =>
+    await withEnv({ ...production, NOTIFY_EMAIL_MODE: 'resend', RESEND_API_KEY: 're_fixture', NOTIFY_EMAIL_FROM: 'Manly <orders@shop.example>', NOTIFY_WHATSAPP_MODE: 'none' }, () =>
         assert.equal(startupConfig().notify.emailMode, 'resend'));
     await withEnv({ NODE_ENV: 'test', NOTIFY_EMAIL_MODE: undefined, PORT: '8004' }, () =>
         assert.equal(startupConfig().notify.emailMode, 'local'));
+});
+
+test('WhatsApp settings default to local, and production refuses local', async () => {
+    assert.equal(parseConfig({}).whatsapp.mode, 'local');
+    assert.equal(parseConfig({ OWNER_ALERT_WHATSAPP: ' 9876543210 ' }).whatsapp.ownerNumber, '9876543210');
+    const production = { PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS: 'https://shop.example', NOTIFY_EMAIL_MODE: 'none' };
+    for (const NOTIFY_WHATSAPP_MODE of [undefined, 'local']) {
+        await withEnv({ ...production, NOTIFY_WHATSAPP_MODE }, () =>
+            assert.throws(() => startupConfig(), { message: 'NOTIFY_WHATSAPP_MODE=local is not allowed in production' }));
+    }
+    await withEnv({ ...production, NOTIFY_WHATSAPP_MODE: 'sms' }, () =>
+        assert.throws(() => startupConfig(), { message: 'NOTIFY_WHATSAPP_MODE must be cloud, local or none' }));
+    const cloud = { ...production, NOTIFY_WHATSAPP_MODE: 'cloud', WHATSAPP_TOKEN: 'tok', WHATSAPP_PHONE_NUMBER_ID: '123', WHATSAPP_APP_SECRET: 'sec', WHATSAPP_WEBHOOK_VERIFY_TOKEN: 'ver' };
+    for (const missing of ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN']) {
+        await withEnv({ ...cloud, [missing]: undefined }, () =>
+            assert.throws(() => startupConfig(), /NOTIFY_WHATSAPP_MODE=cloud needs/));
+    }
+    await withEnv(cloud, () => assert.equal(startupConfig().whatsapp.mode, 'cloud'));
+    await withEnv({ ...production, NOTIFY_WHATSAPP_MODE: 'none' }, () => assert.equal(startupConfig().whatsapp.mode, 'none'));
 });

@@ -90,7 +90,10 @@ export async function advanceCustomOrderStatus(actor, id, change) {
         if (result) {
             await queueNotifications(`custom_order.${change.status}`, {
                 sourceId: id, user: result.user,
-                data: { orderRef: shortRef(id), linkId: String(id), carrier: result.shipment?.carrier, trackingNumber: result.shipment?.trackingNumber }
+                data: {
+                    orderRef: shortRef(id), linkId: String(id), carrier: result.shipment?.carrier, trackingNumber: result.shipment?.trackingNumber,
+                    balanceDuePaise: settledStageStates.includes(result.payments.balance.state) ? 0 : result.payments.balance.amountPaise
+                }
             }, session);
         }
         return result;

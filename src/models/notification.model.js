@@ -22,8 +22,12 @@ const schema = new Schema({
     lease: String,
     providerMessageId: String,
     skipReason: String,
+    // Provider delivery progress (WhatsApp status callbacks), kept apart from the send state.
+    deliveryState: { type: String, enum: ['delivered', 'read', 'failed'] },
+    deliveryErrorCode: Number,
     idempotencyKey: { type: String, required: true, unique: true },
     purgeAt: { type: Date, expires: 0 }
 }, { timestamps: true, minimize: false });
 schema.index({ state: 1, availableAt: 1 });
+schema.index({ providerMessageId: 1 }, { sparse: true });
 export const Notification = mongoose.model('Notification', schema);

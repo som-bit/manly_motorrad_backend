@@ -54,3 +54,54 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     for these parts is the owner's call with their accountant. With no rate, invoices show
     no tax breakdown. Place of supply comes from the delivery state; an unrecognised
     state is treated as inter-state (IGST). Credit notes for refunds are not built yet.
+
+## WhatsApp notifications
+
+15. **Stacked on the merged email outbox.** The WhatsApp channel reuses the `Notification`
+    outbox, worker, lease, backoff and `queueNotifications`. Every outbox event that has a
+    WhatsApp template queues a second row (`channel: 'whatsapp'`) next to its email row.
+16. **Consent is bound to the customer's own profile phone and checked when sending.** WhatsApp
+    rows are queued for every customer so hot transactions need no extra user read; at send time
+    the row is skipped with `no_consent` or `no_phone`, so a STOP between queueing and sending
+    still stops the message. Opting in stores the normalised +91 profile phone as
+    `whatsappOptInNumber` (an opt-in with no profile phone is a 400); the sender requires the
+    current profile phone to still equal it, and changing the phone ends consent until the
+    customer opts in again. Address phones are never used (a gift recipient never agreed). STOP
+    matches `whatsappOptInNumber`, the same field the sender reads, so it cannot miss; a number
+    shared by several accounts opts all of them out. (A security review flagged an earlier
+    address-phone fallback; this replaced it.)
+17. **Graph API version is pinned** in `whatsapp-cloud.provider.js` (`v23.0`). Bump it in one
+    place when Meta retires it.
+18. **One URL button per template**, registered as `<storefront origin>/{{1}}`. The variable
+    carries the path (`orders/<id>`, `enquiries/<id>`, `custom-orders/<id>`, `admin`), because
+    Meta only allows a dynamic part at the end of the URL. Changing the storefront origin means
+    registering new templates.
+19. **Template mapping.** Several events share a template and the data picks which:
+    `payment_request` for an accepted quote (advance due) and for ready-for-dispatch while a
+    balance is owed; `order_canceled` for a canceled custom order and an approved cancellation;
+    `build_update` for the other custom-order steps; `request_update` for after-sales and a
+    failed refund; `owner_alert` for every owner alert. A customer who declines a quote gets no
+    WhatsApp (they just did it); the owner alert still goes out.
+20. **Meta errors.** Only the numeric `error.code` is read (titles and details can echo phone
+    numbers). Codes that can never succeed on a retry skip the message with a reason
+    (`template_not_approved`, `template_mismatch`, `not_on_whatsapp`, `outside_window`); rate limits
+    and server errors retry. "Not on WhatsApp" often arrives later as a webhook `failed` status:
+    the webhook applies the same table.
+21. **Delivery progress is its own field** (`deliveryState`: delivered, read, failed) so the send
+    `state` never moves backward and out-of-order or replayed Meta callbacks are ignored by
+    conditional updates.
+22. **Quote reminders.** A sweep every 15 minutes (and at start) finds live quotes expiring in
+    the next 48 h that were sent at least 24 h ago (so a short validity gets no reminder right
+    after "quote ready"). The quote is marked `reminderQueuedAt` in the same transaction that
+    queues the email and WhatsApp rows, so each quote is reminded once even with concurrent
+    sweeps or several instances.
+23. **Webhook.** Mounted before cookies, JSON parsing and the API gate (Meta sends none of
+    those); the raw body (256 KB cap) is verified with HMAC-SHA256 and compared in constant
+    time. Bad signatures and bad JSON are 403; unknown message ids and unrelated payloads are
+    acknowledged 200 so Meta stops retrying. Rate limit is 1200 a minute per client because Meta
+    sends several callbacks per message. Logs carry counts only.
+24. **Templates and docs.** Variable descriptions live next to the template bodies and
+    `docs/whatsapp-templates.md` is generated from them; a test fails if the doc and the code
+    differ. The button URL is the storefront origin plus `/{{1}}`; moving the storefront domain
+    needs templates re-registered.
+

@@ -1,4 +1,5 @@
 import { Notification } from '../../models/notification.model.js';
+import { whatsappTemplateFor } from './whatsapp-templates.js';
 
 // What each event sends, to whom, and which data fields its templates may use.
 // Data is whitelisted here: ids, amounts, carrier details and enums only. Free
@@ -16,13 +17,14 @@ export const notificationEvents = Object.freeze({
     'quote.sent': {
         fields: ['enquiryRef', 'pricePaise', 'advancePaise', 'balancePaise', 'leadMinDays', 'leadMaxDays', 'validUntil'], to: customer('quote_sent')
     },
-    'quote.accepted': { fields: ['enquiryRef'], to: both('quote_accepted', 'owner_quote_accepted') },
+    'quote.reminder': { fields: ['enquiryRef', 'pricePaise', 'validUntil'], to: customer('quote_reminder') },
+    'quote.accepted': { fields: ['enquiryRef', 'advancePaise'], to: both('quote_accepted', 'owner_quote_accepted') },
     'quote.declined': { fields: ['enquiryRef'], to: both('quote_declined', 'owner_quote_declined') },
     'custom_order.advance_paid': { fields: ['orderRef', 'amountPaise', 'stage'], to: both('advance_paid', 'owner_payment_received') },
     'custom_order.balance_paid': { fields: ['orderRef', 'amountPaise', 'stage'], to: both('balance_paid', 'owner_payment_received') },
     'custom_order.in_production': customStep('custom_in_production'),
     'custom_order.quality_check': customStep('custom_quality_check'),
-    'custom_order.ready_for_dispatch': customStep('custom_ready_for_dispatch'),
+    'custom_order.ready_for_dispatch': customStep('custom_ready_for_dispatch', ['balanceDuePaise']),
     'custom_order.shipped': customStep('custom_shipped', ['carrier', 'trackingNumber']),
     'custom_order.delivered': customStep('custom_delivered'),
     'custom_order.canceled': customStep('custom_canceled', ['refundDuePaise']),
@@ -64,10 +66,15 @@ export async function queueNotifications(event, { sourceId, user, data = {} }, s
         if (audience === 'customer' && !user) continue;
         const recipient = audience === 'owner' ? { kind: 'owner' } : { kind: 'customer', user: idOf(user) };
         const who = audience === 'owner' ? 'owner' : `customer:${recipient.user}`;
-        await Notification.updateOne(
-            { idempotencyKey: `${event}:${idOf(sourceId)}:email:${who}` },
-            { $setOnInsert: { event, channel: 'email', recipient, template, data: clean } },
+        const queue = (channel, name, rowData) => Notification.updateOne(
+            { idempotencyKey: `${event}:${idOf(sourceId)}:${channel}:${who}` },
+            { $setOnInsert: { event, channel, recipient, template: name, data: rowData } },
             { upsert: true, session }
         );
+        await queue('email', template, clean);
+        // WhatsApp rows are queued for everyone; consent and the number are
+        // checked when the message is sent, so a STOP in between still stops it.
+        const whatsapp = whatsappTemplateFor(event, audience, clean);
+        if (whatsapp) await queue('whatsapp', whatsapp, { ...clean, step: event });
     }
 }

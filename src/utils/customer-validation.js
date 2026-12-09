@@ -13,6 +13,13 @@ export function indianMobile(value) {
     return phone;
 }
 
+// A consent flag: a JSON boolean, or with text the 'true' or 'false' of a form field.
+export function optInFlag(value, field = 'whatsappOptIn', { text = false } = {}) {
+    if (typeof value === 'boolean') return value;
+    if (text && (value === 'true' || value === 'false')) return value === 'true';
+    return invalid(field, 'Must be true or false');
+}
+
 export function productSlug(value) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) invalid('slug', 'Must be a lowercase product slug');
     return value;

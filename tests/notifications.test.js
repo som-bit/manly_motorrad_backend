@@ -50,15 +50,20 @@ test('notifications: outbox, delivery and channels', async t => {
         const source = () => new mongoose.Types.ObjectId();
         const later = (ms = 1000) => new Date(Date.now() + ms);
         const reset = async () => { await Notification.deleteMany({}); logged.length = 0; };
+        // Queues a change's messages, then drops the WhatsApp copies: these tests are about email.
+        const queueEmail = async (...args) => {
+            await queueNotifications(...args);
+            await Notification.deleteMany({ channel: 'whatsapp' });
+        };
         const useChannel = channel => setNotificationChannelsForTests({ email: channel });
 
         await t.test('every event enqueues its customer and owner messages', async () => {
             await reset();
-            assert.equal(Object.keys(notificationEvents).length, 22);
+            assert.equal(Object.keys(notificationEvents).length, 23);
             for (const [event, entry] of Object.entries(notificationEvents)) {
                 const sourceId = source();
                 await queueNotifications(event, { sourceId, user: rider._id, data: { orderRef: shortRef(sourceId) } });
-                const rows = await Notification.find({ event }).lean();
+                const rows = await Notification.find({ event, channel: 'email' }).lean();
                 assert.deepEqual(rows.map(row => row.template).sort(), entry.to.map(([, template]) => template).sort(), event);
                 assert.deepEqual(rows.map(row => row.recipient.kind).sort(), entry.to.map(([audience]) => audience).sort(), event);
                 for (const row of rows) {
@@ -75,18 +80,19 @@ test('notifications: outbox, delivery and channels', async t => {
         await t.test('an event with a customer message needs a user; owner alerts do not', async () => {
             await reset();
             await queueNotifications('order.paid', { sourceId: source(), data: {} });
-            assert.deepEqual((await Notification.find().lean()).map(row => row.recipient.kind), ['owner']);
+            assert.deepEqual((await Notification.find({ channel: 'email' }).lean()).map(row => row.recipient.kind), ['owner']);
         });
 
         await t.test('the same change queues each message once', async () => {
             await reset();
             const sourceId = source();
             for (let repeat = 0; repeat < 3; repeat++) await queueNotifications('order.paid', { sourceId, user: rider._id, data: { totalPaise: 5 } });
-            assert.equal(await Notification.countDocuments(), 2);
+            assert.equal(await Notification.countDocuments({ channel: 'email' }), 2);
+            assert.equal(await Notification.countDocuments({ channel: 'whatsapp' }), 2, 'the same events queue their WhatsApp messages once too');
             await queueNotifications('order.paid', { sourceId: source(), user: rider._id, data: {} });
-            assert.equal(await Notification.countDocuments(), 4, 'another source queues its own');
+            assert.equal(await Notification.countDocuments({ channel: 'email' }), 4, 'another source queues its own');
             await queueNotifications('order.shipped', { sourceId, user: rider._id, data: {} });
-            assert.equal(await Notification.countDocuments(), 5, 'another event on the same source queues its own');
+            assert.equal(await Notification.countDocuments({ channel: 'email' }), 5, 'another event on the same source queues its own');
             const keys = (await Notification.find().lean()).map(row => row.idempotencyKey);
             assert.equal(new Set(keys).size, keys.length);
             assert.ok(keys.every(key => !key.includes('@')));
@@ -97,7 +103,7 @@ test('notifications: outbox, delivery and channels', async t => {
 
         await t.test('only whitelisted ids, amounts and carrier details are stored', async () => {
             await reset();
-            await queueNotifications('order.shipped', {
+            await queueEmail('order.shipped', {
                 sourceId: source(), user: rider._id,
                 data: {
                     orderRef: 'ABCD1234', carrier: 'Fixture Couriers', trackingNumber: 'FX123', note: 'free customer text',
@@ -106,11 +112,11 @@ test('notifications: outbox, delivery and channels', async t => {
             });
             const [row] = await Notification.find().lean();
             assert.deepEqual(row.data, { orderRef: 'ABCD1234', carrier: 'Fixture Couriers', trackingNumber: 'FX123' });
-            await queueNotifications('after_sales.requested', { sourceId: source(), user: rider._id, data: { requestRef: 'R', kind: 'return', details: 'free text', carrier: 'x' } });
+            await queueEmail('after_sales.requested', { sourceId: source(), user: rider._id, data: { requestRef: 'R', kind: 'return', details: 'free text', carrier: 'x' } });
             const request = await Notification.findOne({ event: 'after_sales.requested', 'recipient.kind': 'customer' }).lean();
             assert.deepEqual(request.data, { requestRef: 'R', kind: 'return' });
             assert.equal(JSON.stringify(await Notification.find().lean()).includes('@'), false);
-            await assert.rejects(queueNotifications('order.teleported', { sourceId: source(), user: rider._id }), /Unknown notification event/);
+            await assert.rejects(queueEmail('order.teleported', { sourceId: source(), user: rider._id }), /Unknown notification event/);
         });
 
         await t.test('delivery resolves the address at send time and records the provider id', async () => {
@@ -118,7 +124,7 @@ test('notifications: outbox, delivery and channels', async t => {
             const channel = fakeChannel();
             useChannel(channel);
             const sourceId = source();
-            await queueNotifications('order.paid', { sourceId, user: rider._id, data: { orderRef: shortRef(sourceId), totalPaise: 250000 } });
+            await queueEmail('order.paid', { sourceId, user: rider._id, data: { orderRef: shortRef(sourceId), totalPaise: 250000 } });
             const now = later();
             assert.equal(await processNextNotification(now), true);
             assert.equal(await processNextNotification(now), true);
@@ -142,8 +148,8 @@ test('notifications: outbox, delivery and channels', async t => {
             await reset();
             const channel = fakeChannel();
             useChannel(channel);
-            await queueNotifications('payment.reconciliation_needed', { sourceId: source(), data: { orderRef: 'A', kind: 'order' } });
-            await queueNotifications('order.delivered', { sourceId: source(), user: new mongoose.Types.ObjectId(), data: {} });
+            await queueEmail('payment.reconciliation_needed', { sourceId: source(), data: { orderRef: 'A', kind: 'order' } });
+            await queueEmail('order.delivered', { sourceId: source(), user: new mongoose.Types.ObjectId(), data: {} });
             delete process.env.OWNER_ALERT_EMAIL;
             try {
                 while (await processNextNotification(later())) { /* drain */ }
@@ -164,7 +170,7 @@ test('notifications: outbox, delivery and channels', async t => {
 
             await reset();
             setNotificationChannelsForTests({});
-            await queueNotifications('order.delivered', { sourceId: source(), user: rider._id, data: {} });
+            await queueEmail('order.delivered', { sourceId: source(), user: rider._id, data: {} });
             assert.equal(await processNextNotification(later()), true);
             assert.equal((await Notification.findOne().lean()).state, 'skipped', 'mode none keeps the outbox but sends nothing');
         });
@@ -173,7 +179,7 @@ test('notifications: outbox, delivery and channels', async t => {
             await reset();
             const channel = fakeChannel({ failures: 2 });
             useChannel(channel);
-            await queueNotifications('order.delivered', { sourceId: source(), user: rider._id, data: {} });
+            await queueEmail('order.delivered', { sourceId: source(), user: rider._id, data: {} });
             const start = later();
             assert.equal(await processNextNotification(start), true);
             let row = await Notification.findOne().lean();
@@ -199,7 +205,7 @@ test('notifications: outbox, delivery and channels', async t => {
             await reset();
             const channel = fakeChannel({ failures: Infinity });
             useChannel(channel);
-            await queueNotifications('order.delivered', { sourceId: source(), user: rider._id, data: {} });
+            await queueEmail('order.delivered', { sourceId: source(), user: rider._id, data: {} });
             let now = later();
             for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
                 assert.equal(await processNextNotification(now), true, `attempt ${attempt}`);
@@ -218,7 +224,7 @@ test('notifications: outbox, delivery and channels', async t => {
             await reset();
             const channel = fakeChannel();
             useChannel(channel);
-            await queueNotifications('order.delivered', { sourceId: source(), user: rider._id, data: {} });
+            await queueEmail('order.delivered', { sourceId: source(), user: rider._id, data: {} });
             const claimedAt = later();
             const claimed = await Notification.findOneAndUpdate({}, {
                 $set: { state: 'processing', lease: 'crashed-worker', availableAt: new Date(claimedAt.getTime() + 120000) }, $inc: { attempts: 1 }
@@ -229,7 +235,7 @@ test('notifications: outbox, delivery and channels', async t => {
             assert.deepEqual([row.state, row.attempts], ['sent', 2]);
 
             await reset();
-            await queueNotifications('order.delivered', { sourceId: source(), user: rider._id, data: {} });
+            await queueEmail('order.delivered', { sourceId: source(), user: rider._id, data: {} });
             await Notification.updateOne({}, { $set: { state: 'processing', lease: 'crashed-worker', attempts: MAX_ATTEMPTS, availableAt: claimedAt } });
             assert.equal(await processNextNotification(later(5000)), false);
             assert.equal((await Notification.findOne().lean()).state, 'failed', 'a message that crashed out its attempts fails');
@@ -343,8 +349,8 @@ test('notifications: outbox, delivery and channels', async t => {
             setNotificationChannelsForTests(null);
             assert.equal(notificationChannels(parseConfig({ NODE_ENV: 'test' })).email.name, 'local');
             assert.equal(notificationChannels(parseConfig({ NOTIFY_EMAIL_MODE: 'resend', RESEND_API_KEY: 're_x', NOTIFY_EMAIL_FROM: 'a@b.test' })).email.name, 'resend');
-            assert.deepEqual(notificationChannels(parseConfig({ NOTIFY_EMAIL_MODE: 'none' })), {});
-            assert.deepEqual(notificationChannels(parseConfig({ NODE_ENV: 'production', NOTIFY_EMAIL_MODE: 'local' })), {}, 'local never runs in production');
+            assert.deepEqual(notificationChannels(parseConfig({ NOTIFY_EMAIL_MODE: 'none', NOTIFY_WHATSAPP_MODE: 'none' })), {});
+            assert.deepEqual(notificationChannels(parseConfig({ NODE_ENV: 'production', NOTIFY_EMAIL_MODE: 'local', NOTIFY_WHATSAPP_MODE: 'local' })), {}, 'local never runs in production');
             process.env.NODE_ENV = 'production';
             try {
                 assert.throws(() => setNotificationChannelsForTests({ email: fakeChannel() }), /production/);

@@ -34,7 +34,12 @@ export const templates = {
             `Lead time ${d.leadMinDays}-${d.leadMaxDays} days. Valid until ${day(d.validUntil)}.`],
         link: account.enquiries, cta: 'Review quote'
     },
-    quote_accepted: { subject: d => `Quote accepted (${d.enquiryRef})`, lines: () => ['Quote accepted. Pay the advance and we start your build.'], link: account.custom, cta: 'Pay advance' },
+    quote_accepted: { subject: d => `Quote accepted (${d.enquiryRef})`, lines: () => ['Quote accepted. Pay the advance and we start your build.'], link: account.enquiries, cta: 'Pay advance' },
+    quote_reminder: {
+        subject: d => `Your quote expires soon (${d.enquiryRef})`,
+        lines: d => [`Your quote of ${money(d.pricePaise)} is valid until ${day(d.validUntil)}.`, 'After that we would need to quote again.'],
+        link: account.enquiries, cta: 'Review quote'
+    },
     quote_declined: { subject: d => `Quote declined (${d.enquiryRef})`, lines: () => ['We have noted that you passed on this quote. Reach out any time and we will rework it.'], link: account.enquiries, cta: 'View enquiry' },
     advance_paid: { subject: d => `Advance received (${d.orderRef})`, lines: d => [`We received ${money(d.amountPaise)}. Your build is in the queue.`], link: account.custom, cta: 'View your build' },
     balance_paid: { subject: d => `Balance received (${d.orderRef})`, lines: d => [`We received ${money(d.amountPaise)}. Your part is cleared for dispatch.`], link: account.custom, cta: 'View your build' },

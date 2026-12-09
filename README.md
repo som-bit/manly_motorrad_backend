@@ -59,6 +59,18 @@ SMTP_FROM="Manly Motorrad <accounts@your-domain>"
 
 Production deploys must now set `NOTIFY_EMAIL_MODE` to `resend` or `none`; the default `local` stops the API from booting.
 
+## Notifications (WhatsApp)
+
+The same outbox also sends WhatsApp messages through the Meta WhatsApp Cloud API (plain `fetch`, no SDK). Every event maps to one of 13 utility templates, listed with body text, variables, samples and button in [docs/whatsapp-templates.md](docs/whatsapp-templates.md). Customers are messaged only after opting in (`whatsappOptIn` on sign-up, profile, checkout or the enquiry form), at the +91 number on their profile. Owner alerts go to `OWNER_ALERT_WHATSAPP`. Quotes expiring within 48 hours get one reminder by email and WhatsApp.
+
+| `NOTIFY_WHATSAPP_MODE` | Behaviour |
+| --- | --- |
+| `local` (default) | Writes each message as a `.txt` file in `tmp/outbox/`. The API refuses to start with `local` in production. |
+| `cloud` | Sends through Meta. Needs `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` and `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (`WHATSAPP_WABA_ID` is for your records). |
+| `none` | Sends nothing. |
+
+`GET/POST /api/webhooks/whatsapp` takes Meta's callbacks: the handshake, signed delivery statuses (delivered, read, failed) and STOP replies, which opt the customer out. Messages Meta can never deliver (template not approved, number not on WhatsApp, outside the 24 h window) are marked `skipped`, not retried. Production deploys must set `NOTIFY_WHATSAPP_MODE` to `cloud` or `none`.
+
 ## Scripts
 
 | Script | What it does |
