@@ -7,10 +7,15 @@ import {
 import {
     paymentUnavailable, providerCall, razorpayOrderIdPattern, razorpayPaymentIdPattern
 } from './razorpay-checkout.js';
+import { queueNotifications, shortRef } from '../notifications/notification.service.js';
 import { ApiError } from '../../utils/api_error.js';
 import { log } from '../../utils/logger.js';
 
 const durable = { writeConcern: { w: 'majority' } };
+
+const needsCheck = (order, session) => queueNotifications('payment.reconciliation_needed', {
+    sourceId: order._id, data: { orderRef: shortRef(order._id), kind: 'order' }
+}, session);
 
 function requirePaymentAccount(order, gateway) {
     if (order.payment?.provider !== 'razorpay' || order.payment.keyId !== gateway.keyId) throw paymentUnavailable();
@@ -46,10 +51,14 @@ async function recoverProviderOrder(order, gateway) {
     // No match is not proof that a previous create failed. Never create a second
     // provider order or release the reservation while this request is ambiguous.
     if (!order.reconciliationRequiredAt) {
-        const flagged = await Order.updateOne({
-            ...versionFilter(order), creationState: 'creating', reconciliationRequiredAt: null
-        }, { $set: { reconciliationRequiredAt: new Date() } }, durable);
-        if (flagged.modifiedCount) log('warn', 'checkout.payment_reconciliation_required');
+        const flagged = await checkoutTransaction(async session => {
+            const result = await Order.updateOne({
+                ...versionFilter(order), creationState: 'creating', reconciliationRequiredAt: null
+            }, { $set: { reconciliationRequiredAt: new Date() } }, { session });
+            if (result.modifiedCount) await needsCheck(order, session);
+            return result.modifiedCount;
+        });
+        if (flagged) log('warn', 'checkout.payment_reconciliation_required');
     }
     const latest = await orderById(order._id);
     if (latest?.creationState === 'linked' && matches?.length === 0) return latest;
@@ -129,6 +138,7 @@ export async function flagLatePayment(order, session) {
     const flagged = await Order.updateOne({
         ...versionFilter(order), status: 'canceled', reconciliationRequiredAt: null
     }, { $set: { reconciliationRequiredAt: new Date() } }, { session });
+    if (flagged.modifiedCount) await needsCheck(order, session);
     return flagged.modifiedCount > 0;
 }
 

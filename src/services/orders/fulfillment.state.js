@@ -29,5 +29,5 @@ export const fulfillmentLifecycle = defineLifecycle({
     }),
     update: (order, to, { fulfillment }) => ({ $set: { fulfillment } }),
     writeOptions: { runValidators: true },
-    select: ownerOrderDetailFields
+    select: `${ownerOrderDetailFields} user`
 });

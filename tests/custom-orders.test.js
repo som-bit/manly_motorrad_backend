@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createHmac, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { app } from '../src/app.js';
 import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { CustomOrder } from '../src/models/custom-order.model.js';
@@ -22,7 +22,7 @@ const env = {
 const hmac = (message, secret) => createHmac('sha256', secret).update(message).digest('hex');
 
 test('custom orders: accepted quotes become orders paid by Razorpay advance and balance', async t => {
-    const mongo = await MongoMemoryServer.create();
+    const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
     const keys = [...Object.keys(env), 'STOREFRONT_ORIGINS'];
     const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
     const logged = [];

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { app } from '../src/app.js';
 import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { Enquiry } from '../src/models/enquiry.model.js';
@@ -11,7 +11,7 @@ import { User } from '../src/models/user.model.js';
 import { provisionOwner } from '../scripts/provision-owner.js';
 
 test('custom-order quotes: owner quoting, customer accept and decline, lazy expiry', async t => {
-    const mongo = await MongoMemoryServer.create();
+    const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
     const keys = ['STOREFRONT_ORIGINS', 'NODE_ENV', 'MANLY_DEBUG', 'MANLY_LOG_FORMAT'];
     const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
     const logged = [];

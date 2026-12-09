@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Order, checkoutOrderFilter } from '../../models/orders.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { cursorFilter, cursorPage, newestFirst } from '../../utils/cursor-page.js';
@@ -6,6 +7,7 @@ import {
     customerOrderFields, fulfillmentSummary, ownerOrderDetail, ownerOrderDetailFields, ownerOrderFields,
     summarizeCustomerOrder, summarizeOwnerOrder
 } from '../../utils/order-projections.js';
+import { queueNotifications, shortRef } from '../notifications/notification.service.js';
 import { fulfillmentLifecycle } from './fulfillment.state.js';
 
 export { fulfillmentStatuses, paymentStatuses } from '../../models/orders.model.js';
@@ -62,8 +64,18 @@ export async function updateFulfillment(orderId, expected, changes) {
     }
 
     const updatedAt = new Date(Math.max(Date.now(), (expected?.getTime() ?? -1) + 1));
-    const saved = await fulfillmentLifecycle.transition(order, changes.status, {
-        expectedUpdatedAt: expected, fulfillment: { ...current, ...changes, updatedAt }
+    const notifies = ['shipped', 'delivered'].includes(changes.status);
+    const saved = await mongoose.connection.transaction(async session => {
+        const result = await fulfillmentLifecycle.transition(order, changes.status, {
+            expectedUpdatedAt: expected, fulfillment: { ...current, ...changes, updatedAt }, session
+        });
+        if (result && notifies) {
+            await queueNotifications(`order.${changes.status}`, {
+                sourceId: orderId, user: result.user,
+                data: { orderRef: shortRef(orderId), carrier: result.fulfillment?.carrier, trackingNumber: result.fulfillment?.trackingNumber }
+            }, session);
+        }
+        return result;
     });
     if (saved) {
         log('debug', 'owner.fulfillment_updated', { status: changes.status });

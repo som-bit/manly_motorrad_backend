@@ -62,8 +62,26 @@ test('startupConfig rejects a bad port and non-HTTPS production origins with the
         await withEnv({ PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS }, () =>
             assert.throws(() => startupConfig(), originMessage));
     }
-    await withEnv({ PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS: 'https://shop.example' }, () =>
+    await withEnv({ PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS: 'https://shop.example', NOTIFY_EMAIL_MODE: 'none' }, () =>
         assert.equal(startupConfig().port, 8004));
     await withEnv({ PORT: undefined, NODE_ENV: 'test', STOREFRONT_ORIGINS: undefined }, () =>
         assert.equal(startupConfig().port, 8000));
+});
+
+test('notification email settings default to local, and production refuses local', async () => {
+    assert.deepEqual(parseConfig({}).notify, { emailMode: 'local', resendApiKey: undefined, from: undefined, ownerEmail: undefined });
+    assert.equal(parseConfig({ NOTIFY_EMAIL_MODE: ' resend ', OWNER_ALERT_EMAIL: ' owner@example.test ' }).notify.ownerEmail, 'owner@example.test');
+    const production = { PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS: 'https://shop.example' };
+    for (const NOTIFY_EMAIL_MODE of [undefined, 'local']) {
+        await withEnv({ ...production, NOTIFY_EMAIL_MODE }, () =>
+            assert.throws(() => startupConfig(), { message: 'NOTIFY_EMAIL_MODE=local is not allowed in production' }));
+    }
+    await withEnv({ ...production, NOTIFY_EMAIL_MODE: 'smtp' }, () =>
+        assert.throws(() => startupConfig(), { message: 'NOTIFY_EMAIL_MODE must be resend, local or none' }));
+    await withEnv({ ...production, NOTIFY_EMAIL_MODE: 'resend', RESEND_API_KEY: undefined, NOTIFY_EMAIL_FROM: undefined }, () =>
+        assert.throws(() => startupConfig(), { message: 'NOTIFY_EMAIL_MODE=resend needs RESEND_API_KEY and NOTIFY_EMAIL_FROM' }));
+    await withEnv({ ...production, NOTIFY_EMAIL_MODE: 'resend', RESEND_API_KEY: 're_fixture', NOTIFY_EMAIL_FROM: 'Manly <orders@shop.example>' }, () =>
+        assert.equal(startupConfig().notify.emailMode, 'resend'));
+    await withEnv({ NODE_ENV: 'test', NOTIFY_EMAIL_MODE: undefined, PORT: '8004' }, () =>
+        assert.equal(startupConfig().notify.emailMode, 'local'));
 });

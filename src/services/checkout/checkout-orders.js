@@ -15,6 +15,7 @@ import { Notification } from '../../models/notification.model.js';
 import { Coupon } from '../../models/coupon.model.js';
 import { claimCouponUse, couponAdjuster, releaseCouponUse } from '../owner/coupon.service.js';
 import { orderLifecycle } from './order.state.js';
+import { queueNotifications, shortRef } from '../notifications/notification.service.js';
 
 const conflictMessages = {
     quote_changed: 'The checkout quote changed',
@@ -186,7 +187,12 @@ async function clearPurchasedCart(order, session) {
 export async function transitionOrder(order, status, { session, paymentId }) {
     const saved = await orderLifecycle.transition(order, status, { session, paymentId });
     if (!saved) return null;
-    if (status === 'paid') await clearPurchasedCart(order, session);
+    if (status === 'paid') {
+        await clearPurchasedCart(order, session);
+        await queueNotifications('order.paid', {
+            sourceId: order._id, user: order.user, data: { orderRef: shortRef(order._id), totalPaise: order.totalPaise }
+        }, session);
+    }
     if (status === 'canceled') {
         const movements = [];
         for (const item of order.items) {
