@@ -31,55 +31,68 @@ const reference = d => d.orderRef ?? d.enquiryRef ?? d.requestRef ?? d.refundRef
 export const whatsappTemplates = {
     order_confirmed: {
         body: 'Your Manly Motorrad order {{1}} is confirmed. We received your payment of {{2}}. Tap below to view your order.',
-        variables: d => [d.orderRef, money(d.totalPaise)], sample: ['A1B2C3D4', '₹12,500.00'], button: 'View order'
+        variables: d => [d.orderRef, money(d.totalPaise)], sample: ['A1B2C3D4', '₹12,500.00'], button: 'View order',
+        fields: ['Order reference', 'Amount paid']
     },
     order_shipped: {
         body: 'Your Manly Motorrad order {{1}} has shipped with {{2}}. Tracking number: {{3}}. Tap below to follow it.',
-        variables: d => [d.orderRef, d.carrier ?? 'our courier', d.trackingNumber ?? '-'], sample: ['A1B2C3D4', 'Delhivery', 'DL123456789'], button: 'Track order'
+        variables: d => [d.orderRef, d.carrier ?? 'our courier', d.trackingNumber ?? '-'], sample: ['A1B2C3D4', 'Delhivery', 'DL123456789'], button: 'Track order',
+        fields: ['Order reference', 'Courier', 'Tracking number']
     },
     order_delivered: {
         body: 'Your Manly Motorrad order {{1}} is marked delivered. Tap below to view it.',
-        variables: d => [d.orderRef], sample: ['A1B2C3D4'], button: 'View order'
+        variables: d => [d.orderRef], sample: ['A1B2C3D4'], button: 'View order',
+        fields: ['Order reference']
     },
     order_canceled: {
         body: 'Your Manly Motorrad order {{1}} has been canceled. Tap below for details.',
-        variables: d => [reference(d)], sample: ['A1B2C3D4'], button: 'View details'
+        variables: d => [reference(d)], sample: ['A1B2C3D4'], button: 'View details',
+        fields: ['Order or request reference']
     },
     enquiry_received: {
         body: 'We received your Manly Motorrad enquiry {{1}}. We will review it and send a quote. Tap below to view it.',
-        variables: d => [d.enquiryRef], sample: ['E5F6A7B8'], button: 'View enquiry'
+        variables: d => [d.enquiryRef], sample: ['E5F6A7B8'], button: 'View enquiry',
+        fields: ['Enquiry reference']
     },
     quote_ready: {
         body: 'Your Manly Motorrad quote for enquiry {{1}} is ready: {{2}} in total, valid until {{3}}. Tap below to review it.',
-        variables: d => [d.enquiryRef, money(d.pricePaise), day(d.validUntil)], sample: ['E5F6A7B8', '₹24,000.00', '2026-12-31'], button: 'Review quote'
+        variables: d => [d.enquiryRef, money(d.pricePaise), day(d.validUntil)], sample: ['E5F6A7B8', '₹24,000.00', '2026-12-31'], button: 'Review quote',
+        fields: ['Enquiry reference', 'Quoted total', 'Quote valid until (YYYY-MM-DD)']
     },
     quote_reminder: {
         body: 'Your Manly Motorrad quote for enquiry {{1}} expires on {{2}}. Tap below to review it.',
-        variables: d => [d.enquiryRef, day(d.validUntil)], sample: ['E5F6A7B8', '2026-12-31'], button: 'Review quote'
+        variables: d => [d.enquiryRef, day(d.validUntil)], sample: ['E5F6A7B8', '2026-12-31'], button: 'Review quote',
+        fields: ['Enquiry reference', 'Quote valid until (YYYY-MM-DD)']
     },
     payment_request: {
         body: 'A payment of {{1}} is due for your Manly Motorrad build (ref {{2}}). Tap below to pay.',
-        variables: d => [money(d.advancePaise ?? d.balanceDuePaise), reference(d)], sample: ['₹12,000.00', 'E5F6A7B8'], button: 'Pay now'
+        variables: d => [money(d.advancePaise ?? d.balanceDuePaise), reference(d)], sample: ['₹12,000.00', 'E5F6A7B8'], button: 'Pay now',
+        fields: ['Amount due', 'Enquiry or build reference']
     },
     payment_received: {
         body: 'We received your payment of {{1}} for your Manly Motorrad build {{2}}. Tap below to view it.',
-        variables: d => [money(d.amountPaise), d.orderRef], sample: ['₹12,000.00', 'C9D0E1F2'], button: 'View build'
+        variables: d => [money(d.amountPaise), d.orderRef], sample: ['₹12,000.00', 'C9D0E1F2'], button: 'View build',
+        fields: ['Amount received', 'Build reference']
     },
     build_update: {
         body: 'Update on your Manly Motorrad build {{1}}: {{2}}. Tap below for details.',
-        variables: d => [d.orderRef, buildSteps[d.step]?.(d) ?? 'there is an update'], sample: ['C9D0E1F2', 'production has started'], button: 'View build'
+        variables: d => [d.orderRef, buildSteps[d.step]?.(d) ?? 'there is an update'], sample: ['C9D0E1F2', 'production has started'], button: 'View build',
+        fields: ['Build reference', 'Short status phrase, for example production has started']
     },
     request_update: {
         body: 'Update on your Manly Motorrad request {{1}}: {{2}}. Tap below for details.',
-        variables: d => [reference(d), requestSteps[d.step] ?? 'there is an update'], sample: ['R3S4T5U6', 'it was approved'], button: 'View request'
+        variables: d => [reference(d), requestSteps[d.step] ?? 'there is an update'], sample: ['R3S4T5U6', 'it was approved'], button: 'View request',
+        fields: ['Request or refund reference', 'Short status phrase, for example it was approved']
     },
     refund_processed: {
         body: 'Your Manly Motorrad refund {{1}} of {{2}} has been processed. Banks can take a few days to show it. Tap below to view your order.',
-        variables: d => [d.refundRef, money(d.amountPaise)], sample: ['F7G8H9I0', '₹12,500.00'], button: 'View order'
+        variables: d => [d.refundRef, money(d.amountPaise)], sample: ['F7G8H9I0', '₹12,500.00'], button: 'View order',
+        fields: ['Refund reference', 'Refund amount']
     },
     owner_alert: {
         body: 'Manly Motorrad alert: {{1}} ({{2}}). Tap below to open the admin.',
-        variables: d => [ownerLabels[d.step] ?? 'Something needs a look', reference(d)], sample: ['New paid order', 'A1B2C3D4'], button: 'Open admin'
+        variables: d => [ownerLabels[d.step] ?? 'Something needs a look', reference(d)], sample: ['New paid order', 'A1B2C3D4'], button: 'Open admin',
+        fields: ['Alert label, for example New paid order', 'Reference']
     }
 };
 
