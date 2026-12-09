@@ -66,7 +66,6 @@ External systems sit behind a provider in `src/services/<domain>/providers/`, ch
 | `payments/providers/razorpay.provider.js` | `connect()` returns a gateway: `keyId`, `listOrders`, `createOrder`, `fetchOrder`, `fetchOrderPayments`, `fetchPayment`, `verifySignature` | `paymentGateway()` |
 | `shipping/providers/static-pincode.provider.js` | `rules()`, `shipsTo(rules, pincode)`, `serviceability(pincode)` | `shipping.service.js` |
 | `notifications/providers/{smtp,local}.provider.js` | `sendPasswordReset(message)`; the SMTP queue adds `processNext()` | `createMailer()` in `app.js` |
-
 | `notifications/providers/{resend,local-outbox}.provider.js` | `send({ to, template, data })` returning `{ providerMessageId }` | `notificationChannels()` |
 
 A new provider is a new file implementing the same interface plus one line in `src/container.js`. Tests inject a fake Razorpay client with `setRazorpayClientForTests` (`tests/helpers/razorpay-fake.js`); production refuses it.
