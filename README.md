@@ -28,6 +28,37 @@ node --test tests/checkout-orders.test.js  # one file
 
 Tests run against a disposable in-memory MongoDB (`mongodb-memory-server`); the first run downloads a MongoDB binary.
 
+## Notifications (email)
+
+State changes (order paid, shipped, delivered; enquiries and quotes; custom-order payments and production; after-sales; refunds; payments needing a check) write a row to the `Notification` outbox in the same transaction. A worker started from `src/index.js` sends due rows, retries failures with backoff (30 s doubling to 15 min, 6 attempts) and marks the rest `failed`. Owner alerts go to `OWNER_ALERT_EMAIL`. Logs carry only the event and state, never addresses or bodies.
+
+`NOTIFY_EMAIL_MODE` picks the channel:
+
+| Mode | Behaviour |
+| --- | --- |
+| `local` (default) | Writes each email as an `.html` file in `tmp/outbox/` (gitignored). The API refuses to start with `local` in production. |
+| `resend` | Sends through Resend. Needs `RESEND_API_KEY` and `NOTIFY_EMAIL_FROM`. |
+| `none` | Keeps the outbox rows but sends nothing (they end `skipped`). |
+
+### Setting up Resend later
+
+1. Create a Resend account, add and verify your sending domain (DNS records), and create an API key.
+2. Set `NOTIFY_EMAIL_MODE=resend`, `RESEND_API_KEY=re_...`, `NOTIFY_EMAIL_FROM="Manly Motorrad <orders@your-domain>"` and `OWNER_ALERT_EMAIL`.
+3. Restart. Queued rows send on the next worker tick; no code change is needed.
+
+Password-reset mail uses SMTP (`AUTH_MAIL_MODE=smtp`) and can use the same Resend account, per [Resend's SMTP docs](https://resend.com/docs/send-with-smtp):
+
+```
+SMTP_HOST=smtp.resend.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=resend
+SMTP_PASSWORD=<the same RESEND_API_KEY>
+SMTP_FROM="Manly Motorrad <accounts@your-domain>"
+```
+
+Production deploys must now set `NOTIFY_EMAIL_MODE` to `resend` or `none`; the default `local` stops the API from booting.
+
 ## Scripts
 
 | Script | What it does |
