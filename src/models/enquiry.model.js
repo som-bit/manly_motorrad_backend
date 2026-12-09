@@ -38,7 +38,9 @@ const quoteSchema = new Schema({
     decidedAt: { type: Date, default: null },
     // The customer's saved address chosen on accept; the order snapshots it.
     addressId: { type: Schema.Types.ObjectId, default: null },
-    declineReason: { type: String, trim: true, maxlength: 500, default: null }
+    declineReason: { type: String, trim: true, maxlength: 500, default: null },
+    // When the expiry reminder was queued; a quote is reminded once.
+    reminderQueuedAt: { type: Date, default: null }
 });
 
 // A customer's request for a custom part. Reference photos live in
@@ -78,5 +80,6 @@ enquirySchema.pre('validate', function () {
 enquirySchema.index({ user: 1, createdAt: -1, _id: -1 });
 enquirySchema.index({ status: 1, createdAt: -1, _id: -1 });
 enquirySchema.index({ createdAt: -1, _id: -1 });
+enquirySchema.index({ status: 1, 'quotes.validUntil': 1 });
 
 export const Enquiry = mongoose.model('Enquiry', enquirySchema);
