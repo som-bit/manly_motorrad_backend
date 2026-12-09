@@ -133,3 +133,13 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
 29. **Storefront origins.** `STOREFRONT_ORIGINS` is a comma list of exact origins; both
     `https://<domain>` and `https://www.<domain>` must be listed. A test proves both pass CORS
     and the CSRF check while lookalikes (`.evil.example`, http, subdomains, trailing slash) fail.
+30. **Workshop endpoint audit.** Every owner screen's endpoint exists, is guarded (owner session,
+    CSRF on writes) and is in `docs/openapi.json` (`tests/openapi.test.js` fails on any
+    undocumented route): enquiries (list, detail, photos, notes, close, quotes), custom orders
+    (list, detail, status, notes, cancel), order and custom-order invoices (JSON, PDF) and packing
+    slips, the invoice list, after-sales (list, detail, photos, decision, receive, complete),
+    refunds (list, create, update) and review moderation (list, update). One gap found and
+    fixed: the custom-orders list had no `reconciliationRequired` filter although the dashboard
+    counts them. Not built (not asked): an owner action to clear a payment-check flag by hand.
+    Flags clear when the payment reconciles, so a flag the owner has already checked against
+    Razorpay stays until the system settles it.
