@@ -322,7 +322,7 @@ test('owner custom orders: list, detail and production status with payment gates
             const events = await Notification.distinct('event');
             for (const event of ['custom_order.in_production', 'custom_order.quality_check', 'custom_order.ready_for_dispatch', 'custom_order.shipped', 'custom_order.delivered', 'custom_order.canceled']) assert.ok(events.includes(event), `${event} was queued`);
             const shipped = await Notification.findOne({ event: 'custom_order.shipped' }).lean();
-            assert.deepEqual(Object.keys(shipped.data).sort(), ['carrier', 'orderRef', 'trackingNumber']);
+            assert.deepEqual(Object.keys(shipped.data).sort(), ['carrier', 'linkId', 'orderRef', 'trackingNumber']);
             assert.equal(JSON.stringify(await Notification.find().lean()).includes('@'), false, 'the outbox stores no addresses');
         });
 

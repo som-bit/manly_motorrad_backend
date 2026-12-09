@@ -10,8 +10,14 @@ const shipment = ({ carrier, trackingNumber }) => (carrier ? `Carrier: ${carrier
 const kindLabel = { cancellation: 'cancellation', return: 'return', exchange: 'exchange', warranty: 'warranty' };
 const label = ({ kind }) => kindLabel[kind] ?? 'after-sales';
 
-const account = { orders: '/account/orders', enquiries: '/account/enquiries', custom: '/account/custom-orders' };
-const owner = { orders: '/owner/orders', enquiries: '/owner/enquiries', custom: '/owner/custom-orders', afterSales: '/owner/after-sales', refunds: '/owner/refunds' };
+// Storefront routes. linkId is the record's id; without one a link falls back to the home page.
+const withId = base => d => (d.linkId ? `${base}/${d.linkId}` : '/');
+const account = { orders: withId('/orders'), enquiries: withId('/enquiries'), custom: withId('/custom-orders') };
+const adminHome = () => '/admin';
+const adminOrder = withId('/admin/orders');
+const owner = { orders: adminOrder, enquiries: adminHome, custom: adminHome, afterSales: adminHome, refunds: adminHome };
+const refundLink = d => (d.sourceType === 'custom_order' ? account.custom(d) : account.orders(d));
+const checkLink = d => (d.kind === 'order' ? adminOrder(d) : adminHome());
 
 const customOrderStep = (subject, line, link = account.custom) => ({
     subject: d => `${subject} (${d.orderRef})`, lines: d => [line(d), shipment(d)], link, cta: 'View your build'
@@ -42,8 +48,8 @@ export const templates = {
     after_sales_approved: { subject: d => `Your ${label(d)} request is approved (${d.requestRef})`, lines: () => ['Approved. Open your request for the next steps.'], link: account.orders, cta: 'View request' },
     after_sales_rejected: { subject: d => `Update on your ${label(d)} request (${d.requestRef})`, lines: () => ["We couldn't approve this request. Open it for the details."], link: account.orders, cta: 'View request' },
     after_sales_completed: { subject: d => `Your ${label(d)} request is complete (${d.requestRef})`, lines: () => ['All done on our side.'], link: account.orders, cta: 'View request' },
-    refund_processed: { subject: d => `Refund processed (${d.refundRef})`, lines: d => [`${money(d.amountPaise)} has been refunded. Banks can take a few days to show it.`], link: account.orders, cta: 'View orders' },
-    refund_failed: { subject: d => `Refund needs attention (${d.refundRef})`, lines: d => [`Your refund of ${money(d.amountPaise)} did not go through. We are on it and will be in touch.`], link: account.orders, cta: 'View orders' },
+    refund_processed: { subject: d => `Refund processed (${d.refundRef})`, lines: d => [`${money(d.amountPaise)} has been refunded. Banks can take a few days to show it.`], link: refundLink, cta: 'View your order' },
+    refund_failed: { subject: d => `Refund needs attention (${d.refundRef})`, lines: d => [`Your refund of ${money(d.amountPaise)} did not go through. We are on it and will be in touch.`], link: refundLink, cta: 'View your order' },
     owner_order_paid: { subject: d => `New paid order ${d.orderRef}`, lines: d => [`${money(d.totalPaise)} paid.`], link: owner.orders, cta: 'Open orders' },
     owner_enquiry: { subject: d => `New enquiry ${d.enquiryRef}`, lines: () => ['A customer sent a custom enquiry.'], link: owner.enquiries, cta: 'Open enquiries' },
     owner_quote_accepted: { subject: d => `Quote accepted (${d.enquiryRef})`, lines: () => ['A customer accepted a quote. A custom order is open.'], link: owner.custom, cta: 'Open custom orders' },
@@ -51,7 +57,7 @@ export const templates = {
     owner_payment_received: { subject: d => `${d.stage === 'advance' ? 'Advance' : 'Balance'} received (${d.orderRef})`, lines: d => [`${money(d.amountPaise)} received.`], link: owner.custom, cta: 'Open custom orders' },
     owner_after_sales_requested: { subject: d => `New ${label(d)} request (${d.requestRef})`, lines: () => ['A customer opened an after-sales request.'], link: owner.afterSales, cta: 'Open requests' },
     owner_refund_failed: { subject: d => `Refund failed (${d.refundRef})`, lines: d => [`A refund of ${money(d.amountPaise)} failed.`], link: owner.refunds, cta: 'Open refunds' },
-    owner_payment_check: { subject: d => `Payment needs a check (${d.orderRef})`, lines: d => [`A payment on ${d.kind === 'custom_order' ? 'a custom order' : 'an order'} needs a person to look at it.`], link: owner.orders, cta: 'Open orders' }
+    owner_payment_check: { subject: d => `Payment needs a check (${d.orderRef})`, lines: d => [`A payment on ${d.kind === 'custom_order' ? 'a custom order' : 'an order'} needs a person to look at it.`], link: checkLink, cta: 'Open in admin' }
 };
 
 export const templateKeys = Object.keys(templates);
@@ -63,7 +69,7 @@ export function renderEmail(template, data = {}, { name } = {}) {
     const entry = templates[template];
     if (!entry) throw new Error(`Unknown notification template: ${template}`);
     const origin = config().storefrontOrigins[0] ?? '';
-    const url = `${origin}${entry.link}`;
+    const url = `${origin}${entry.link(data)}`;
     const greeting = name ? `Hi ${name},` : 'Hi,';
     const lines = entry.lines(data).filter(Boolean);
     const subject = entry.subject(data);

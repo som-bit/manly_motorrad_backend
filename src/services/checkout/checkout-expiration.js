@@ -23,7 +23,7 @@ async function flagForReconciliation(order, reason) {
         const flagged = result.modifiedCount > 0 && !order.reconciliationRequiredAt;
         if (flagged) {
             await queueNotifications('payment.reconciliation_needed', {
-                sourceId: order._id, data: { orderRef: shortRef(order._id), kind: 'order' }
+                sourceId: order._id, data: { orderRef: shortRef(order._id), kind: 'order', linkId: String(order._id) }
             }, session);
         }
         return flagged;

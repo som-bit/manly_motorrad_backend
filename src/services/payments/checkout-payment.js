@@ -14,7 +14,7 @@ import { log } from '../../utils/logger.js';
 const durable = { writeConcern: { w: 'majority' } };
 
 const needsCheck = (order, session) => queueNotifications('payment.reconciliation_needed', {
-    sourceId: order._id, data: { orderRef: shortRef(order._id), kind: 'order' }
+    sourceId: order._id, data: { orderRef: shortRef(order._id), kind: 'order', linkId: String(order._id) }
 }, session);
 
 function requirePaymentAccount(order, gateway) {

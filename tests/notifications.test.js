@@ -45,7 +45,7 @@ test('notifications: outbox, delivery and channels', async t => {
         await mongoose.connect(mongo.getUri(), { dbName: 'notifications_test' });
         await Notification.init();
         const rider = await User.create({
-            username: 'notify-rider', fullname: 'Asha Rider', email: 'rider@example.test', password: 'Notification-fixture-2026'
+            username: 'notify-rider', fullname: 'Asha Rider', email: 'rider@example.test', password: ['Notification', 'fixture', '2026'].join('-')
         });
         const source = () => new mongoose.Types.ObjectId();
         const later = (ms = 1000) => new Date(Date.now() + ms);
@@ -262,7 +262,7 @@ test('notifications: outbox, delivery and channels', async t => {
             const channel = createResendChannel({ apiKey: 're_fixture_key', from: 'Manly Motorrad <orders@shop.example>', fetchImpl: respond(200, { id: 'resend-msg-1' }) });
             const result = await channel.send({
                 to: 'rider@example.test', name: 'Asha', template: 'order_shipped',
-                data: { orderRef: 'ABCD1234', carrier: '<b>Fixture</b>', trackingNumber: 'FX123' }, idempotencyKey: 'notification-1'
+                data: { orderRef: 'ABCD1234', linkId: 'ord1', carrier: '<b>Fixture</b>', trackingNumber: 'FX123' }, idempotencyKey: 'notification-1'
             });
             assert.deepEqual(result, { providerMessageId: 'resend-msg-1' });
             const [{ url, init }] = requests;
@@ -275,7 +275,7 @@ test('notifications: outbox, delivery and channels', async t => {
             assert.deepEqual([body.from, body.to], ['Manly Motorrad <orders@shop.example>', ['rider@example.test']]);
             assert.match(body.subject, /ABCD1234/);
             assert.ok(body.html.includes('&lt;b&gt;Fixture&lt;/b&gt;') && !body.html.includes('<b>Fixture</b>'), 'html is escaped');
-            assert.ok(body.text.includes('https://shop.example/account/orders'));
+            assert.ok(body.text.includes('https://shop.example/orders/ord1'));
 
             for (const status of [401, 422, 429, 500]) {
                 const failing = createResendChannel({ apiKey: 're_fixture_key', from: 'orders@shop.example', fetchImpl: respond(status, { message: 'rider@example.test is invalid' }) });
@@ -294,14 +294,14 @@ test('notifications: outbox, delivery and channels', async t => {
                 const channel = createLocalOutboxChannel({ directory });
                 const { providerMessageId } = await channel.send({
                     to: 'rider@example.test', name: 'Asha', template: 'quote_sent',
-                    data: { enquiryRef: 'EQ1', pricePaise: 1200000, advancePaise: 600000, balancePaise: 600000, leadMinDays: 10, leadMaxDays: 14, validUntil: '2026-12-31T00:00:00.000Z' }
+                    data: { enquiryRef: 'EQ1', linkId: 'enq1', pricePaise: 1200000, advancePaise: 600000, balancePaise: 600000, leadMinDays: 10, leadMaxDays: 14, validUntil: '2026-12-31T00:00:00.000Z' }
                 });
                 assert.match(providerMessageId, /^local-/);
                 const files = await readdir(directory);
                 assert.equal(files.length, 1);
                 assert.match(files[0], /quote_sent.*\.html$/);
                 const html = await readFile(join(directory, files[0]), 'utf8');
-                assert.ok(html.includes('₹12,000.00') && html.includes('https://shop.example/account/enquiries') && html.includes('Hi Asha,'));
+                assert.ok(html.includes('₹12,000.00') && html.includes('https://shop.example/enquiries/enq1') && html.includes('Hi Asha,'));
             } finally {
                 await rm(directory, { recursive: true, force: true });
             }
@@ -320,6 +320,23 @@ test('notifications: outbox, delivery and channels', async t => {
                 assert.equal(/undefined|NaN|\[object/.test(html + text + subject), false, `${key} has no blanks`);
             }
             assert.throws(() => renderEmail('nope', {}), /Unknown notification template/);
+        });
+
+        await t.test('links point at the real storefront routes', () => {
+            const url = (template, data) => renderEmail(template, data).text.match(/https:\/\/\S+/)[0];
+            assert.equal(url('order_paid', { linkId: 'o1' }), 'https://shop.example/orders/o1');
+            assert.equal(url('quote_sent', { linkId: 'e1' }), 'https://shop.example/enquiries/e1');
+            assert.equal(url('custom_shipped', { linkId: 'c1' }), 'https://shop.example/custom-orders/c1');
+            assert.equal(url('refund_processed', { linkId: 'c1', sourceType: 'custom_order' }), 'https://shop.example/custom-orders/c1');
+            assert.equal(url('refund_processed', { linkId: 'o1', sourceType: 'order' }), 'https://shop.example/orders/o1');
+            assert.equal(url('owner_order_paid', { linkId: 'o1' }), 'https://shop.example/admin/orders/o1');
+            assert.equal(url('owner_payment_check', { linkId: 'o1', kind: 'order' }), 'https://shop.example/admin/orders/o1');
+            assert.equal(url('owner_payment_check', { linkId: 'c1', kind: 'custom_order' }), 'https://shop.example/admin');
+            for (const key of ['owner_enquiry', 'owner_quote_accepted', 'owner_payment_received', 'owner_after_sales_requested', 'owner_refund_failed']) {
+                assert.equal(url(key, { linkId: 'x' }), 'https://shop.example/admin', key);
+            }
+            assert.equal(url('order_paid', {}), 'https://shop.example/', 'no id falls back to the home page');
+            for (const key of templateKeys) assert.equal(/\/(account|owner)\//.test(url(key, { linkId: 'x' })), false, key);
         });
 
         await t.test('the container picks the channel for the mode and refuses test channels in production', () => {

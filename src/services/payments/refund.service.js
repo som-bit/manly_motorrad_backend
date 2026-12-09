@@ -46,7 +46,8 @@ async function adjustRefunded(source, delta, session) {
 
 function queueRefundEvent(status, refund, session) {
     return queueNotifications(`refund.${status}`, {
-        sourceId: refund._id, user: refund.user, data: { refundRef: shortRef(refund._id), amountPaise: refund.amountPaise }
+        sourceId: refund._id, user: refund.user, data: { refundRef: shortRef(refund._id), amountPaise: refund.amountPaise,
+            sourceType: refund.sourceType, linkId: String(refund.source) }
     }, session);
 }
 

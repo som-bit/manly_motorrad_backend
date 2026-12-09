@@ -159,7 +159,7 @@ async function transition(request, fromStatuses, status, extra = {}, session = n
 
 function queueRequestEvent(event, request, session) {
     return queueNotifications(event, {
-        sourceId: request._id, user: request.user, data: { requestRef: shortRef(request._id), kind: request.kind }
+        sourceId: request._id, user: request.user, data: { requestRef: shortRef(request._id), kind: request.kind, linkId: String(request.order) }
     }, session);
 }
 

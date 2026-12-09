@@ -72,7 +72,7 @@ export async function updateFulfillment(orderId, expected, changes) {
         if (result && notifies) {
             await queueNotifications(`order.${changes.status}`, {
                 sourceId: orderId, user: result.user,
-                data: { orderRef: shortRef(orderId), carrier: result.fulfillment?.carrier, trackingNumber: result.fulfillment?.trackingNumber }
+                data: { orderRef: shortRef(orderId), linkId: String(orderId), carrier: result.fulfillment?.carrier, trackingNumber: result.fulfillment?.trackingNumber }
             }, session);
         }
         return result;

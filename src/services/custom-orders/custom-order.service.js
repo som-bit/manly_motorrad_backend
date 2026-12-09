@@ -90,7 +90,7 @@ export async function advanceCustomOrderStatus(actor, id, change) {
         if (result) {
             await queueNotifications(`custom_order.${change.status}`, {
                 sourceId: id, user: result.user,
-                data: { orderRef: shortRef(id), carrier: result.shipment?.carrier, trackingNumber: result.shipment?.trackingNumber }
+                data: { orderRef: shortRef(id), linkId: String(id), carrier: result.shipment?.carrier, trackingNumber: result.shipment?.trackingNumber }
             }, session);
         }
         return result;
@@ -149,7 +149,7 @@ export async function cancelCustomOrder(actor, id, { reason, canceledBy = 'owner
             });
             if (result) {
                 await queueNotifications('custom_order.canceled', {
-                    sourceId: id, user: result.user, data: { orderRef: shortRef(id), refundDuePaise: result.cancellation.refundDuePaise }
+                    sourceId: id, user: result.user, data: { orderRef: shortRef(id), linkId: String(id), refundDuePaise: result.cancellation.refundDuePaise }
                 }, session);
             }
             return result;

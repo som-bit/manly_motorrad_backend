@@ -22,7 +22,7 @@ export async function createEnquiry(userId, values, photos) {
     try {
         enquiry = await mongoose.connection.transaction(async session => {
             const [created] = await Enquiry.create([{ _id, user: userId, ...values, photoIds: documents.map(photo => photo._id) }], { session });
-            await queueNotifications('enquiry.submitted', { sourceId: _id, user: userId, data: { enquiryRef: shortRef(_id) } }, session);
+            await queueNotifications('enquiry.submitted', { sourceId: _id, user: userId, data: { enquiryRef: shortRef(_id), linkId: String(_id) } }, session);
             return created;
         });
     } catch (error) {
@@ -86,7 +86,7 @@ async function decideQuote(userId, id, quoteId, decision, fields, alreadyDone) {
         });
         if (result) {
             await queueNotifications(`quote.${decision === 'accepted' ? 'accepted' : 'declined'}`, {
-                sourceId: quoteId, user: userId, data: { enquiryRef: shortRef(id) }
+                sourceId: quoteId, user: userId, data: { enquiryRef: shortRef(id), linkId: String(id) }
             }, session);
         }
         return result;
@@ -172,7 +172,7 @@ function queueQuoteSent(enquiry, session) {
     return queueNotifications('quote.sent', {
         sourceId: sent._id, user: enquiry.user,
         data: {
-            enquiryRef: shortRef(enquiry._id), pricePaise: sent.pricePaise, advancePaise: sent.advancePaise, balancePaise: sent.balancePaise,
+            enquiryRef: shortRef(enquiry._id), linkId: String(enquiry._id), pricePaise: sent.pricePaise, advancePaise: sent.advancePaise, balancePaise: sent.balancePaise,
             leadMinDays: sent.leadTime.minDays, leadMaxDays: sent.leadTime.maxDays, validUntil: sent.validUntil.toISOString()
         }
     }, session);

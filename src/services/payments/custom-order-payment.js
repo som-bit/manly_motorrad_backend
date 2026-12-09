@@ -54,7 +54,7 @@ async function flagReconciliation(id) {
             { $set: { reconciliationRequiredAt: new Date() } }, { session });
         if (result.modifiedCount) {
             await queueNotifications('payment.reconciliation_needed', {
-                sourceId: id, data: { orderRef: shortRef(id), kind: 'custom_order' }
+                sourceId: id, data: { orderRef: shortRef(id), kind: 'custom_order', linkId: String(id) }
             }, session);
         }
         return result.modifiedCount;
@@ -145,7 +145,7 @@ async function applyPayment(order, stage, payment) {
         if (result && captured) {
             await queueNotifications(`custom_order.${stage}_paid`, {
                 sourceId: order._id, user: order.user,
-                data: { orderRef: shortRef(order._id), amountPaise: order.payments[stage].amountPaise, stage }
+                data: { orderRef: shortRef(order._id), amountPaise: order.payments[stage].amountPaise, stage, linkId: String(order._id) }
             }, session);
         }
         return result;

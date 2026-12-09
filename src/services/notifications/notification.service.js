@@ -30,8 +30,8 @@ export const notificationEvents = Object.freeze({
     'after_sales.approved': { fields: ['requestRef', 'kind'], to: customer('after_sales_approved') },
     'after_sales.rejected': { fields: ['requestRef', 'kind'], to: customer('after_sales_rejected') },
     'after_sales.completed': { fields: ['requestRef', 'kind'], to: customer('after_sales_completed') },
-    'refund.processed': { fields: ['refundRef', 'amountPaise'], to: customer('refund_processed') },
-    'refund.failed': { fields: ['refundRef', 'amountPaise'], to: both('refund_failed', 'owner_refund_failed') },
+    'refund.processed': { fields: ['refundRef', 'amountPaise', 'sourceType'], to: customer('refund_processed') },
+    'refund.failed': { fields: ['refundRef', 'amountPaise', 'sourceType'], to: both('refund_failed', 'owner_refund_failed') },
     'payment.reconciliation_needed': { fields: ['orderRef', 'kind'], to: ownerOnly('owner_payment_check') }
 });
 
@@ -59,7 +59,7 @@ const idOf = value => String(value?._id ?? value);
 export async function queueNotifications(event, { sourceId, user, data = {} }, session) {
     const entry = notificationEvents[event];
     if (!entry) throw new Error(`Unknown notification event: ${event}`);
-    const clean = whitelisted(data, entry.fields);
+    const clean = whitelisted(data, [...entry.fields, 'linkId']);
     for (const [audience, template] of entry.to) {
         if (audience === 'customer' && !user) continue;
         const recipient = audience === 'owner' ? { kind: 'owner' } : { kind: 'customer', user: idOf(user) };

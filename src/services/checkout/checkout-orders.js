@@ -190,7 +190,7 @@ export async function transitionOrder(order, status, { session, paymentId }) {
     if (status === 'paid') {
         await clearPurchasedCart(order, session);
         await queueNotifications('order.paid', {
-            sourceId: order._id, user: order.user, data: { orderRef: shortRef(order._id), totalPaise: order.totalPaise }
+            sourceId: order._id, user: order.user, data: { orderRef: shortRef(order._id), linkId: String(order._id), totalPaise: order.totalPaise }
         }, session);
     }
     if (status === 'canceled') {
