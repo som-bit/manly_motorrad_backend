@@ -1,0 +1,90 @@
+import { z } from 'zod';
+
+// Every environment variable the API reads, in one place. Nothing else in src/
+// reads process.env. Values a feature validates itself (checkout, Razorpay,
+// reservation minutes, mail) stay raw strings here, so a bad value keeps its
+// feature-level response (for example a 503) instead of failing the boot.
+const text = z.string().optional();
+const envSchema = z.object({
+    NODE_ENV: text, PORT: text, TRUST_PROXY: text, ENABLE_SWAGGER: text,
+    CORS_ORIGIN: text, STOREFRONT_ORIGINS: text,
+    MONGODB_URL: text, MONGODB_DB_NAME: text,
+    MANLY_DEBUG: text, MANLY_LOG_FORMAT: text,
+    AUTH_MAIL_MODE: text, PASSWORD_RESET_URL: text, AUTH_MAIL_ENCRYPTION_KEY: text,
+    SMTP_HOST: text, SMTP_PORT: text, SMTP_SECURE: text, SMTP_USER: text, SMTP_PASSWORD: text, SMTP_FROM: text,
+    RAZORPAY_KEY_ID: text, RAZORPAY_KEY_SECRET: text, RAZORPAY_WEBHOOK_SECRET: text,
+    CHECKOUT_SERVICEABLE_PINCODES: text, CHECKOUT_FLAT_SHIPPING_PAISE: text,
+    CHECKOUT_PRICE_MODE: text, CHECKOUT_RESERVATION_MINUTES: text
+});
+const keys = Object.keys(envSchema.shape);
+
+function deepFreeze(value) {
+    for (const child of Object.values(value)) if (child && typeof child === 'object') deepFreeze(child);
+    return Object.freeze(value);
+}
+
+const list = value => (value || '').split(',').map(entry => entry.trim()).filter(Boolean);
+
+export function parseConfig(env) {
+    const raw = envSchema.parse(Object.fromEntries(keys.map(key => [key, env[key]])));
+    const production = raw.NODE_ENV === 'production';
+    return deepFreeze({
+        production,
+        port: Number(raw.PORT || 8000),
+        trustProxy: raw.TRUST_PROXY,
+        swagger: !production && raw.ENABLE_SWAGGER === '1',
+        corsOrigin: raw.CORS_ORIGIN,
+        storefrontOrigins: list(raw.STOREFRONT_ORIGINS),
+        mongo: { url: raw.MONGODB_URL, dbName: raw.MONGODB_DB_NAME?.trim() || undefined },
+        log: { debug: !production && raw.MANLY_DEBUG === '1', pretty: !production && raw.MANLY_LOG_FORMAT !== 'json' },
+        mail: {
+            mode: raw.AUTH_MAIL_MODE, passwordResetUrl: raw.PASSWORD_RESET_URL, encryptionKey: raw.AUTH_MAIL_ENCRYPTION_KEY,
+            smtp: {
+                host: raw.SMTP_HOST, port: raw.SMTP_PORT, secure: raw.SMTP_SECURE,
+                user: raw.SMTP_USER, password: raw.SMTP_PASSWORD, from: raw.SMTP_FROM
+            }
+        },
+        razorpay: { keyId: raw.RAZORPAY_KEY_ID, keySecret: raw.RAZORPAY_KEY_SECRET, webhookSecret: raw.RAZORPAY_WEBHOOK_SECRET },
+        checkout: {
+            serviceablePincodes: raw.CHECKOUT_SERVICEABLE_PINCODES, flatShippingPaise: raw.CHECKOUT_FLAT_SHIPPING_PAISE,
+            priceMode: raw.CHECKOUT_PRICE_MODE, reservationMinutes: raw.CHECKOUT_RESERVATION_MINUTES
+        }
+    });
+}
+
+// The config for the current environment. In a running server the environment
+// does not change, so this parses once; tests that change process.env get a
+// fresh parse because the cache is keyed on the raw values.
+let cached = null;
+export function config() {
+    const fingerprint = keys.map(key => process.env[key] ?? '\u0000').join('\u0001');
+    if (cached?.fingerprint !== fingerprint) cached = { fingerprint, value: parseConfig(process.env) };
+    return cached.value;
+}
+
+const httpsOrigin = origin => {
+    try {
+        const url = new URL(origin);
+        return url.protocol === 'https:' && url.origin === origin;
+    } catch {
+        return false;
+    }
+};
+
+const portMessage = 'PORT must be a valid TCP port';
+const startupSchema = z.object({
+    port: z.number({ error: portMessage }).int(portMessage).min(1, portMessage).max(65535, portMessage),
+    production: z.boolean(),
+    storefrontOrigins: z.array(z.string())
+}).refine(({ production, storefrontOrigins }) => !production ||
+    (storefrontOrigins.length > 0 && storefrontOrigins.every(httpsOrigin)), {
+    message: 'STOREFRONT_ORIGINS must contain exact HTTPS origins in production'
+});
+
+// Checks run once at boot. Throws a plain Error with the first problem.
+export function startupConfig() {
+    const settings = config();
+    const result = startupSchema.safeParse(settings);
+    if (!result.success) throw new Error(result.error.issues[0].message);
+    return settings;
+}

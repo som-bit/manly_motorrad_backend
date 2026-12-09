@@ -1,29 +1,51 @@
-//require('dotenv').config({ path: './env' })
+import dotenv from 'dotenv';
+import mongoose from 'mongoose';
+import connectDB from './db/db_index.js';
+import { startupConfig } from './config.js';
+import { errorKind, log } from './utils/logger.js';
 
-import dotenv from "dotenv"
-import connectDB from "./db/db_index.js";
-import { app } from "../src/app.js"
+dotenv.config();
+dotenv.config({ path: './env' });
 
+// Node exits on an unhandled rejection; name it first. Never log the reason itself.
+process.on('unhandledRejection', reason => {
+    log('error', 'api.unhandled_rejection', { kind: errorKind(reason) });
+    process.exitCode = 1;
+    throw reason;
+});
 
-dotenv.config({
-    path: "./env"
-})
-
-
-connectDB()
-    .then(() => {
-
-        app.on("error", (error) => {
-            console.log("EXPRESS ERROR: ", error);
-            
-        })
-        app.listen(process.env.PORT || 8000, () => {
-            console.log(`SERVER IS RUNNING AT PORT:${process.env.PORT} `);
-        })
-    })
-    .catch((error) => {
-        console.log("MONGO_DB CONNECT ERROR: ", error);
-    })
-
-
-
+let startupStage = 'configuration';
+try {
+    const { port } = startupConfig();
+    startupStage = 'database';
+    await connectDB();
+    startupStage = 'application';
+    const { app } = await import('./app.js');
+    const { Review } = await import('./models/reviews.models.js');
+    await Review.init();
+    const { RecoveryJob } = await import('./models/recovery-job.model.js');
+    const { startRecoveryWorker } = await import('./services/notifications/recovery-worker.js');
+    const { startCheckoutExpiration } = await import('./services/checkout/checkout-expiration.js');
+    let stopWorker;
+    if (app.locals.recoveryMailer?.processNext) {
+        await RecoveryJob.init();
+        stopWorker = startRecoveryWorker(app.locals.recoveryMailer);
+    }
+    const server = app.listen(port, () => log('info', 'api.listening', { port, mode: 'configured' }));
+    const stopCheckoutExpiration = startCheckoutExpiration();
+    async function stop() {
+        await Promise.all([new Promise(resolve => server.close(resolve)), stopCheckoutExpiration()]);
+        await stopWorker?.();
+        await mongoose.disconnect();
+    }
+    process.once('SIGTERM', stop);
+    process.once('SIGINT', stop);
+    server.once('error', error => {
+        log('error', 'api.listener_failed', { port, kind: errorKind(error) });
+        process.exit(1);
+    });
+} catch (error) {
+    log('error', 'api.startup_failed', { stage: startupStage, kind: errorKind(error) });
+    await mongoose.disconnect();
+    process.exitCode = 1;
+}

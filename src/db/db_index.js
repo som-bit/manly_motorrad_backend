@@ -1,17 +1,37 @@
-import mongoose from "mongoose";
-import { DB_NAME } from "../constants.js";
+import mongoose from 'mongoose';
+import { performance } from 'node:perf_hooks';
+import { DB_NAME } from '../constants.js';
+import { debugEnabled, errorKind, log } from '../utils/logger.js';
+import { config } from '../config.js';
 
-const connectDB = async () => {
-    try {
-        const connectionInstance = await mongoose.connect(process.env.MONGODB_URL, {
-            // Remove deprecated options
-            dbName: DB_NAME
+export async function connectMongo(uri, dbName, mode) {
+    const started = performance.now();
+    if (debugEnabled()) {
+        // Mongoose passes query/update arguments too. Keep only collection and method.
+        mongoose.set('debug', (collection, operation) => {
+            log('debug', 'db.operation', { collection, operation });
         });
-        console.log(`\nMongoDB connected successfully.`);
-    } catch (error) {
-        console.error("MongoDB connection error:", error);
-        process.exit(1);
     }
-};
+    log('debug', 'db.connecting', { mode });
+    try {
+        await mongoose.connect(uri, { dbName });
+    } catch (error) {
+        log('error', 'db.connect_failed', {
+            mode, kind: errorKind(error), durationMs: Math.round(performance.now() - started),
+        });
+        throw new Error('Could not connect to MongoDB');
+    }
+    log('info', 'db.connected', { mode, durationMs: Math.round(performance.now() - started) });
+    mongoose.connection.on('error', error => log('error', 'db.connection_error', { mode, kind: errorKind(error) }));
+    mongoose.connection.on('disconnected', () => log('warn', 'db.disconnected', { mode }));
+    mongoose.connection.on('reconnected', () => log('info', 'db.reconnected', { mode }));
+}
 
-export default connectDB;
+export default async function connectDB() {
+    const { production, mongo } = config();
+    if (!mongo.url) throw new Error('MONGODB_URL is required');
+    if (production && !mongo.dbName) {
+        throw new Error('MONGODB_DB_NAME is required in production');
+    }
+    await connectMongo(mongo.url, mongo.dbName || DB_NAME, 'configured');
+}

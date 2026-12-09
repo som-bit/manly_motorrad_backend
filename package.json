@@ -2,11 +2,25 @@
   "name": "manly-motorrad-backend",
   "version": "1.0.0",
   "description": "A backend system for Manly Motorrad shop",
-  "main": "index.js",
+  "main": "src/index.js",
   "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon  -r dotenv/config --experimental-json-modules src/index.js"
+    "test": "node --test tests/*.test.js",
+    "test:auth": "node --test tests/auth.test.js",
+    "owner:provision": "node scripts/provision-owner.js",
+    "owner:provision:staging": "node --env-file=.env.atlas.local scripts/provision-staging-owner.js",
+    "test:catalog": "node --test tests/catalog.test.js",
+    "account:demo": "node scripts/account-demo.js",
+    "catalog:demo": "node scripts/catalog-demo.js",
+    "catalog:import": "node scripts/import-catalog.js",
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "openapi:build": "node scripts/openapi/merge.js",
+    "arch": "depcruise src --config .dependency-cruiser.cjs",
+    "lint": "eslint src tests scripts"
   },
   "keywords": [
     "motorcycle",
@@ -17,19 +31,24 @@
   "author": "Suvrangshu Roy",
   "license": "ISC",
   "devDependencies": {
-    "nodemon": "^3.1.0",
-    "prettier": "^3.2.5"
+    "dependency-cruiser": "^18.9.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-promise": "^7.3.0",
+    "mongodb-memory-server": "^11.4.0"
   },
   "dependencies": {
-    "bcrypt": "^5.1.1",
-    "cloudinary": "^2.0.2",
+    "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "express": "^4.18.3",
-    "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.2.0",
-    "mongoose-aggregate-paginate-v2": "^1.0.7",
-    "multer": "^1.4.5-lts.1"
+    "express": "^4.22.3",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^8.24.11",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.1",
+    "razorpay": "^2.9.8",
+    "sharp": "^0.35.5",
+    "swagger-ui-dist": "5.36.0",
+    "zod": "^4.6.7"
   }
 }

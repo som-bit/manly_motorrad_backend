@@ -16,6 +16,8 @@ const categorySchema = new Schema({
         ref: 'Categories',
         default: null
     },
+    slug: { type: String, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/, default: undefined },
+    sortOrder: { type: Number, default: 0 },
     subcategories: [
         {
             type: mongoose.Schema.Types.ObjectId,
@@ -23,5 +25,7 @@ const categorySchema = new Schema({
         }
     ]
 }, { timestamps: true });
+
+categorySchema.index({ slug: 1 }, { unique: true, partialFilterExpression: { slug: { $type: 'string' } } });
 
 export const Categories = mongoose.model("Categories", categorySchema)

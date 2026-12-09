@@ -1,0 +1,284 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import net from 'node:net';
+import { randomBytes, randomUUID } from 'node:crypto';
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { app } from '../src/app.js';
+import { User } from '../src/models/user.model.js';
+import { Session } from '../src/models/session.model.js';
+import { StoreSettings, storeDefaults } from '../src/models/store-settings.model.js';
+import { RecoveryJob } from '../src/models/recovery-job.model.js';
+import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
+import { createLocalMailAdapter } from '../src/services/notifications/providers/local.provider.js';
+import { createEnvironmentMailAdapter, MAX_ATTEMPTS } from '../src/services/notifications/providers/smtp.provider.js';
+import { hashSecret } from '../src/utils/auth-session.js';
+import { parseConfig } from '../src/config.js';
+
+// Disposable SMTP sink: accepts real SMTP DATA without logging credentials or links.
+function mailSink() {
+    const messages = [];
+    let fail = false, recipients = 0;
+    const server = net.createServer(socket => {
+        socket.setEncoding('utf8');
+        socket.write('220 local.test ESMTP\r\n');
+        let buffer = '', data = null;
+        socket.on('data', chunk => {
+            buffer += chunk;
+            let end;
+            while ((end = buffer.indexOf('\r\n')) >= 0) {
+                const line = buffer.slice(0, end); buffer = buffer.slice(end + 2);
+                if (data !== null) {
+                    if (line === '.') { messages.push(data.join('\r\n')); data = null; socket.write('250 queued\r\n'); }
+                    else data.push(line);
+                } else if (/^EHLO|^HELO/.test(line)) socket.write('250 local.test\r\n');
+                else if (/^MAIL FROM/.test(line)) socket.write(fail ? '451 temporarily unavailable\r\n' : '250 ok\r\n');
+                else if (/^RCPT TO/.test(line)) { recipients++; socket.write('250 ok\r\n'); }
+                else if (line === 'DATA') { data = []; socket.write('354 send data\r\n'); }
+                else if (line === 'QUIT') socket.end('221 bye\r\n');
+                else socket.write('250 ok\r\n');
+            }
+        });
+        socket.on('error', () => {});
+    });
+    return { server, messages, setFail(value) { fail = value; }, get recipients() { return recipients; } };
+}
+const close = server => server && new Promise(resolve => server.close(resolve));
+
+test('password change, single-store settings and durable SMTP recovery', async t => {
+    const mongo = await MongoMemoryServer.create();
+    const previous = Object.fromEntries(['STOREFRONT_ORIGINS', 'PASSWORD_RESET_URL', 'NODE_ENV'].map(k => [k, process.env[k]]));
+    const oldMailer = app.locals.recoveryMailer;
+    let api, sink;
+    try {
+        process.env.NODE_ENV = 'test';
+        process.env.STOREFRONT_ORIGINS = 'http://localhost:3000';
+        process.env.PASSWORD_RESET_URL = 'http://localhost:3000/reset-password';
+        await mongoose.connect(mongo.getUri(), { dbName: 'account_settings_delivery_test' });
+        await Promise.all([User.init(), Session.init(), StoreSettings.init(), RecoveryJob.init(), AuthRateLimit.init()]);
+        app.locals.recoveryMailer = createLocalMailAdapter();
+        api = app.listen(0, '127.0.0.1'); await once(api, 'listening');
+        const origin = `http://127.0.0.1:${api.address().port}`;
+        const request = async (path, { method = 'GET', body, cookie, headers = {} } = {}) => {
+            const response = await fetch(origin + path, { method, headers: {
+                ...(method === 'GET' ? {} : { Origin: 'http://localhost:3000', 'X-Requested-With': 'manly-storefront', 'Content-Type': 'application/json' }),
+                ...(cookie ? { Cookie: cookie } : {}), ...headers
+            }, body: body === undefined ? undefined : JSON.stringify(body) });
+            return { status: response.status, body: await response.json(), headers: response.headers,
+                cookie: response.headers.getSetCookie()[0]?.split(';')[0] };
+        };
+        const login = (name, password = 'original-password') => request('/api/users/login', { method: 'POST', body: { loginField: name, password } });
+        const forgot = email => request('/api/users/forgot-password', { method: 'POST', body: { email } });
+        const tokenFrom = message => new URLSearchParams(new URL(message.url).hash.slice(1)).get('token');
+        const change = (cookie, extra = {}) => request('/api/users/change-password', { method: 'POST', cookie,
+            body: { currentPassword: 'original-password', password: 'changed-password', ...extra } });
+        for (const [username, isAdmin] of [['customer', false], ['owner', true]]) {
+            await User.create({ username, email: `${username}@example.com`, fullname: username, password: 'original-password', isAdmin });
+        }
+        let customerCookie = (await login('customer')).cookie;
+        let ownerCookie = (await login('owner')).cookie;
+
+        await t.test('public defaults; owner partial update is guest-readable; nullable contacts; no private fields', async () => {
+            const defaults = await request('/api/store-settings');
+            assert.deepEqual(defaults.body.data, storeDefaults);
+            assert.equal(defaults.headers.get('cache-control'), 'no-store');
+            const saved = { businessDisplayName: 'Parts Shop', supportEmail: 'support@example.com', whatsappNumber: '+919876543210',
+                instagram: 'https://www.instagram.com/manlymotorrad/', youtube: 'https://www.youtube.com/@example' };
+            const result = await request('/api/store-settings', { method: 'PATCH', cookie: ownerCookie, body: saved });
+            assert.equal(result.status, 200); assert.deepEqual(result.body.data, saved);
+            assert.equal(result.headers.get('set-cookie'), null);
+            await StoreSettings.collection.updateOne({ _id: 'store' }, { $set: { privateSentinel: 'PRIVATE' } });
+            assert.deepEqual((await request('/api/store-settings')).body.data, saved);
+            const cleared = await request('/api/store-settings', { method: 'PATCH', cookie: ownerCookie,
+                body: { youtube: null, instagram: null, supportEmail: null, whatsappNumber: null } });
+            assert.deepEqual(cleared.body.data, { ...storeDefaults, businessDisplayName: 'Parts Shop' });
+            assert.deepEqual((await request('/api/store-settings')).body.data, cleared.body.data);
+            assert.equal(await StoreSettings.countDocuments(), 1);
+        });
+        await t.test('settings protects mutations and rejects unsupported or malformed values', async () => {
+            for (const [cookie, expected] of [[undefined, 401], [customerCookie, 403]]) {
+                assert.equal((await request('/api/store-settings', { method: 'PATCH', cookie, body: { businessDisplayName: 'Denied' } })).status, expected);
+            }
+            for (const headers of [{ Origin: 'https://attacker.test' }, { 'X-Requested-With': '' }]) {
+                assert.equal((await request('/api/store-settings', { method: 'PATCH', cookie: ownerCookie, headers, body: { businessDisplayName: 'Denied' } })).status, 403);
+            }
+            assert.equal((await request('/api/store-settings', { method: 'PATCH', cookie: ownerCookie, headers: { 'Content-Type': 'text/plain' }, body: {} })).status, 415);
+            for (const body of [{}, [], { isAdmin: true }, { businessDisplayName: null }, { supportEmail: 'bad' }, { supportEmail: [] },
+                { whatsappNumber: '123' }, { instagram: 'https://instagram.com.evil.test/a' }, { youtube: 'javascript:alert(1)' },
+                { youtube: 'https://user:secret@youtube.com/a' }, { instagram: '' }, { youtube: {} }]) {
+                const result = await request('/api/store-settings', { method: 'PATCH', cookie: ownerCookie, body });
+                assert.equal(result.status, 400, JSON.stringify(body));
+                assert.equal(result.body.message, 'Invalid request'); assert.ok(result.body.errors.length);
+            }
+            assert.equal((await request('/api/store-settings')).body.data.businessDisplayName, 'Parts Shop');
+        });
+        await t.test('store settings trace requests, normalize contacts and keep them out of logs', async () => {
+            const previousDebug = { MANLY_DEBUG: process.env.MANLY_DEBUG, MANLY_LOG_FORMAT: process.env.MANLY_LOG_FORMAT };
+            const logged = [];
+            const consoleLog = console.log, consoleError = console.error;
+            try {
+                Object.assign(process.env, { MANLY_DEBUG: '1', MANLY_LOG_FORMAT: 'json' });
+                console.log = (...args) => logged.push(args.join(' '));
+                console.error = (...args) => logged.push(args.join(' '));
+                const readId = randomUUID();
+                const read = await request('/api/store-settings', { headers: { 'X-Request-Id': readId } });
+                assert.equal(read.headers.get('x-request-id'), readId);
+                const generated = await request('/api/store-settings', { headers: { 'X-Request-Id': 'not-a-uuid' } });
+                assert.match(generated.headers.get('x-request-id'), /^[0-9a-f-]{36}$/);
+                assert.notEqual(generated.headers.get('x-request-id'), 'not-a-uuid');
+
+                const writeId = randomUUID();
+                const saved = await request('/api/store-settings', {
+                    method: 'PATCH', cookie: ownerCookie, headers: { 'X-Request-Id': writeId },
+                    body: { supportEmail: ' Help@Example.COM ', whatsappNumber: '+919812345678', instagram: 'https://instagram.com/manlymotorrad' }
+                });
+                assert.equal(saved.status, 200);
+                assert.equal(saved.headers.get('x-request-id'), writeId);
+                assert.equal(saved.headers.get('cache-control'), 'no-store');
+                assert.equal(saved.body.data.supportEmail, 'help@example.com');
+                assert.equal(saved.body.data.instagram, 'https://instagram.com/manlymotorrad');
+                assert.deepEqual((await request('/api/store-settings')).body.data, saved.body.data);
+
+                const denied = await request('/api/store-settings', { method: 'PATCH', cookie: customerCookie, headers: { 'X-Request-Id': writeId }, body: { supportEmail: null } });
+                assert.equal(denied.status, 403);
+                assert.equal(denied.headers.get('x-request-id'), writeId);
+                assert.equal((await request('/api/store-settings')).body.data.supportEmail, 'help@example.com');
+
+                const output = logged.join('\n');
+                assert.ok(output.includes('store.settings_updated'), 'debug events are emitted');
+                for (const value of ['help@example.com', 'Help@Example.COM', '9812345678', 'manlymotorrad']) {
+                    assert.equal(output.includes(value), false, 'log output leaked a store contact');
+                }
+            } finally {
+                console.log = consoleLog;
+                console.error = consoleError;
+                for (const [key, value] of Object.entries(previousDebug)) {
+                    if (value === undefined) delete process.env[key];
+                    else process.env[key] = value;
+                }
+            }
+        });
+        await t.test('password change guest denial, incorrect current password and existing validation', async () => {
+            assert.equal((await change()).status, 401);
+            const wrong = await change(customerCookie, { currentPassword: 'incorrect-password' });
+            assert.deepEqual(wrong.body, { success: false, message: 'Current password is incorrect', errors: [] });
+            assert.equal(wrong.status, 401);
+            assert.equal((await request('/api/users/me', { cookie: customerCookie })).status, 200);
+            for (const extra of [{ password: 'short' }, { password: 'é'.repeat(37) }, { currentPassword: null }, { userId: 'owner' }]) {
+                assert.equal((await change(customerCookie, extra)).status, 400);
+            }
+        });
+        await t.test('both roles change own password; clear cookie, invalidate reset links and all sessions, require login', async () => {
+            for (const [name, cookie] of [['customer', customerCookie], ['owner', ownerCookie]]) {
+                await AuthRateLimit.deleteMany({});
+                const second = (await login(name)).cookie;
+                const staleSession = await Session.findOne({ tokenHash: hashSecret(second.split('=')[1]) }).select('+tokenHash').lean();
+                assert.equal((await forgot(`${name}@example.com`)).status, 202);
+                const token = tokenFrom(app.locals.recoveryMailer.messages.at(-1));
+                const result = await change(cookie);
+                assert.deepEqual(result.body, { statusCode: 200, data: null, message: 'Password changed successfully', success: true });
+                assert.match(result.headers.get('set-cookie'), /manly_session=;/);
+                assert.match(result.headers.get('set-cookie'), /Expires=Thu, 01 Jan 1970/);
+                for (const old of [cookie, second]) assert.equal((await request('/api/users/me', { cookie: old })).status, 401);
+                // Even a session surviving database cleanup is rejected by the version check.
+                await Session.collection.insertOne(staleSession);
+                assert.equal((await request('/api/users/me', { cookie: second })).status, 401);
+                assert.equal((await request('/api/users/reset-password', { method: 'POST', body: { token, password: 'other-password' } })).status, 400);
+                assert.equal((await login(name)).status, 401);
+                const fresh = await login(name, 'changed-password');
+                assert.equal(fresh.status, 200); assert.equal(fresh.body.data.user.role, name);
+                if (name === 'customer') customerCookie = fresh.cookie; else ownerCookie = fresh.cookie;
+            }
+        });
+        await t.test('concurrent password changes cannot both consume the same credential version', async () => {
+            await AuthRateLimit.deleteMany({});
+            const results = await Promise.all([1, 2].map(() => change(customerCookie, { currentPassword: 'changed-password', password: 'race-password' })));
+            assert.deepEqual(results.map(r => r.status).sort(), [200, 401]);
+            assert.equal((await login('customer', 'race-password')).status, 200);
+        });
+
+        sink = mailSink(); sink.server.listen(0, '127.0.0.1'); await once(sink.server, 'listening');
+        const mailEnv = { SMTP_HOST: '127.0.0.1', SMTP_PORT: String(sink.server.address().port), SMTP_FROM: 'no-reply@example.com',
+            AUTH_MAIL_ENCRYPTION_KEY: randomBytes(32).toString('hex'), NODE_ENV: 'test' };
+        const adapter = () => createEnvironmentMailAdapter(parseConfig(mailEnv));
+        app.locals.recoveryMailer = adapter();
+        await t.test('uniform durable acceptance, encrypted storage, restart-safe real SMTP delivery, synthetic drop', async () => {
+            await AuthRateLimit.deleteMany({});
+            const known = await forgot('owner@example.com'); const unknown = await forgot('missing@example.com');
+            assert.equal(known.status, 202); assert.deepEqual(known.body, unknown.body);
+            const jobs = await RecoveryJob.find().select('+payload');
+            assert.equal(jobs.length, 2);
+            const stored = JSON.stringify(await RecoveryJob.collection.find().toArray());
+            assert.doesNotMatch(stored, /owner@example|missing@example|reset-password|token=/);
+            const restarted = adapter();
+            assert.equal(await restarted.processNext(), true); assert.equal(await restarted.processNext(), true);
+            assert.equal(sink.messages.length, 1); assert.equal(sink.recipients, 1);
+            assert.match(sink.messages[0], /Reset your Manly Motorrad password/);
+            assert.deepEqual((await RecoveryJob.find().sort({ createdAt: 1 })).map(j => j.state), ['sent', 'dropped']);
+            assert.equal(await RecoveryJob.countDocuments({ payload: { $exists: true } }), 0);
+            // Nodemailer uses quoted-printable text: unfold and decode '=' escapes.
+            const decoded = sink.messages[0].replace(/=\r\n/g, '').replace(/=([A-F0-9]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+            const token = decoded.match(/#token=([a-f0-9]{64})/)[1];
+            assert.equal((await request('/api/users/reset-password', { method: 'POST', body: { token, password: 'smtp-password' } })).status, 200);
+            assert.equal((await request('/api/users/me', { cookie: ownerCookie })).status, 401);
+        });
+        await t.test('transient SMTP failure retries durably and succeeds after transport recovers', async () => {
+            await forgot('owner@example.com'); sink.setFail(true);
+            const worker = adapter(); await worker.processNext();
+            let job = await RecoveryJob.findOne({ state: 'pending' });
+            assert.equal(job.attempts, 1); assert.ok(job.availableAt > job.createdAt);
+            assert.equal(sink.messages.length, 1);
+            sink.setFail(false);
+            await RecoveryJob.updateOne({ _id: job._id }, { $set: { availableAt: new Date(0) } });
+            await adapter().processNext();
+            job = await RecoveryJob.findById(job._id).select('+payload');
+            assert.equal(job.state, 'sent'); assert.equal(job.attempts, 2); assert.equal(job.payload, undefined);
+            assert.equal(sink.messages.length, 2);
+        });
+        await t.test('bounded retries scrub failed payloads and reclaim abandoned leases', async () => {
+            await AuthRateLimit.deleteMany({});
+            await forgot('owner@example.com'); sink.setFail(true);
+            const job = await RecoveryJob.findOne({ state: 'pending' });
+            // Simulate a worker crash after claim; the next worker recovers the expired lease.
+            await RecoveryJob.updateOne({ _id: job._id }, { $set: { state: 'processing', lease: 'abandoned', availableAt: new Date(0) } });
+            for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+                await adapter().processNext();
+                const stored = await RecoveryJob.findById(job._id).select('+payload');
+                assert.equal(stored.attempts, attempt);
+                if (attempt < MAX_ATTEMPTS) {
+                    assert.equal(stored.state, 'pending'); assert.ok(stored.payload);
+                    await RecoveryJob.updateOne({ _id: job._id }, { $set: { availableAt: new Date(0) } });
+                } else { assert.equal(stored.state, 'failed'); assert.equal(stored.payload, undefined); }
+            }
+            assert.equal(await adapter().processNext(), false);
+            sink.setFail(false);
+        });
+        await t.test('replaced/expired links and deliver=false never reach SMTP; active leases are not duplicated', async () => {
+            await AuthRateLimit.deleteMany({});
+            await forgot('owner@example.com'); await forgot('owner@example.com');
+            const first = await RecoveryJob.findOne({ state: 'pending' }).sort({ createdAt: 1 });
+            const before = sink.messages.length;
+            await adapter().processNext(); assert.equal((await RecoveryJob.findById(first._id)).state, 'dropped');
+            const second = await RecoveryJob.findOne({ state: 'pending' });
+            await RecoveryJob.updateOne({ _id: second._id }, { $set: { state: 'processing', availableAt: new Date(Date.now() + 60000), lease: 'active' } });
+            assert.equal(await adapter().processNext(), false);
+            await RecoveryJob.updateOne({ _id: second._id }, { $set: { expiresAt: new Date(0) } });
+            await adapter().processNext();
+            assert.equal((await RecoveryJob.findById(second._id)).state, 'failed');
+            assert.equal(sink.messages.length, before);
+        });
+        await t.test('production transport configuration rejects invalid encryption keys and ports', async () => {
+            for (const values of [{ AUTH_MAIL_ENCRYPTION_KEY: '' }, { SMTP_PORT: 'NaN' }, { SMTP_SECURE: 'yes' }, { SMTP_PASSWORD: 'missing-user' }]) {
+                assert.throws(() => createEnvironmentMailAdapter(parseConfig({ ...mailEnv, ...values })));
+            }
+        });
+    } finally {
+        await close(api); await close(sink?.server);
+        await mongoose.disconnect(); await mongo.stop();
+        app.locals.recoveryMailer = oldMailer;
+        for (const [key, value] of Object.entries(previous)) {
+            if (value === undefined) delete process.env[key]; else process.env[key] = value;
+        }
+    }
+});
