@@ -18,6 +18,15 @@ function orderDocument(user, extra = {}) {
     };
 }
 
+function customOrderDocument(user, extra) {
+    const stage = { state: 'paid', amountPaise: 500000 };
+    return {
+        enquiry: new mongoose.Types.ObjectId(), user, status: 'in_production', part: 'Tank cover', pricePaise: 1000000,
+        bike: { modelName: 'Fixture 650', year: 2024 }, payments: { advance: stage, balance: { ...stage } },
+        createdAt: new Date(), updatedAt: new Date(), ...extra
+    };
+}
+
 test('owner payment-check flag on orders, detail, filter and dashboard', async t => {
     await withApi('owner_reconciliation_test', {}, async ctx => {
         const { request, ownerCookie, customerCookie, customer } = ctx;
@@ -28,8 +37,8 @@ test('owner payment-check flag on orders, detail, filter and dashboard', async t
             orderDocument(customer._id, { _id: second, reconciliationRequiredAt: new Date('2026-12-02T10:00:00.000Z'), createdAt: new Date(Date.now() - 2000) })
         ]);
         await CustomOrder.collection.insertMany([
-            { enquiry: new mongoose.Types.ObjectId(), reconciliationRequiredAt: flaggedAt, status: 'in_production' },
-            { enquiry: new mongoose.Types.ObjectId(), reconciliationRequiredAt: null, status: 'in_production' }
+            customOrderDocument(customer._id, { reconciliationRequiredAt: flaggedAt }),
+            customOrderDocument(customer._id, { reconciliationRequiredAt: null })
         ]);
         const list = query => request(`/api/owner/orders${query}`, { cookie: ownerCookie });
 
@@ -67,6 +76,16 @@ test('owner payment-check flag on orders, detail, filter and dashboard', async t
                 assert.equal(response.status, 400, bad);
                 assert.equal(response.body.errors[0].field, 'reconciliationRequired');
             }
+        });
+
+        await t.test('?reconciliationRequired filters owner custom orders the same way', async () => {
+            const customList = query => request(`/api/owner/custom-orders${query}`, { cookie: ownerCookie });
+            const flaggedOnly = await customList('?reconciliationRequired=true');
+            assert.equal(flaggedOnly.status, 200);
+            assert.deepEqual(flaggedOnly.body.data.customOrders.map(order => order.reconciliationRequired), [true]);
+            assert.deepEqual((await customList('?reconciliationRequired=false')).body.data.customOrders.map(order => order.reconciliationRequired), [false]);
+            assert.equal((await customList('')).body.data.customOrders.length, 2);
+            assert.equal((await customList('?reconciliationRequired=yes')).status, 400);
         });
 
         await t.test('the dashboard counts flagged orders and custom orders', async () => {

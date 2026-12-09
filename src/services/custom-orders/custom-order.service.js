@@ -26,9 +26,12 @@ function balanceFilter(balanceDue) {
     return [balanceDue ? due : { $or: [balanceSettled, { status: 'canceled' }] }];
 }
 
-export async function listCustomOrdersForOwner({ status, balanceDue, q, cursor, limit }) {
+export async function listCustomOrdersForOwner({ status, balanceDue, reconciliationRequired, q, cursor, limit }) {
     const conditions = balanceFilter(balanceDue);
     if (status !== undefined) conditions.push({ status });
+    if (reconciliationRequired !== undefined) {
+        conditions.push({ reconciliationRequiredAt: reconciliationRequired ? { $type: 'date' } : null });
+    }
     if (q !== undefined) {
         const pattern = new RegExp(escapeRegex(q), 'i');
         conditions.push({ $or: [{ part: pattern }, { 'bike.modelName': pattern }] });

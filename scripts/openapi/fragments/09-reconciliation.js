@@ -20,6 +20,10 @@ export default {
         }
         const parameters = spec.paths['/api/owner/orders'].get.parameters;
         if (!parameters.some(parameter => parameter.name === filter.name)) parameters.push(filter);
+        const customParameters = spec.paths['/api/owner/custom-orders'].get.parameters;
+        if (!customParameters.some(parameter => parameter.name === filter.name)) {
+            customParameters.push({ ...filter, description: 'true lists only custom orders whose payment needs checking, false only the rest. Any other value is a 400.' });
+        }
         const data = spec.paths['/api/owner/dashboard'].get.responses['200'].content['application/json'].schema.properties.data;
         data.properties.needsAttention = {
             type: 'object', additionalProperties: false, required: ['reconciliationRequired'],
@@ -27,7 +31,7 @@ export default {
             properties: {
                 reconciliationRequired: {
                     type: 'integer', minimum: 0,
-                    description: 'Orders plus custom orders whose payment needs checking. List them with GET /api/owner/orders?reconciliationRequired=true and GET /api/owner/custom-orders.'
+                    description: 'Orders plus custom orders whose payment needs checking. List them with reconciliationRequired=true on GET /api/owner/orders and GET /api/owner/custom-orders.'
                 }
             }
         };

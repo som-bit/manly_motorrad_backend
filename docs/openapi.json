@@ -2984,7 +2984,7 @@
                             "reconciliationRequired": {
                               "type": "integer",
                               "minimum": 0,
-                              "description": "Orders plus custom orders whose payment needs checking. List them with GET /api/owner/orders?reconciliationRequired=true and GET /api/owner/custom-orders."
+                              "description": "Orders plus custom orders whose payment needs checking. List them with reconciliationRequired=true on GET /api/owner/orders and GET /api/owner/custom-orders."
                             }
                           }
                         }
@@ -14309,6 +14309,19 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "reconciliationRequired",
+            "in": "query",
+            "required": false,
+            "description": "true lists only custom orders whose payment needs checking, false only the rest. Any other value is a 400.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
             }
           }
         ],
