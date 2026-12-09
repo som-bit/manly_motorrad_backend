@@ -7,6 +7,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { app } from '../src/app.js';
 import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { Enquiry } from '../src/models/enquiry.model.js';
+import { Notification } from '../src/models/notification.model.js';
 import { User } from '../src/models/user.model.js';
 import { provisionOwner } from '../scripts/provision-owner.js';
 
@@ -266,6 +267,12 @@ test('custom-order quotes: owner quoting, customer accept and decline, lazy expi
             const full = await sendQuote(id);
             assert.equal(full.status, 409);
             assert.equal(code(full), 'quotes_full');
+        });
+
+        await t.test('state changes queued their emails', async () => {
+            const events = await Notification.distinct('event');
+            for (const event of ['quote.sent', 'quote.accepted', 'quote.declined']) assert.ok(events.includes(event), `${event} was queued`);
+            assert.equal(JSON.stringify(await Notification.find().lean()).includes('@'), false, 'the outbox stores no addresses');
         });
 
         await t.test('logs carry no quote text, reasons, addresses or identifiers', () => {

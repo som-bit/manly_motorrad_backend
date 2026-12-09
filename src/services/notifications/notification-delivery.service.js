@@ -18,7 +18,7 @@ async function finish(job, state, now, extra = {}) {
     const done = await Notification.updateOne({ _id: job._id, lease: job.lease, state: 'processing' }, {
         $set: { state, purgeAt: purgeAt(now), ...extra }, $unset: { lease: 1 }
     });
-    if (done.modifiedCount) log('info', 'notification.finished', { event: job.event, state });
+    if (done.modifiedCount) log('info', 'notification.finished', { notification: job.event, state });
 }
 
 // The address and greeting for a recipient reference, or null when there is
@@ -65,7 +65,7 @@ export async function processNextNotification(now = new Date()) {
             await Notification.updateOne({ _id: job._id, lease: job.lease, state: 'processing' }, {
                 $set: { state: 'pending', availableAt: new Date(now.getTime() + retryDelayMs(job.attempts)) }, $unset: { lease: 1 }
             });
-            log('warn', 'notification.retry_scheduled', { event: job.event, attempts: job.attempts });
+            log('warn', 'notification.retry_scheduled', { notification: job.event, attempts: job.attempts });
         }
     }
     return true;

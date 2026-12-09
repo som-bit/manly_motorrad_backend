@@ -9,6 +9,7 @@ import { Order } from '../src/models/orders.model.js';
 import { Product } from '../src/models/product.models.js';
 import { Refund } from '../src/models/refund.model.js';
 import { StockMovement } from '../src/models/stock-movement.model.js';
+import { Notification } from '../src/models/notification.model.js';
 import { User } from '../src/models/user.model.js';
 import { assertCustomerGuards, assertLogsClean, assertOwnerGuards, code, newId, password, pngBytes, withApi } from './helpers/harness.js';
 
@@ -272,6 +273,14 @@ test('after-sales: cancellations, returns, exchanges, warranty claims and refund
             assert.equal((await owner('/api/owner/refunds', { method: 'POST', body: {
                 sourceType: 'custom_order', sourceId: String(customOrder._id), requestId: returned.id, amountPaise: 1, method: 'razorpay', status: 'pending'
             } })).status, 400, 'custom order refunds cite no request');
+        });
+
+        await t.test('state changes queued their emails', async () => {
+            const events = await Notification.distinct('event');
+            for (const event of ['after_sales.requested', 'after_sales.approved', 'after_sales.rejected', 'refund.failed']) assert.ok(events.includes(event), `${event} was queued`);
+            const failed = await Notification.find({ event: 'refund.failed' }).lean();
+            assert.deepEqual(failed.map(row => row.recipient.kind).sort(), ['customer', 'owner']);
+            assert.equal(JSON.stringify(await Notification.find().lean()).includes('@'), false, 'the outbox stores no addresses');
         });
 
         await t.test('logs carry no names, notes or references', () => {

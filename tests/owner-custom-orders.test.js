@@ -10,6 +10,7 @@ import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { CustomOrder } from '../src/models/custom-order.model.js';
 import { Enquiry } from '../src/models/enquiry.model.js';
 import { PaymentEvent } from '../src/models/payment-event.model.js';
+import { Notification } from '../src/models/notification.model.js';
 import { User } from '../src/models/user.model.js';
 import { setRazorpayClientForTests } from '../src/services/payments/providers/razorpay.provider.js';
 import { provisionOwner } from '../scripts/provision-owner.js';
@@ -315,6 +316,14 @@ test('owner custom orders: list, detail and production status with payment gates
             const response = await cancel(pending, { reason: 'x' });
             assert.equal(response.status, 409);
             assert.equal(code(response), 'payment_in_progress');
+        });
+
+        await t.test('state changes queued their emails', async () => {
+            const events = await Notification.distinct('event');
+            for (const event of ['custom_order.in_production', 'custom_order.quality_check', 'custom_order.ready_for_dispatch', 'custom_order.shipped', 'custom_order.delivered', 'custom_order.canceled']) assert.ok(events.includes(event), `${event} was queued`);
+            const shipped = await Notification.findOne({ event: 'custom_order.shipped' }).lean();
+            assert.deepEqual(Object.keys(shipped.data).sort(), ['carrier', 'orderRef', 'trackingNumber']);
+            assert.equal(JSON.stringify(await Notification.find().lean()).includes('@'), false, 'the outbox stores no addresses');
         });
 
         await t.test('logs carry no tracking, carriers, contacts or identifiers', () => {

@@ -9,6 +9,7 @@ import { app } from '../src/app.js';
 import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { Enquiry } from '../src/models/enquiry.model.js';
 import { EnquiryPhoto } from '../src/models/enquiry-photo.model.js';
+import { Notification } from '../src/models/notification.model.js';
 import { User } from '../src/models/user.model.js';
 import { provisionOwner } from '../scripts/provision-owner.js';
 
@@ -253,6 +254,12 @@ test('custom-order enquiries: customer submission, photos, owner inbox and notes
             const limited = await submit(valid);
             assert.equal(limited.status, 429);
             assert.ok(Number(limited.headers.get('retry-after')) > 0);
+        });
+
+        await subtest('state changes queued their emails', async () => {
+            const events = await Notification.distinct('event');
+            for (const event of ['enquiry.submitted']) assert.ok(events.includes(event), `${event} was queued`);
+            assert.equal(JSON.stringify(await Notification.find().lean()).includes('@'), false, 'the outbox stores no addresses');
         });
 
         await subtest('logs carry no enquiry details, contacts or identifiers', () => {
