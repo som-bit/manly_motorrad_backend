@@ -19,7 +19,7 @@ async function flagForReconciliation(order, reason) {
                 reconciliationRequiredAt: { $ifNull: ['$reconciliationRequiredAt', '$$NOW'] },
                 nextSweepAt: new Date(Date.now() + reconciliationBackoffMs)
             }
-        }], { session });
+        }], { session, updatePipeline: true });
         const flagged = result.modifiedCount > 0 && !order.reconciliationRequiredAt;
         if (flagged) {
             await queueNotifications('payment.reconciliation_needed', {

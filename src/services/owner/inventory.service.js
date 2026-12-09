@@ -48,7 +48,7 @@ export async function recordStockMovements(movements, session = null) {
 
 export async function setShelfStock(actor, productId, { stock, expectedStock, resumeSales }) {
     const product = await Product.findOneAndUpdate({ _id: productId, stock: expectedStock },
-        shelfStockUpdate(stock, resumeSales), { new: true }).select(stockProductFields).lean();
+        shelfStockUpdate(stock, resumeSales), { new: true, updatePipeline: true }).select(stockProductFields).lean();
     if (!product) {
         if (!await Product.exists({ _id: productId })) throw new ApiError(404, 'Product not found');
         const message = 'Product stock changed';
