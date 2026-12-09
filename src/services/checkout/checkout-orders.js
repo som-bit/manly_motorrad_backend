@@ -11,6 +11,7 @@ import { paymentUnavailable, supportedPaymentAmount } from '../payments/razorpay
 import { shelfStockUpdate } from './shelf-inventory.js';
 import { StockMovement } from '../../models/stock-movement.model.js';
 import { recordStockMovements } from '../owner/inventory.service.js';
+import { Notification } from '../../models/notification.model.js';
 import { Coupon } from '../../models/coupon.model.js';
 import { claimCouponUse, couponAdjuster, releaseCouponUse } from '../owner/coupon.service.js';
 import { orderLifecycle } from './order.state.js';
@@ -44,7 +45,8 @@ export async function ensureCheckoutIndexes() {
     if (indexedDatabase !== database || !indexSetup) {
         indexedDatabase = database;
         const setup = Promise.all([
-            Order.createIndexes(), PaymentEvent.createCollection(), StockMovement.createCollection(), Coupon.createCollection()
+            Order.createIndexes(), PaymentEvent.createCollection(), StockMovement.createCollection(), Coupon.createCollection(),
+            Notification.createCollection()
         ]);
         indexSetup = setup;
         try {
