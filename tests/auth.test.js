@@ -69,7 +69,7 @@ test('customer/owner auth through a same-origin proxy and disposable MongoDB', a
             const json = await response.json();
             assert.doesNotMatch(JSON.stringify(json), /"(?:password|refreashtoken|refreshToken|accessToken|resetTokenHash|resetTokenExpiresAt|authVersion)"\s*:|PRIVATE_REFRESH/);
             if (json.data?.user) assert.deepEqual(Object.keys(json.data.user).sort(),
-                ['id', 'username', 'fullname', 'email', 'phone', 'address', 'avatar', 'role'].sort());
+                ['id', 'username', 'fullname', 'email', 'phone', 'address', 'avatar', 'whatsappOptIn', 'role'].sort());
             return { status: response.status, body: json, headers: response.headers,
                 cookie: response.headers.getSetCookie()[0]?.split(';')[0] };
         };
@@ -96,7 +96,7 @@ test('customer/owner auth through a same-origin proxy and disposable MongoDB', a
             customerCookie = result.cookie;
             customerId = result.body.data.user.id;
             assert.deepEqual(result.body.data.user, { id: customerId, username: 'rider', fullname: 'Example Rider',
-                email: 'rider@example.com', phone: null, address: null, avatar: null, role: 'customer' });
+                email: 'rider@example.com', phone: null, address: null, avatar: null, whatsappOptIn: false, role: 'customer' });
             const setCookie = result.headers.get('set-cookie');
             assert.match(setCookie, /HttpOnly/);
             assert.match(setCookie, /SameSite=Lax/);

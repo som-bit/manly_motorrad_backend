@@ -90,3 +90,18 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
 21. **Delivery progress is its own field** (`deliveryState`: delivered, read, failed) so the send
     `state` never moves backward and out-of-order or replayed Meta callbacks are ignored by
     conditional updates.
+22. **Quote reminders.** A sweep every 15 minutes (and at start) finds live quotes expiring in
+    the next 48 h that were sent at least 24 h ago (so a short validity gets no reminder right
+    after "quote ready"). The quote is marked `reminderQueuedAt` in the same transaction that
+    queues the email and WhatsApp rows, so each quote is reminded once even with concurrent
+    sweeps or several instances.
+23. **Webhook.** Mounted before cookies, JSON parsing and the API gate (Meta sends none of
+    those); the raw body (256 KB cap) is verified with HMAC-SHA256 and compared in constant
+    time. Bad signatures and bad JSON are 403; unknown message ids and unrelated payloads are
+    acknowledged 200 so Meta stops retrying. Rate limit is 1200 a minute per client because Meta
+    sends several callbacks per message. Logs carry counts only.
+24. **Templates and docs.** Variable descriptions live next to the template bodies and
+    `docs/whatsapp-templates.md` is generated from them; a test fails if the doc and the code
+    differ. The button URL is the storefront origin plus `/{{1}}`; moving the storefront domain
+    needs templates re-registered.
+
