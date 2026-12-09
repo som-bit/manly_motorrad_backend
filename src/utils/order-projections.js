@@ -1,7 +1,7 @@
 const summaryFields = 'status currency subtotalPaise discountPaise coupon.code shippingPaise totalPaise createdAt items.name items.slug items.quantity items.unitPricePaise';
 export const customerOrderFields = summaryFields + ' fulfillment';
-export const ownerOrderFields = customerOrderFields + ' deliveryAddress.recipientName deliveryAddress.cityOrDistrict';
-export const ownerOrderDetailFields = customerOrderFields + ' deliveryAddress';
+export const ownerOrderFields = customerOrderFields + ' reconciliationRequiredAt deliveryAddress.recipientName deliveryAddress.cityOrDistrict';
+export const ownerOrderDetailFields = customerOrderFields + ' reconciliationRequiredAt deliveryAddress';
 export const recentOrderFields = 'status fulfillment.status totalPaise items.quantity createdAt deliveryAddress.recipientName deliveryAddress.cityOrDistrict';
 
 export function summarizeOrder(order) {
@@ -49,7 +49,11 @@ function orderDestination(order) {
 }
 
 export function summarizeOwnerOrder(order) {
-    return { ...summarizeOrder(order), fulfillment: fulfillmentSummary(order, true), ...orderDestination(order) };
+    return {
+        ...summarizeOrder(order), fulfillment: fulfillmentSummary(order, true), ...orderDestination(order),
+        reconciliationRequired: Boolean(order.reconciliationRequiredAt),
+        reconciliationRequiredAt: order.reconciliationRequiredAt?.toISOString() ?? null
+    };
 }
 
 export function ownerOrderDetail(order) {

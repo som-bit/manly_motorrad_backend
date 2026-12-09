@@ -2867,7 +2867,8 @@
                         "inventory",
                         "activity",
                         "recentProducts",
-                        "sales"
+                        "sales",
+                        "needsAttention"
                       ],
                       "properties": {
                         "inventory": {
@@ -2969,6 +2970,21 @@
                               "enum": [
                                 "unavailable"
                               ]
+                            }
+                          }
+                        },
+                        "needsAttention": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "reconciliationRequired"
+                          ],
+                          "description": "Work waiting for the owner.",
+                          "properties": {
+                            "reconciliationRequired": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Orders plus custom orders whose payment needs checking. List them with GET /api/owner/orders?reconciliationRequired=true and GET /api/owner/custom-orders."
                             }
                           }
                         }
@@ -9368,6 +9384,19 @@
               "minimum": 1,
               "maximum": 100,
               "default": 30
+            }
+          },
+          {
+            "name": "reconciliationRequired",
+            "in": "query",
+            "required": false,
+            "description": "true lists only orders whose payment needs checking, false only the rest. Any other value is a 400.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
             }
           }
         ],
@@ -33482,6 +33511,16 @@
           "couponCode": {
             "type": "string",
             "nullable": true
+          },
+          "reconciliationRequired": {
+            "type": "boolean",
+            "description": "True when a payment needs the owner to check it against Razorpay."
+          },
+          "reconciliationRequiredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the payment was flagged; null when it is not.",
+            "nullable": true
           }
         },
         "required": [
@@ -33497,7 +33536,9 @@
           "customerName",
           "city",
           "discountPaise",
-          "couponCode"
+          "couponCode",
+          "reconciliationRequired",
+          "reconciliationRequiredAt"
         ],
         "additionalProperties": false
       },
@@ -33645,6 +33686,16 @@
           "couponCode": {
             "type": "string",
             "nullable": true
+          },
+          "reconciliationRequired": {
+            "type": "boolean",
+            "description": "True when a payment needs the owner to check it against Razorpay."
+          },
+          "reconciliationRequiredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the payment was flagged; null when it is not.",
+            "nullable": true
           }
         },
         "required": [
@@ -33661,7 +33712,9 @@
           "city",
           "shippingAddress",
           "discountPaise",
-          "couponCode"
+          "couponCode",
+          "reconciliationRequired",
+          "reconciliationRequiredAt"
         ],
         "additionalProperties": false
       },
