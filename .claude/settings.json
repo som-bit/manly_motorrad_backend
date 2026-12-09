@@ -1,5 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "model": "sonnet",
+  "advisorModel": "opus",
   "permissions": {
     "allow": [
       "Bash(npm test)",
@@ -16,7 +18,8 @@
       "Bash(git checkout *)",
       "Bash(git switch *)",
       "Bash(npx knip *)",
-      "Bash(npm run lint)"
+      "Bash(npm run lint)",
+      "Bash(npm run arch)"
     ],
     "ask": [
       "Bash(git push *)",
