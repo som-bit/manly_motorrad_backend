@@ -105,3 +105,18 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     differ. The button URL is the storefront origin plus `/{{1}}`; moving the storefront domain
     needs templates re-registered.
 
+
+## Go-live backend (feat/go-live-backend)
+
+25. **Dependency audit: zero known vulnerabilities.** `npm audit fix` (no force) cleared the
+    fixable items. The remaining critical advisories were the MongoDB driver (SRV validation,
+    timeout reply leak), reachable only through a major upgrade, so I moved to mongoose 9.13.3
+    and mongodb-memory-server 12.0.0 (dev only). All 358 tests, lint and arch pass. Mongoose 9
+    needed two code changes: the user password hook no longer takes `next`, and pipeline
+    updates (stock, refunds, reconciliation flag) pass `updatePipeline: true`. Because this is a
+    major version of the production database layer, smoke-test checkout, refund and sign-up
+    against a staging database before the live cut-over.
+26. **Claude settings.** Broad interpreter permissions (`node *`, `npm run *`, `npx *`,
+    `python *`, `python3 *`) now live in the gitignored `.claude/settings.local.json`, and
+    `Bash(cat *)` moved there too after a review flagged it as a way around the `.env` deny
+    rules. The shared file gained `Read(**/.env*)` and `Bash(cat *.env*)` deny rules.
