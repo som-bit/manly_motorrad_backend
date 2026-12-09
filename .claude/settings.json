@@ -4,7 +4,6 @@
   "advisorModel": "opus",
   "permissions": {
     "allow": [
-      "Bash(cat *)",
       "Bash(git add *)",
       "Bash(git branch)",
       "Bash(git checkout *)",
@@ -36,7 +35,9 @@
       "Bash(cat .env*)",
       "Bash(git push --force *)",
       "Bash(git reset --hard *)",
-      "Bash(rm -rf *)"
+      "Bash(rm -rf *)",
+      "Read(**/.env*)",
+      "Bash(cat *.env*)"
     ]
   },
   "hooks": {
