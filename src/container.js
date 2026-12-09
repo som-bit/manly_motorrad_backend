@@ -1,5 +1,7 @@
 import { config } from './config.js';
 import { createLocalOutboxChannel } from './services/notifications/providers/local-outbox.provider.js';
+import { createWhatsappCloudChannel } from './services/notifications/providers/whatsapp-cloud.provider.js';
+import { createWhatsappLocalChannel } from './services/notifications/providers/whatsapp-local.provider.js';
 import { createResendChannel } from './services/notifications/providers/resend.provider.js';
 import { createLocalMailAdapter } from './services/notifications/providers/local.provider.js';
 import { createEnvironmentMailAdapter } from './services/notifications/providers/smtp.provider.js';
@@ -31,14 +33,19 @@ export function setNotificationChannelsForTests(channels) {
     channelOverride = channels;
 }
 
-// The notification channels for NOTIFY_EMAIL_MODE: resend, local (files in
-// tmp/outbox, never in production) or none (no email channel). Each channel is
-// { send({ to, template, data }) } returning { providerMessageId }. There is no
-// whatsapp channel yet: its notifications are skipped.
+// The notification channels: email for NOTIFY_EMAIL_MODE (resend, local or none)
+// and whatsapp for NOTIFY_WHATSAPP_MODE (cloud, local or none). Local channels
+// write files to tmp/outbox and never run in production. Each channel is
+// { send({ to, template, data }) } returning { providerMessageId }; a mode
+// with no channel leaves its notifications skipped.
 export function notificationChannels(settings = config()) {
     if (channelOverride) return channelOverride;
     const { emailMode, resendApiKey, from } = settings.notify;
-    if (emailMode === 'resend') return { email: createResendChannel({ apiKey: resendApiKey, from }) };
-    if (emailMode === 'local' && !settings.production) return { email: createLocalOutboxChannel() };
-    return {};
+    const { mode, token, phoneNumberId } = settings.whatsapp;
+    const channels = {};
+    if (emailMode === 'resend') channels.email = createResendChannel({ apiKey: resendApiKey, from });
+    else if (emailMode === 'local' && !settings.production) channels.email = createLocalOutboxChannel();
+    if (mode === 'cloud') channels.whatsapp = createWhatsappCloudChannel({ token, phoneNumberId });
+    else if (mode === 'local' && !settings.production) channels.whatsapp = createWhatsappLocalChannel();
+    return channels;
 }

@@ -54,3 +54,36 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     for these parts is the owner's call with their accountant. With no rate, invoices show
     no tax breakdown. Place of supply comes from the delivery state; an unrecognised
     state is treated as inter-state (IGST). Credit notes for refunds are not built yet.
+
+## WhatsApp notifications
+
+15. **Stacked on the merged email outbox.** The WhatsApp channel reuses the `Notification`
+    outbox, worker, lease, backoff and `queueNotifications`. Every outbox event that has a
+    WhatsApp template queues a second row (`channel: 'whatsapp'`) next to its email row.
+16. **Consent and number are checked when sending, not when queueing.** WhatsApp rows are
+    queued for every customer so hot transactions need no extra user read. At send time the
+    row is skipped with `no_consent` or `no_phone`, so a STOP that arrives between queueing
+    and sending still stops the message. The number is the profile phone, else the default
+    saved address phone (`whatsapp-number.js`), normalised to +91 E.164. The STOP handler
+    matches the profile phone and every saved address phone, so it can never miss the number
+    the sender would use; a number shared by several accounts opts all of them out.
+17. **Graph API version is pinned** in `whatsapp-cloud.provider.js` (`v23.0`). Bump it in one
+    place when Meta retires it.
+18. **One URL button per template**, registered as `<storefront origin>/{{1}}`. The variable
+    carries the path (`orders/<id>`, `enquiries/<id>`, `custom-orders/<id>`, `admin`), because
+    Meta only allows a dynamic part at the end of the URL. Changing the storefront origin means
+    registering new templates.
+19. **Template mapping.** Several events share a template and the data picks which:
+    `payment_request` for an accepted quote (advance due) and for ready-for-dispatch while a
+    balance is owed; `order_canceled` for a canceled custom order and an approved cancellation;
+    `build_update` for the other custom-order steps; `request_update` for after-sales and a
+    failed refund; `owner_alert` for every owner alert. A customer who declines a quote gets no
+    WhatsApp (they just did it); the owner alert still goes out.
+20. **Meta errors.** Only the numeric `error.code` is read (titles and details can echo phone
+    numbers). Codes that can never succeed on a retry skip the message with a reason
+    (`template_not_approved`, `template_mismatch`, `not_on_whatsapp`, `outside_window`); rate limits
+    and server errors retry. "Not on WhatsApp" often arrives later as a webhook `failed` status:
+    the webhook applies the same table.
+21. **Delivery progress is its own field** (`deliveryState`: delivered, read, failed) so the send
+    `state` never moves backward and out-of-order or replayed Meta callbacks are ignored by
+    conditional updates.

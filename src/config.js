@@ -12,6 +12,8 @@ const envSchema = z.object({
     MANLY_DEBUG: text, MANLY_LOG_FORMAT: text,
     AUTH_MAIL_MODE: text, PASSWORD_RESET_URL: text, AUTH_MAIL_ENCRYPTION_KEY: text,
     NOTIFY_EMAIL_MODE: text, RESEND_API_KEY: text, NOTIFY_EMAIL_FROM: text, OWNER_ALERT_EMAIL: text,
+    NOTIFY_WHATSAPP_MODE: text, WHATSAPP_TOKEN: text, WHATSAPP_PHONE_NUMBER_ID: text, WHATSAPP_WABA_ID: text,
+    WHATSAPP_APP_SECRET: text, WHATSAPP_WEBHOOK_VERIFY_TOKEN: text, OWNER_ALERT_WHATSAPP: text,
     SMTP_HOST: text, SMTP_PORT: text, SMTP_SECURE: text, SMTP_USER: text, SMTP_PASSWORD: text, SMTP_FROM: text,
     RAZORPAY_KEY_ID: text, RAZORPAY_KEY_SECRET: text, RAZORPAY_WEBHOOK_SECRET: text,
     CHECKOUT_SERVICEABLE_PINCODES: text, CHECKOUT_FLAT_SHIPPING_PAISE: text,
@@ -48,6 +50,11 @@ export function parseConfig(env) {
         notify: {
             emailMode: raw.NOTIFY_EMAIL_MODE?.trim() || 'local', resendApiKey: raw.RESEND_API_KEY,
             from: raw.NOTIFY_EMAIL_FROM?.trim(), ownerEmail: raw.OWNER_ALERT_EMAIL?.trim()
+        },
+        whatsapp: {
+            mode: raw.NOTIFY_WHATSAPP_MODE?.trim() || 'local', token: raw.WHATSAPP_TOKEN, phoneNumberId: raw.WHATSAPP_PHONE_NUMBER_ID?.trim(),
+            wabaId: raw.WHATSAPP_WABA_ID?.trim(), appSecret: raw.WHATSAPP_APP_SECRET, verifyToken: raw.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+            ownerNumber: raw.OWNER_ALERT_WHATSAPP?.trim()
         },
         razorpay: { keyId: raw.RAZORPAY_KEY_ID, keySecret: raw.RAZORPAY_KEY_SECRET, webhookSecret: raw.RAZORPAY_WEBHOOK_SECRET },
         checkout: {
@@ -99,12 +106,22 @@ function notifyProblem({ production, notify }) {
     return null;
 }
 
+const whatsappModes = ['cloud', 'local', 'none'];
+
+function whatsappProblem({ production, whatsapp }) {
+    if (!whatsappModes.includes(whatsapp.mode)) return 'NOTIFY_WHATSAPP_MODE must be cloud, local or none';
+    if (production && whatsapp.mode === 'local') return 'NOTIFY_WHATSAPP_MODE=local is not allowed in production';
+    const missing = whatsapp.mode === 'cloud' && !(whatsapp.token && whatsapp.phoneNumberId && whatsapp.appSecret && whatsapp.verifyToken);
+    if (missing) return 'NOTIFY_WHATSAPP_MODE=cloud needs WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET and WHATSAPP_WEBHOOK_VERIFY_TOKEN';
+    return null;
+}
+
 // Checks run once at boot. Throws a plain Error with the first problem.
 export function startupConfig() {
     const settings = config();
     const result = startupSchema.safeParse(settings);
     if (!result.success) throw new Error(result.error.issues[0].message);
-    const problem = notifyProblem(settings);
+    const problem = notifyProblem(settings) ?? whatsappProblem(settings);
     if (problem) throw new Error(problem);
     return settings;
 }

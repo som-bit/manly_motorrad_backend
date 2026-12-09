@@ -278,7 +278,7 @@ test('after-sales: cancellations, returns, exchanges, warranty claims and refund
         await t.test('state changes queued their emails', async () => {
             const events = await Notification.distinct('event');
             for (const event of ['after_sales.requested', 'after_sales.approved', 'after_sales.rejected', 'refund.failed']) assert.ok(events.includes(event), `${event} was queued`);
-            const failed = await Notification.find({ event: 'refund.failed' }).lean();
+            const failed = await Notification.find({ event: 'refund.failed', channel: 'email' }).lean();
             assert.deepEqual(failed.map(row => row.recipient.kind).sort(), ['customer', 'owner']);
             assert.equal(JSON.stringify(await Notification.find().lean()).includes('@'), false, 'the outbox stores no addresses');
         });

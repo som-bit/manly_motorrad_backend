@@ -86,7 +86,11 @@ async function decideQuote(userId, id, quoteId, decision, fields, alreadyDone) {
         });
         if (result) {
             await queueNotifications(`quote.${decision === 'accepted' ? 'accepted' : 'declined'}`, {
-                sourceId: quoteId, user: userId, data: { enquiryRef: shortRef(id), linkId: String(id) }
+                sourceId: quoteId, user: userId,
+                data: {
+                    enquiryRef: shortRef(id), linkId: String(id),
+                    advancePaise: result.quotes.find(entry => String(entry._id) === quoteId)?.advancePaise
+                }
             }, session);
         }
         return result;
