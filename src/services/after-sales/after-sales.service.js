@@ -176,7 +176,7 @@ async function restock(request, session) {
     const movements = [];
     for (const item of request.items) {
         const result = await Product.updateOne({ _id: item.product, stock: { $gte: 0, $lte: Number.MAX_SAFE_INTEGER - item.quantity } },
-            shelfStockUpdate({ $add: ['$stock', item.quantity] }), { session });
+            shelfStockUpdate({ $add: ['$stock', item.quantity] }), { session, updatePipeline: true });
         if (!result.matchedCount) continue;
         const after = await Product.findById(item.product).select('stock').session(session).lean();
         movements.push({ product: item.product, delta: item.quantity, stockAfter: after?.stock ?? null, reason: 'return_restock', refType: 'return', refId: String(request._id) });

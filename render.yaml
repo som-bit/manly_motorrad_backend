@@ -1,0 +1,87 @@
+# Render Blueprint for the Manly Motorrad API. Every secret and setting is
+# sync: false, so Render asks for it in the dashboard and no value lives here.
+services:
+  - type: web
+    name: manly-motorrad-api
+    runtime: node
+    region: singapore
+    plan: starter
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        sync: false
+      - key: PORT
+        sync: false
+      - key: TRUST_PROXY
+        sync: false
+      - key: ENABLE_SWAGGER
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: STOREFRONT_ORIGINS
+        sync: false
+      - key: MONGODB_URL
+        sync: false
+      - key: MONGODB_DB_NAME
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: CHECKOUT_SERVICEABLE_PINCODES
+        sync: false
+      - key: CHECKOUT_FLAT_SHIPPING_PAISE
+        sync: false
+      - key: CHECKOUT_PRICE_MODE
+        sync: false
+      - key: CHECKOUT_RESERVATION_MINUTES
+        sync: false
+      - key: AUTH_MAIL_MODE
+        sync: false
+      - key: PASSWORD_RESET_URL
+        sync: false
+      - key: AUTH_MAIL_ENCRYPTION_KEY
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: NOTIFY_EMAIL_MODE
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: NOTIFY_EMAIL_FROM
+        sync: false
+      - key: OWNER_ALERT_EMAIL
+        sync: false
+      - key: NOTIFY_WHATSAPP_MODE
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_WABA_ID
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_WEBHOOK_VERIFY_TOKEN
+        sync: false
+      - key: OWNER_ALERT_WHATSAPP
+        sync: false
+      - key: MANLY_DEBUG
+        sync: false
+      - key: MANLY_LOG_FORMAT
+        sync: false

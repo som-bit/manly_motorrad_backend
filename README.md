@@ -4,7 +4,7 @@ Express and Mongoose API for Manly Motorrad's carbon-fibre motorcycle parts. The
 
 ## Setup
 
-1. Node.js 22.23.4 or later (`node -v`).
+1. Node.js 22.23.4 or later (22.23.5 in production) (`node -v`).
 2. `npm ci`
 3. Create `.env` from `.env.example` and fill in your own values. Never commit `.env*` files.
 
@@ -70,6 +70,45 @@ The same outbox also sends WhatsApp messages through the Meta WhatsApp Cloud API
 | `none` | Sends nothing. |
 
 `GET/POST /api/webhooks/whatsapp` takes Meta's callbacks: the handshake, signed delivery statuses (delivered, read, failed) and STOP replies, which opt the customer out. Messages Meta can never deliver (template not approved, number not on WhatsApp, outside the 24 h window) are marked `skipped`, not retried. Production deploys must set `NOTIFY_WHATSAPP_MODE` to `cloud` or `none`.
+
+## Deploy (Render)
+
+`render.yaml` is a Render Blueprint: a web service in Singapore, built with `npm ci --omit=dev`, started with `npm start`, health-checked on `/healthz`. Node is pinned in `.node-version` (22.23.5). Every variable is `sync: false`, so Render asks for the values in its dashboard; none are stored in the repo. Auto-deploy is off: deploy by hand after checking staging.
+
+The API refuses to boot in production unless these are set (the error names only the missing keys): `MONGODB_URL`, `MONGODB_DB_NAME`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `TRUST_PROXY`, plus `STOREFRONT_ORIGINS` as exact HTTPS origins, and `NOTIFY_EMAIL_MODE` and `NOTIFY_WHATSAPP_MODE` set to something other than `local`.
+
+| Variable | Production value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `PORT` | Render sets it; leave unset or use `10000` |
+| `TRUST_PROXY` | `1` (Render sits behind one proxy; rate limits need the real client IP) |
+| `STOREFRONT_ORIGINS` | `https://<domain>,https://www.<domain>`, exact origins, no trailing slash. Used for CORS and the CSRF origin check. |
+| `CORS_ORIGIN` | Origin allowed to read the public catalogue, usually `https://<domain>` |
+| `MONGODB_URL`, `MONGODB_DB_NAME` | Atlas connection string and the production database name |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Live keys (`rzp_live_...`) |
+| `RAZORPAY_WEBHOOK_SECRET` | The secret you set on the live webhook (below) |
+| `CHECKOUT_SERVICEABLE_PINCODES`, `CHECKOUT_FLAT_SHIPPING_PAISE`, `CHECKOUT_PRICE_MODE`, `CHECKOUT_RESERVATION_MINUTES` | Checkout settings; see [docs/customer-features-api.md](docs/customer-features-api.md) |
+| `AUTH_MAIL_MODE`, `PASSWORD_RESET_URL`, `AUTH_MAIL_ENCRYPTION_KEY`, `SMTP_*` | Password-reset mail (see the SMTP example above); `PASSWORD_RESET_URL` is the storefront reset page |
+| `NOTIFY_EMAIL_MODE`, `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM`, `OWNER_ALERT_EMAIL` | Order and enquiry email; `resend` in production |
+| `NOTIFY_WHATSAPP_MODE`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `OWNER_ALERT_WHATSAPP` | WhatsApp; use `none` until Meta approves the templates |
+| `ENABLE_SWAGGER`, `MANLY_DEBUG`, `MANLY_LOG_FORMAT` | Ignored in production (Swagger and debug logs stay off); leave unset |
+
+### Razorpay live webhook
+
+In the Razorpay dashboard (live mode) add a webhook:
+
+- **URL:** `https://<api host>/api/webhooks/razorpay`
+- **Secret:** the value of `RAZORPAY_WEBHOOK_SECRET`
+- **Events:** `payment.captured`, `order.paid`, `payment.authorized`, `payment.failed`
+
+Other events are acknowledged and ignored. Replays are safe.
+
+### First deploy checklist
+
+1. **Drop the old refund index** once, per database (staging first): in `mongosh`, confirm `db.refunds.getIndexes().map(i => i.name)` includes `request_1_createdAt_1__id_1` (the app builds it on boot), then run `db.refunds.dropIndex('request_1')`. Details in [docs/cleanup-plan.md](docs/cleanup-plan.md).
+2. **Create the owner:** sign up the owner's account on the storefront, then from your own machine run `OWNER_MONGODB_URI=... OWNER_DB_NAME=... npm run owner:provision -- '<user-id>'` (see [docs/owner-provisioning.md](docs/owner-provisioning.md)). It never reads the app's `.env`.
+3. **Import the catalogue** if needed: `npm run catalog:import` (see [docs/development-guide.md](docs/development-guide.md)).
+4. Check `https://<api host>/healthz` returns `{"status":"ok"}`, then place a small live payment and refund it.
 
 ## Scripts
 

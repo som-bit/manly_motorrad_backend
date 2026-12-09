@@ -39,7 +39,7 @@ async function adjustRefunded(source, delta, session) {
     const result = await source.model.updateOne(
         { ...source.filter, $expr: { $and: [{ $lte: [{ $add: [current, delta] }, source.paidPaise] }, { $gte: [{ $add: [current, delta] }, 0] }] } },
         [{ $set: { refundedPaise: { $add: [current, delta] } } }],
-        { session }
+        { session, updatePipeline: true }
     );
     if (!result.modifiedCount) throw refundConflict('refund_exceeds_paid', 'Refunds cannot exceed the amount paid');
 }
