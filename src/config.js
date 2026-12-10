@@ -28,16 +28,32 @@ function deepFreeze(value) {
 
 const list = value => (value || '').split(',').map(entry => entry.trim()).filter(Boolean);
 
+// Outside production, a localhost storefront is also reachable as 127.0.0.1,
+// and browsers treat the two as different origins. Listed origins stay first:
+// links in emails and messages use the first one.
+const loopbackAlias = origin => {
+    try {
+        const url = new URL(origin);
+        if (url.hostname !== 'localhost') return [];
+        url.hostname = '127.0.0.1';
+        return [url.origin];
+    } catch {
+        return [];
+    }
+};
+const withLoopbackAliases = origins => [...new Set([...origins, ...origins.flatMap(loopbackAlias)])];
+
 export function parseConfig(env) {
     const raw = envSchema.parse(Object.fromEntries(keys.map(key => [key, env[key]])));
     const production = raw.NODE_ENV === 'production';
+    const origins = list(raw.STOREFRONT_ORIGINS);
     return deepFreeze({
         production,
         port: Number(raw.PORT || 8000),
         trustProxy: raw.TRUST_PROXY,
         swagger: !production && raw.ENABLE_SWAGGER === '1',
         corsOrigin: raw.CORS_ORIGIN,
-        storefrontOrigins: list(raw.STOREFRONT_ORIGINS),
+        storefrontOrigins: production ? origins : withLoopbackAliases(origins),
         mongo: { url: raw.MONGODB_URL, dbName: raw.MONGODB_DB_NAME?.trim() || undefined },
         log: { debug: !production && raw.MANLY_DEBUG === '1', pretty: !production && raw.MANLY_LOG_FORMAT !== 'json' },
         mail: {
