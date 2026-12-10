@@ -2,6 +2,9 @@ import mongoose, { Schema } from 'mongoose';
 
 export const storeDefaults = Object.freeze({ businessDisplayName: 'Manly Motorrad',
     supportEmail: null, whatsappNumber: null, instagram: null, youtube: null });
+// How listed prices are charged. Checkout stays closed until one is chosen.
+export const priceModes = Object.freeze(['final_inr']);
+export const maxFlatShippingPaise = 10_000_000;
 const schema = new Schema({
     _id: { type: String, default: 'store' },
     businessDisplayName: { type: String, required: true, maxlength: 200, default: storeDefaults.businessDisplayName },
@@ -28,6 +31,19 @@ const schema = new Schema({
             gstRatePercent: { type: Number, min: 0, max: 28, default: null },
             prefix: { type: String, match: /^[A-Z0-9]{1,8}$/, default: 'MM' },
             terms: { type: String, trim: true, maxlength: 1000, default: null }
+        }, { _id: false }),
+        default: () => ({})
+    },
+    // Checkout shipping. A null field falls back to its CHECKOUT_* variable.
+    shipping: {
+        type: new Schema({
+            priceMode: { type: String, enum: [...priceModes, null], default: null },
+            flatShippingPaise: {
+                type: Number, min: 0, max: maxFlatShippingPaise, default: null,
+                validate: value => value === null || Number.isSafeInteger(value)
+            },
+            // ALL_INDIA, or PIN codes joined with commas.
+            serviceablePincodes: { type: String, match: /^(ALL_INDIA|[1-9][0-9]{5}(,[1-9][0-9]{5})*)$/, default: null }
         }, { _id: false }),
         default: () => ({})
     }

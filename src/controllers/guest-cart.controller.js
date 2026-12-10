@@ -71,5 +71,6 @@ export const quoteGuestCart = asyncHandler(async (req, res) => {
 
 export const checkServiceability = asyncHandler(async (req, res) => {
     const { pincode } = queryKeys(req.query, ['pincode']);
-    return ok(res, { pincode: pincodeInput(pincode), ...serviceability(pincode) });
+    const checked = pincodeInput(pincode);
+    return ok(res, { pincode: checked, ...await serviceability(checked) });
 });

@@ -1,6 +1,7 @@
 import { StoreSettings, storeDefaults } from '../../models/store-settings.model.js';
 import { recordAudit } from './audit.service.js';
 import { defaultLowStockThreshold } from './inventory.service.js';
+import { shippingSettingsView } from '../shipping/shipping.service.js';
 
 // Public settings (/api/store-settings): business name and contact links.
 export const publicSettingFields = Object.freeze(Object.keys(storeDefaults));
@@ -33,7 +34,7 @@ const invoiceDefaults = Object.freeze({
 });
 const defaultReturnWindowDays = 7;
 const ownerSettingDefaults = Object.freeze({
-    lowStockThreshold: defaultLowStockThreshold, returnWindowDays: defaultReturnWindowDays, invoice: invoiceDefaults
+    lowStockThreshold: defaultLowStockThreshold, returnWindowDays: defaultReturnWindowDays, invoice: invoiceDefaults, shipping: null
 });
 const ownerFields = Object.keys(ownerSettingDefaults);
 
@@ -42,7 +43,8 @@ function ownerView(settings) {
     return {
         lowStockThreshold: settings?.lowStockThreshold ?? defaultLowStockThreshold,
         returnWindowDays: settings?.returnWindowDays ?? defaultReturnWindowDays,
-        invoice: Object.fromEntries(Object.entries(invoiceDefaults).map(([key, value]) => [key, invoice[key] ?? value]))
+        invoice: Object.fromEntries(Object.entries(invoiceDefaults).map(([key, value]) => [key, invoice[key] ?? value])),
+        shipping: shippingSettingsView(settings?.shipping)
     };
 }
 
@@ -50,7 +52,7 @@ export async function getOwnerSettings() {
     return ownerView(await StoreSettings.findById('store').select(ownerFields.join(' ')).lean());
 }
 
-// updates uses dotted paths for invoice fields, e.g. { 'invoice.gstin': ... }.
+// updates uses dotted paths for nested fields, e.g. { 'invoice.gstin': ... }.
 export async function updateOwnerSettings(actor, updates) {
     const settings = await upsertSettings(updates, { returnDocument: 'after', runValidators: true, lean: true });
     await recordAudit(actor, 'settings.updated', { type: 'settings', id: 'store' }, { fieldCount: Object.keys(updates).length });
