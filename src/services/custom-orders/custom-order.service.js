@@ -115,7 +115,7 @@ export async function addCustomOrderNote(actor, id, text) {
     const note = { text, createdAt: new Date() };
     const saved = await withCustomer(CustomOrder.findOneAndUpdate(
         { _id: id, [`ownerNotes.${maxCustomOrderNotes - 1}`]: { $exists: false } },
-        { $push: { ownerNotes: note } }, { new: true, runValidators: true }), true);
+        { $push: { ownerNotes: note } }, { returnDocument: 'after', runValidators: true }), true);
     if (!saved) {
         await requireCustomOrder(id);
         throw customOrderConflict('too_many_notes', `A custom order holds at most ${maxCustomOrderNotes} notes`);

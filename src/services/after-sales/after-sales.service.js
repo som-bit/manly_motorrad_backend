@@ -198,7 +198,7 @@ async function approveCancellation(actor, request, note) {
         const order = await Order.findOneAndUpdate({
             ...checkoutOrderFilter, _id: request.order, status: 'paid', canceledAfterPaymentAt: null,
             'fulfillment.status': { $nin: ['shipped', 'delivered'] }
-        }, { $set: { canceledAfterPaymentAt: new Date() } }, { new: true, session }).select('totalPaise refundedPaise').lean();
+        }, { $set: { canceledAfterPaymentAt: new Date() } }, { returnDocument: 'after', session }).select('totalPaise refundedPaise').lean();
         if (!order) throw afterSalesConflict('order_shipped', 'The order shipped or changed; it can no longer be canceled');
         await restock(request, session);
         const amountPaise = order.totalPaise - (order.refundedPaise ?? 0);

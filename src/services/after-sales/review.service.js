@@ -87,7 +87,7 @@ export async function saveReview(slug, user, { rating, comment }) {
         $set: { rating, comment: comment?.trim() || null, verifiedPurchase: await purchased(user._id, product._id) },
         $unset: { deletedByAuthorAt: 1 }
     };
-    const options = { new: true, runValidators: true };
+    const options = { returnDocument: 'after', runValidators: true };
     let review;
     try {
         review = await Review.findOneAndUpdate(filter, update, { ...options, upsert: true }).lean();
@@ -161,7 +161,7 @@ export async function moderateReview(actor, id, changes) {
     const set = {};
     if (changes.reply !== undefined) set.ownerReply = changes.reply === null ? null : { text: changes.reply, repliedAt: new Date() };
     const review = changes.status === undefined
-        ? await Review.findOneAndUpdate({ _id: id }, { $set: set }, { new: true, runValidators: true }).lean()
+        ? await Review.findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: 'after', runValidators: true }).lean()
         : await reviewLifecycle.transition({ _id: id }, changes.status, { anyFrom: true, set });
     if (!review) {
         if (!await Review.exists({ _id: id })) throw new ApiError(404, 'Review not found');

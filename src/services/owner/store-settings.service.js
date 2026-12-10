@@ -23,7 +23,7 @@ export async function getPublicSettings() {
 
 // updates: validated public fields.
 export async function updatePublicSettings(updates) {
-    return publicView(await upsertSettings(updates, { new: true, runValidators: true }));
+    return publicView(await upsertSettings(updates, { returnDocument: 'after', runValidators: true }));
 }
 
 // Owner-only settings. Public settings stay on /api/store-settings.
@@ -52,7 +52,7 @@ export async function getOwnerSettings() {
 
 // updates uses dotted paths for invoice fields, e.g. { 'invoice.gstin': ... }.
 export async function updateOwnerSettings(actor, updates) {
-    const settings = await upsertSettings(updates, { new: true, runValidators: true, lean: true });
+    const settings = await upsertSettings(updates, { returnDocument: 'after', runValidators: true, lean: true });
     await recordAudit(actor, 'settings.updated', { type: 'settings', id: 'store' }, { fieldCount: Object.keys(updates).length });
     return ownerView(settings);
 }

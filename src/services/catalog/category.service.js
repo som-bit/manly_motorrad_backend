@@ -9,7 +9,7 @@ import { recordAudit } from '../owner/audit.service.js';
 export async function findOrCreateCategory(name) {
     try {
         return await Categories.findOneAndUpdate({ name },
-            { $setOnInsert: { name } }, { upsert: true, new: true, runValidators: true });
+            { $setOnInsert: { name } }, { upsert: true, returnDocument: 'after', runValidators: true });
     } catch (error) {
         if (error.code !== 11000) throw error;
         const category = await Categories.findOne({ name });
@@ -106,7 +106,7 @@ export async function updateCategory(actor, id, changes) {
     }
     let saved;
     try {
-        saved = await Categories.findByIdAndUpdate(id, { $set: set }, { new: true, runValidators: true }).lean();
+        saved = await Categories.findByIdAndUpdate(id, { $set: set }, { returnDocument: 'after', runValidators: true }).lean();
     } catch (error) {
         if (error.code === 11000) throw conflict('category_exists', 'A category with that name already exists');
         throw error;

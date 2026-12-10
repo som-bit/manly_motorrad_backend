@@ -36,10 +36,10 @@ export function rateLimit(scope, max, windowMs) {
         const update = { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((bucket + 1) * windowMs) } };
         let entry;
         try {
-            entry = await AuthRateLimit.findOneAndUpdate({ _id }, update, { upsert: true, new: true });
+            entry = await AuthRateLimit.findOneAndUpdate({ _id }, update, { upsert: true, returnDocument: 'after' });
         } catch (error) {
             if (error.code !== 11000) throw error;
-            entry = await AuthRateLimit.findOneAndUpdate({ _id }, { $inc: { count: 1 } }, { new: true });
+            entry = await AuthRateLimit.findOneAndUpdate({ _id }, { $inc: { count: 1 } }, { returnDocument: 'after' });
         }
         if (entry.count > max) {
             res.set('Retry-After', String(Math.ceil(((bucket + 1) * windowMs - Date.now()) / 1000)));

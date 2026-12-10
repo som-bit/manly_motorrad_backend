@@ -37,7 +37,7 @@ export async function linkProviderOrder(order, remote) {
     }, {
         $set: { creationState: 'linked', 'payment.razorpayOrderId': remote.id },
         $unset: { reconciliationRequiredAt: '' }, $inc: { paymentRevision: 1 }
-    }, { ...durable, new: true }).lean();
+    }, { ...durable, returnDocument: 'after' }).lean();
     const current = saved ?? await orderById(order._id);
     if (current?.payment?.razorpayOrderId !== remote.id) throw paymentUnavailable();
     return current;
@@ -79,7 +79,7 @@ export async function resumeCheckout(order, gateway) {
             reservationState: 'reserved', expiresAt: { $gt: now }
         }, {
             $set: { creationState: 'creating', creationStartedAt: now }, $inc: { paymentRevision: 1 }
-        }, { ...durable, new: true }).lean();
+        }, { ...durable, returnDocument: 'after' }).lean();
         if (claimed) {
             reused = false;
             const receipt = String(order._id);

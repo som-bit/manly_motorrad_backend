@@ -76,7 +76,7 @@ export async function sweepExpiredReservations() {
     for (let count = 0; count < batchSize; count++) {
         const order = await Order.findOneAndUpdate(eligible, {
             $set: { nextSweepAt: new Date(Date.now() + sweepLeaseMs) }
-        }, { new: true, sort: { nextSweepAt: 1, _id: 1 } }).lean();
+        }, { returnDocument: 'after', sort: { nextSweepAt: 1, _id: 1 } }).lean();
         if (!order) break;
         result.attempted++;
         try {

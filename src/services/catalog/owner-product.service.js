@@ -311,7 +311,7 @@ export async function updateProduct(actor, id, input, expected) {
     try {
         saved = await Product.findOneAndUpdate({ _id: id, updatedAt: current.updatedAt, ...notArchived },
             { $set: set, ...(Object.keys(unset).length && { $unset: unset }) },
-            { new: true, runValidators: true }).populate('publicCatalog.category', 'name').lean();
+            { returnDocument: 'after', runValidators: true }).populate('publicCatalog.category', 'name').lean();
     } catch (error) {
         if (error.code === 11000) throw productConflict('sku', 'sku_taken', 'Another product already uses this SKU');
         throw error;
@@ -362,7 +362,7 @@ export async function setPublication(actor, id, state) {
             throw productConflict('state', 'not_publishable', 'This product needs a slug and a public name before it can be published');
         }
         const saved = await Product.findOneAndUpdate({ _id: id, publicationState: current.publicationState ?? { $exists: false } },
-            { $set: { publicationState: state } }, { new: true }).populate('publicCatalog.category', 'name').lean();
+            { $set: { publicationState: state } }, { returnDocument: 'after' }).populate('publicCatalog.category', 'name').lean();
         if (saved) {
             log('debug', 'owner.product_publication_set', { state });
             await recordAudit(actor, 'product.publication_set', { type: 'product', id }, { state });
@@ -379,7 +379,7 @@ export async function setPrice(actor, id, amount, expectedAmount) {
     // Orders keep the unit price captured at reservation; only new quotes change.
     const saved = await Product.findOneAndUpdate({ _id: id, ...notArchived, ...priceFilter },
         { $set: { price: amount, 'publicCatalog.price': { amount, currency: 'INR' } } },
-        { new: true, runValidators: true }).select(stockProductFields).lean();
+        { returnDocument: 'after', runValidators: true }).select(stockProductFields).lean();
     if (!saved) {
         const current = await requireProduct(id);
         if (current.publicationState === 'archived') throw archivedConflict();
@@ -394,7 +394,7 @@ export async function setPrice(actor, id, amount, expectedAmount) {
 // product leaves the catalogue, carts and checkout immediately.
 // Returns the archived product, or null when it does not exist. Repeating it is harmless.
 export async function archiveProduct(id, actor = null) {
-    const saved = await Product.findOneAndUpdate({ _id: id }, { $set: { publicationState: 'archived' } }, { new: true })
+    const saved = await Product.findOneAndUpdate({ _id: id }, { $set: { publicationState: 'archived' } }, { returnDocument: 'after' })
         .populate('publicCatalog.category', 'name').lean();
     if (saved) {
         log('debug', 'owner.product_archived');

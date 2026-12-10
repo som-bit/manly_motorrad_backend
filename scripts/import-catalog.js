@@ -79,7 +79,7 @@ export async function importCatalog(manifest) {
         const name = part.category.trim();
         if (!categories.has(name)) {
             const category = await Categories.findOneAndUpdate({ name }, { $setOnInsert: { name } },
-                { new: true, upsert: true, runValidators: true });
+                { returnDocument: 'after', upsert: true, runValidators: true });
             categories.set(name, category._id);
         }
         await makeProduct(part, categories.get(name)).save();

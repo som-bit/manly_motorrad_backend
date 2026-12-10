@@ -30,7 +30,7 @@ export async function verifyLogin(loginField, password) {
 
 // updates: validated profile fields.
 export async function updateProfile(userId, updates) {
-    const user = await User.findByIdAndUpdate(userId, { $set: updates }, { new: true, runValidators: true });
+    const user = await User.findByIdAndUpdate(userId, { $set: updates }, { returnDocument: 'after', runValidators: true });
     if (!user) throw new ApiError(401, 'Authentication required');
     return user;
 }

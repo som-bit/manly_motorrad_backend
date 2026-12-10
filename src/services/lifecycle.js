@@ -62,7 +62,7 @@ export function defineLifecycle({
         let query = model.findOneAndUpdate(
             { ...match(doc, to, ctx), _id: doc._id, [field]: state },
             update(doc, to, ctx),
-            { ...optionsFor(doc, to, ctx), new: true, session: ctx.session }
+            { ...optionsFor(doc, to, ctx), returnDocument: 'after', session: ctx.session }
         );
         if (select) query = query.select(select);
         const saved = await (ctx.read ?? read)(query);
