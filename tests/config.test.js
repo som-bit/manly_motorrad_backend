@@ -33,10 +33,21 @@ test('parseConfig derives typed, frozen settings and ignores unknown keys', () =
     assert.deepEqual(settings.storefrontOrigins, ['https://a.example', 'https://b.example']);
     assert.equal(settings.mongo.dbName, 'shop');
     assert.equal(settings.swagger, false, 'Swagger is never on in production');
-    assert.deepEqual(settings.log, { debug: false, pretty: false });
+    assert.deepEqual(settings.log, { level: 'debug', levelValid: true, pretty: false }, 'MANLY_DEBUG=1 is an alias for LOG_LEVEL=debug, even in production');
     assert.equal('UNRELATED' in settings, false);
     assert.ok(Object.isFrozen(settings) && Object.isFrozen(settings.mail.smtp));
     assert.throws(() => { settings.checkout.priceMode = 'x'; }, TypeError);
+});
+
+test('LOG_LEVEL picks the level; defaults are info in production, warn under test, debug locally', () => {
+    const level = env => parseConfig(env).log.level;
+    assert.equal(level({ NODE_ENV: 'production' }), 'info');
+    assert.equal(level({ NODE_ENV: 'test' }), 'warn');
+    assert.equal(level({}), 'debug');
+    assert.equal(level({ NODE_ENV: 'production', LOG_LEVEL: ' WARN ' }), 'warn');
+    assert.equal(level({ NODE_ENV: 'production', LOG_LEVEL: 'debug', MANLY_DEBUG: '' }), 'debug');
+    assert.equal(level({ LOG_LEVEL: 'error', MANLY_DEBUG: '1' }), 'error', 'LOG_LEVEL wins over the alias');
+    assert.equal(parseConfig({ LOG_LEVEL: 'loud' }).log.levelValid, false);
 });
 
 test('parseConfig defaults the port and keeps feature values raw', () => {

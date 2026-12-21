@@ -95,7 +95,7 @@ export async function resumeCheckout(order, gateway) {
     if (order.creationState === 'creating') order = await recoverProviderOrder(order, gateway);
     if (order.status !== 'pending_payment' || order.expiresAt <= new Date()) return { order, razorpay: null };
     if (order.creationState !== 'linked' || !order.payment.razorpayOrderId) throw paymentUnavailable();
-    log('debug', 'checkout.razorpay_order_ready', { reused, durationMs: Math.round(performance.now() - started) });
+    log('debug', 'checkout.razorpay_order_ready', { reused, duration: Math.round(performance.now() - started) });
     return {
         order,
         razorpay: {

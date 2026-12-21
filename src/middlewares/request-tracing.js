@@ -20,7 +20,7 @@ export function traceRequest(req, res, next) {
             method: req.method,
             route: template,
             status,
-            durationMs: Math.round(performance.now() - started),
+            duration: Math.round(performance.now() - started),
         });
     }
 

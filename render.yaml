@@ -85,6 +85,8 @@ services:
         sync: false
       - key: OWNER_ALERT_WHATSAPP
         sync: false
+      - key: LOG_LEVEL
+        sync: false
       - key: MANLY_DEBUG
         sync: false
       - key: MANLY_LOG_FORMAT

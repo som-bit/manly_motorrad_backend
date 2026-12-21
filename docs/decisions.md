@@ -263,3 +263,25 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     **warranty** requests and pre-shipment **cancellations** still work, and the owner setting `returnWindowDays`
     (default 7) now only bounds exchanges. Frontend: remove the return form, the eligibility check and the returns
     list; show the no-returns policy instead.
+
+## Launch ready (chore/launch-ready)
+
+49. **Part A found little to do.** Layers, lifecycles, providers and the single `process.env` reader already existed
+    (`docs/architecture.md`). This branch removed six exports used only in their own file and `knip.json` (knip is not
+    installed, so the config did nothing), moved `whatsapp-errors.js` out of `providers/` (it is a pure table used by the
+    provider and the webhook service), and added four dependency-cruiser rules, all errors: `providers-only-via-container`
+    (only `src/container.js` imports a provider file), `providers-no-http`, `utils-stay-pure` (no services, controllers,
+    routes or middlewares; reading a model enum stays allowed because projections are shaped by it) and
+    `middlewares-no-handlers`. Not split: `owner-product.service.js` (405 lines, one cohesive domain; splitting it
+    would only scatter helpers it shares). Middlewares reading models stays the documented exception.
+50. **One error envelope.** `errorBody(message, errors)` in `src/utils/api_error.js` builds `{ success:false, message,
+    errors }`; the global handler and the request-timeout middleware use it. Wire format unchanged.
+51. **LOG_LEVEL replaces the debug switch; MANLY_DEBUG=1 stays as an alias for `debug`.** Default: `info` in
+    production, `warn` under `NODE_ENV=test` (quiet test output), `debug` otherwise. AGENTS.md says to suppress debug
+    records in production; the owner's launch brief overrides that: debug can now be switched on temporarily in
+    production with `LOG_LEVEL=debug` (and off again), and is off by default there. An unknown `LOG_LEVEL` stops the
+    boot. Records are `{ timestamp, service, level, event, requestId, ... }`; request lines add `method, route, status,
+    duration` (milliseconds). Renamed from `time` and `durationMs`: nothing in the repo or the tests read the old names;
+    anything that parses production logs outside the repo must follow. Production stays single-line JSON, local stays
+    the readable format. `tests/log-hygiene.test.js` scans every log line of a sign-up/login/recovery/address/checkout
+    flow for emails, phones, PIN codes, street text and Razorpay ids.

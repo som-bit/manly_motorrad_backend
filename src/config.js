@@ -9,7 +9,7 @@ const envSchema = z.object({
     NODE_ENV: text, PORT: text, TRUST_PROXY: text, ENABLE_SWAGGER: text,
     CORS_ORIGIN: text, STOREFRONT_ORIGINS: text,
     MONGODB_URL: text, MONGODB_DB_NAME: text,
-    MANLY_DEBUG: text, MANLY_LOG_FORMAT: text,
+    LOG_LEVEL: text, MANLY_DEBUG: text, MANLY_LOG_FORMAT: text,
     AUTH_MAIL_MODE: text, PASSWORD_RESET_URL: text, AUTH_MAIL_ENCRYPTION_KEY: text,
     NOTIFY_EMAIL_MODE: text, RESEND_API_KEY: text, NOTIFY_EMAIL_FROM: text, OWNER_ALERT_EMAIL: text,
     NOTIFY_WHATSAPP_MODE: text, WHATSAPP_TOKEN: text, WHATSAPP_PHONE_NUMBER_ID: text, WHATSAPP_WABA_ID: text,
@@ -43,6 +43,18 @@ const loopbackAlias = origin => {
 };
 const withLoopbackAliases = origins => [...new Set([...origins, ...origins.flatMap(loopbackAlias)])];
 
+export const logLevels = ['debug', 'info', 'warn', 'error'];
+
+// LOG_LEVEL wins; MANLY_DEBUG=1 is the older alias for debug. Without either:
+// info in production, warn under tests (quiet output), debug everywhere else.
+function logLevel(raw, production) {
+    const wanted = raw.LOG_LEVEL?.trim().toLowerCase();
+    if (logLevels.includes(wanted)) return wanted;
+    if (raw.MANLY_DEBUG === '1') return 'debug';
+    if (production) return 'info';
+    return raw.NODE_ENV === 'test' ? 'warn' : 'debug';
+}
+
 export function parseConfig(env) {
     const raw = envSchema.parse(Object.fromEntries(keys.map(key => [key, env[key]])));
     const production = raw.NODE_ENV === 'production';
@@ -60,7 +72,7 @@ export function parseConfig(env) {
         catalogueOrigins,
         storefrontOrigins: production ? origins : withLoopbackAliases(origins),
         mongo: { url: raw.MONGODB_URL, dbName: raw.MONGODB_DB_NAME?.trim() || undefined },
-        log: { debug: !production && raw.MANLY_DEBUG === '1', pretty: !production && raw.MANLY_LOG_FORMAT !== 'json' },
+        log: { level: logLevel(raw, production), levelValid: !raw.LOG_LEVEL?.trim() || logLevels.includes(raw.LOG_LEVEL.trim().toLowerCase()), pretty: !production && raw.MANLY_LOG_FORMAT !== 'json' },
         mail: {
             mode: raw.AUTH_MAIL_MODE, passwordResetUrl: raw.PASSWORD_RESET_URL, encryptionKey: raw.AUTH_MAIL_ENCRYPTION_KEY,
             smtp: {
@@ -152,6 +164,7 @@ export function startupConfig() {
     const settings = config();
     const result = startupSchema.safeParse(settings);
     if (!result.success) throw new Error(result.error.issues[0].message);
+    if (!settings.log.levelValid) throw new Error('LOG_LEVEL must be debug, info, warn or error');
     const problem = notifyProblem(settings) ?? whatsappProblem(settings) ?? productionProblem(settings);
     if (problem) throw new Error(problem);
     return settings;
