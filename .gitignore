@@ -137,3 +137,6 @@ generated_images/
 
 # Local notification outbox (NOTIFY_EMAIL_MODE=local)
 tmp/
+
+# Database exports (contain customer data)
+backups/
