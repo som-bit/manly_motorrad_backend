@@ -76,6 +76,9 @@ web_modules/
 .env.local
 .env.*.local
 .env.*.local.save
+# Any other env file (.env.staging, .env.atlas.local...) stays local; the template is tracked
+.env.*
+!.env.example
 /env
 
 # parcel-bundler cache (https://parceljs.org/)

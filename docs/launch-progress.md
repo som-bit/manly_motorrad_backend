@@ -71,3 +71,12 @@ Nothing is pushed. `npm test` (391), `npm run arch` and `npm run lint` pass.
 - **Owner coupons:** list (with `usedCount`), create, update, activate/deactivate (`active`), and new delete-if-never-used; decision 34.
 - **Frontend:** build the return form (multipart) and the eligibility check; show `returnShippingPaidBy` and request status.
 
+---
+
+# Pre-launch hygiene (`feat/go-live-backend`, PR #7)
+
+- **npm audit:** 0 vulnerabilities (all severities). The old node-tar alert is gone; nothing to install.
+- **Secrets scan:** gitleaks over 126 commits reports 6 generic-api-key hits, all false positives (test fixture passwords built from parts, a UUID `attemptKey` in the OpenAPI example, a model slug). No real secret found.
+- **Ignore rules:** `.env*` is now ignored except `.env.example`; only `.env.example` is tracked. `public/temp/Screenshot (2).png` is tracked by mistake (see below).
+- **`.env.example`:** could not be edited here (blocked by the deny rule). A complete template with all 38 config variables plus `OWNER_MONGODB_URI` and `OWNER_DB_NAME` is ready to copy over it.
+
