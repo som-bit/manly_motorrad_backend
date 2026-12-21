@@ -60,3 +60,14 @@ Nothing is pushed. All six items are finished; `npm test` (369), `npm run arch` 
 7. **Meta/WhatsApp steps** from the section above still apply.
 8. **Review and push:** push `feat/go-live-backend` and open the PR yourself. I also did not read `.env.example` (blocked by the new deny rule), so please check it lists every variable in `src/config.js` (`render.yaml` is test-checked; `.env.example` is not).
 9. **Frontend:** show the payment-check flag and the dashboard `needsAttention` count. There is no owner action to clear a flag by hand (decision 30); say if you want one.
+
+---
+
+# Returns and coupons (`feat/go-live-backend`)
+
+Nothing is pushed. `npm test` (391), `npm run arch` and `npm run lint` pass.
+
+- **Customer returns:** eligibility, create (photos, packaging acknowledgement, shop-paid shipping), list and detail; shown in the owner after-sales queue; decisions 31-33.
+- **Owner coupons:** list (with `usedCount`), create, update, activate/deactivate (`active`), and new delete-if-never-used; decision 34.
+- **Frontend:** build the return form (multipart) and the eligibility check; show `returnShippingPaidBy` and request status.
+

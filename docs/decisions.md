@@ -143,3 +143,22 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     counts them. Not built (not asked): an owner action to clear a payment-check flag by hand.
     Flags clear when the payment reconciles, so a flag the owner has already checked against
     Razorpay stays until the system settles it.
+
+31. **Customer returns reuse after-sales.** Returns are `AfterSalesRequest` rows of kind `return`, so they
+    appear in the existing owner queue (`/api/owner/after-sales?kind=return`), use the same state machine,
+    refunds and `after_sales.requested` email/WhatsApp hook. New endpoints: `return-eligibility`,
+    `POST .../returns`, `GET /me/returns[/:id]`. The older generic `POST .../after-sales` with
+    `kind: return` stays (no contract break) and keeps its looser rules (photos optional, 4 MiB).
+32. **Return rules.** The window is the owner's `returnWindowDays` setting, which defaults to 7; the delivered
+    date is the fulfillment `delivered` timestamp and no date means not eligible. Photos are required (1 to
+    5, 5 MB, decoded by content), `packagingAcknowledged` must be true, and `returnShippingPaidBy` is stored
+    as `shop`. Custom orders answer 409 `custom_order_not_returnable`. Reason `damaged_in_transit` was added
+    to the shared reason enum (additive).
+33. **One open return per order, not per item.** The existing unique index allows one open request per order,
+    which is stricter than one per item and covers it; one request can carry several items. Units in an open or
+    completed return cannot be returned again (`already_returned`); rejected and withdrawn ones free their units.
+34. **Coupon field names stay as built** (`kind: percent|fixed`, `maxDiscountPaise`, `minSubtotalPaise`,
+    `usageLimit`, `usedCount`) rather than renamed to `type/flat/maxDiscount/minOrderValue`, because the
+    storefront and OpenAPI already use them. `DELETE /api/owner/coupons/:id` works only when `usedCount` is 0 and
+    no order, even a canceled one, cites the code; otherwise 409 `coupon_used` and the owner deactivates it.
+
