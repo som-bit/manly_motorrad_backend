@@ -12,6 +12,8 @@ import ownerDashboardRoutes from './routes/owner-dashboard.routes.js';
 import guestCartRoutes, { checkoutRoutes } from './routes/guest-cart.routes.js';
 import razorpayWebhookRoutes from './routes/razorpay-webhook.routes.js';
 import whatsappWebhookRoutes from './routes/whatsapp-webhook.routes.js';
+import healthRoutes from './routes/health.routes.js';
+import { requestTimeout } from './middlewares/request-timeout.js';
 import { apiGate } from './middlewares/api-gate.js';
 import { traceRequest, routePrefix } from './middlewares/request-tracing.js';
 import { ApiError } from './utils/api_error.js';
@@ -36,6 +38,8 @@ if (recoveryMailer) app.locals.recoveryMailer = recoveryMailer;
 if (config().trustProxy) app.set('trust proxy', config().trustProxy);
 
 app.use(traceRequest);
+// A request that has not begun answering in 30 s gets a clean 503 instead of a proxy 502.
+app.use(requestTimeout(30_000));
 app.use((req, res, next) => {
     res.set({
         'X-Content-Type-Options': 'nosniff',
@@ -51,11 +55,9 @@ app.use((req, res, next) => {
 app.use(cors((req, callback) => {
     // Preserve the Milestone 1 public catalogue CORS contract independently of auth.
     const isCatalogue = /^\/api\/catalog\/products(?:\/|$)/.test(req.path);
+    const allowList = allowed => (origin, done) => done(null, !!origin && allowed.includes(origin));
     callback(null, {
-        origin: isCatalogue ? config().corsOrigin : (origin, done) => {
-            const allowed = config().storefrontOrigins;
-            done(null, !!origin && allowed.includes(origin));
-        },
+        origin: isCatalogue ? (config().catalogueOrigins ? allowList(config().catalogueOrigins) : '*') : allowList(config().storefrontOrigins),
         credentials: true,
         exposedHeaders: ['X-Request-Id']
     });
@@ -88,6 +90,7 @@ app.get('/readyz', async (req, res) => {
 });
 if (apiDocs) mountApi('/api/docs', apiDocs);
 mountApi('/api/owner', ownerDashboardRoutes);
+mountApi('/api/health', healthRoutes);
 mountApi('/api/store-settings', storeSettingsRoutes);
 mountApi('/api/site-content', siteContentRoutes);
 mountApi('/api/users', userRoutes);

@@ -216,3 +216,25 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     see the frontend's hero, announcement or about wording, and did not invent any: those are null, which the
     storefront should treat as "keep my own copy" until the owner saves. A stored null is an explicit clear and
     does not fall back to the default. Social links default to null for the same reason.
+43. **Razorpay live mode is a key swap.** The provider used to accept `rzp_test_` keys only, so going live needed a
+    code change. It now accepts `rzp_live_` keys when `NODE_ENV=production` and still only `rzp_test_` elsewhere, so a
+    live key on a laptop or in a test run cannot take real money. Nothing else in the payment code depends on the key
+    mode: signatures use the key and webhook secrets you set. Staging that runs as production can keep test keys.
+44. **Public catalogue CORS never falls back to `*` in production.** An unset `CORS_ORIGIN` used to leave the `cors`
+    package's default (`*`). `CORS_ORIGIN` is now a comma list; unset in production it means `STOREFRONT_ORIGINS`;
+    only an unconfigured development setup is open. Every other `/api` path was already an exact allowlist.
+    Behaviour change: the catalogue now answers with `Access-Control-Allow-Origin` only to a listed origin, where a
+    single configured value used to be sent to everyone.
+45. **Health, shutdown and timeouts.** `/api/health` (public, plain JSON, 5 s cache, 200 or 503, no error text) sits beside
+    `/healthz` (process only, used by Render so a database blip does not restart the service) and `/readyz`. Shutdown
+    now drains requests before stopping workers and closing MongoDB, never hangs on keep-alive sockets, and force-exits
+    1 after 25 s; repeat signals are ignored. Node's keep-alive is 65 s (above the 60 s proxy) and a request that has
+    not begun answering in 30 s gets a JSON 503. The 30 s is fixed in code, not an env var, so `render.yaml` and
+    `.env.example` need no new keys.
+46. **Rate limits audited.** Login, register, password flows, checkout quote and payment, order payment steps, returns,
+    after-sales, enquiries, review writes, uploads and the CSV export were already limited. Added one shared
+    `customer-write` budget (120 a minute) for the customer writes that had none: addresses, wishlist, cart, profile,
+    withdrawals, quote accept and decline, review delete.
+47. **Dependency audit:** `npm audit` reports 0 vulnerabilities, so nothing needs approval. Patch updates are available
+    (mongoose 9.13.6, razorpay 2.9.9, sharp 0.35.6, nodemailer 10.6.10, cors 2.8.6, dotenv 16.6.1); none is
+    security-related and none was installed.

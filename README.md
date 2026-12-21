@@ -83,7 +83,7 @@ The API refuses to boot in production unless these are set (the error names only
 | `PORT` | Render sets it; leave unset or use `10000` |
 | `TRUST_PROXY` | `1` (Render sits behind one proxy; rate limits need the real client IP) |
 | `STOREFRONT_ORIGINS` | `https://<domain>,https://www.<domain>`, exact origins, no trailing slash. Used for CORS and the CSRF origin check. |
-| `CORS_ORIGIN` | Origin allowed to read the public catalogue, usually `https://<domain>` |
+| `CORS_ORIGIN` | Optional. Comma-separated origins allowed to read the public catalogue from a browser. Unset in production means the `STOREFRONT_ORIGINS` list; the API never answers `*` in production. |
 | `MONGODB_URL`, `MONGODB_DB_NAME` | Atlas connection string and the production database name |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Live keys (`rzp_live_...`) |
 | `RAZORPAY_WEBHOOK_SECRET` | The secret you set on the live webhook (below) |
@@ -92,6 +92,31 @@ The API refuses to boot in production unless these are set (the error names only
 | `NOTIFY_EMAIL_MODE`, `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM`, `OWNER_ALERT_EMAIL` | Order and enquiry email; `resend` in production |
 | `NOTIFY_WHATSAPP_MODE`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `OWNER_ALERT_WHATSAPP` | WhatsApp; use `none` until Meta approves the templates |
 | `ENABLE_SWAGGER`, `MANLY_DEBUG`, `MANLY_LOG_FORMAT` | Ignored in production (Swagger and debug logs stay off); leave unset |
+
+### Going live with Razorpay (a key swap, no code change)
+
+Test and live differ only in the values you set on the host:
+
+1. In Razorpay, switch the dashboard to **Live mode**, complete activation, and generate live API keys.
+2. Set `RAZORPAY_KEY_ID` (`rzp_live_...`) and `RAZORPAY_KEY_SECRET` from those keys.
+3. Create the live webhook (below) and set `RAZORPAY_WEBHOOK_SECRET` to its secret. Test and live webhooks have different secrets.
+4. Redeploy, then place a small real payment and refund it.
+
+The API accepts `rzp_live_` keys **only when `NODE_ENV=production`**; `rzp_test_` keys work everywhere. A live key on a developer machine or in a test run answers `503` on payment routes, so real money cannot move by accident. Staging that runs with `NODE_ENV=production` should keep `rzp_test_` keys. Rolling back is the same swap in reverse. Orders and refunds already created in test mode do not exist in live mode, so do not point a database that holds test payments at live keys: clean staging first (`scripts/cleanup-test-data.js`) or use a fresh database.
+
+### Health checks
+
+| Path | What it answers | Use |
+| --- | --- | --- |
+| `/healthz` | `200 {"status":"ok"}` while the process runs. No database. | Render health check (`render.yaml`) |
+| `/readyz` | `200` or `503` after a MongoDB ping. | Readiness probe |
+| `/api/health` | `{"status","database","uptimeSeconds"}`, `200` with the database up, `503` with it down. Cached 5 s, no error text. | Uptime monitor, dashboards |
+
+### Shutdown, timeouts and limits
+
+- **Graceful shutdown:** on `SIGTERM` or `SIGINT` the API stops accepting connections, lets in-flight requests finish, stops the background workers, closes MongoDB and exits 0. It gives up after 25 s and exits 1, inside Render's default 30 s shutdown window. Do not lengthen the work a request can do past that.
+- **Timeouts:** a request that has not begun answering within 30 s gets a JSON `503` instead of a proxy `502`. Node's keep-alive is 65 s, above Render's 60 s proxy keep-alive, which prevents sporadic `502`s on reused connections. A request body must arrive within 120 s.
+- **Rate limits** (per client IP, stored in MongoDB so they hold across restarts and instances): login 10 per 15 min, register 5 per hour, forgot and reset password, checkout quote 120 per minute, checkout payment 20 per minute, order payment steps 30 per minute, returns, after-sales and enquiries 10 per hour, review writes 30 per hour, owner uploads 60 per minute, owner CSV export 30 per minute, and every other customer write (addresses, wishlist, cart, profile, withdrawals, quote decisions) 120 per minute. This needs `TRUST_PROXY=1` so the real client IP is seen.
 
 ### Razorpay live webhook
 
@@ -108,7 +133,8 @@ Other events are acknowledged and ignored. Replays are safe.
 1. **Drop the old refund index** once, per database (staging first): in `mongosh`, confirm `db.refunds.getIndexes().map(i => i.name)` includes `request_1_createdAt_1__id_1` (the app builds it on boot), then run `db.refunds.dropIndex('request_1')`. Details in [docs/cleanup-plan.md](docs/cleanup-plan.md).
 2. **Create the owner:** sign up the owner's account on the storefront, then from your own machine run `OWNER_MONGODB_URI=... OWNER_DB_NAME=... npm run owner:provision -- '<user-id>'` (see [docs/owner-provisioning.md](docs/owner-provisioning.md)). It never reads the app's `.env`.
 3. **Import the catalogue** if needed: `npm run catalog:import` (see [docs/development-guide.md](docs/development-guide.md)).
-4. Check `https://<api host>/healthz` returns `{"status":"ok"}`, then place a small live payment and refund it.
+4. **Re-encode existing product photos** once per database (dry run first, then `--apply`; take a `mongodump` of `productimages` and `products` before applying). See Maintenance scripts below.
+5. Check `https://<api host>/healthz` returns `{"status":"ok"}` and `/api/health` returns `"database":"up"`, then place a small live payment and refund it.
 
 ## Scripts
 
@@ -122,6 +148,16 @@ Other events are acknowledged and ignored. Replays are safe.
 | `npm run catalog:import` | Import catalogue entries into the configured database. |
 | `npm run owner:provision` | Grant owner access to one account ([docs/owner-provisioning.md](docs/owner-provisioning.md)). |
 | `npm run owner:provision:staging` | Same, for the `staging-owner` account on Atlas staging, using `.env.atlas.local` ([docs/owner-workshop.md](docs/owner-workshop.md)). |
+
+## Maintenance scripts
+
+Run by hand from your machine, never by the app. Each takes an explicit database (`MAINTENANCE_MONGODB_URI`, `MAINTENANCE_DB_NAME`), never falls back to the app's database, loads no dotenv file, and is a dry run unless given `--apply`.
+
+| Script | What it does |
+| --- | --- |
+| `node scripts/image-sizes.js` | Read-only: prints every stored product photo with its size, largest first. |
+| `node scripts/reencode-images.js [--apply]` | Re-encodes stored photos as WebP (at most 1600 px), adds 600 px thumbnails and the `?v=` hash. Idempotent; keeps photo ids. |
+| `node scripts/cleanup-test-data.js [--apply]` | Staging only: removes test reviews, enquiries, returns, orders, refunds and invoices (see the script header for the matching rules). |
 
 ## Docs
 

@@ -34903,6 +34903,131 @@
           }
         }
       }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "API and database health",
+        "description": "Public, plain JSON (not the usual envelope), Cache-Control: no-store. 200 when MongoDB answers a ping, 503 when it does not. The answer is cached for 5 seconds. No error text, hosts or versions. /healthz (process only) and /readyz (database ping) sit outside /api for the platform health check.",
+        "responses": {
+          "200": {
+            "description": "Database up",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "degraded"
+                      ]
+                    },
+                    "database": {
+                      "type": "string",
+                      "enum": [
+                        "up",
+                        "down"
+                      ]
+                    },
+                    "uptimeSeconds": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "database",
+                    "uptimeSeconds"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not answering",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "degraded"
+                      ]
+                    },
+                    "database": {
+                      "type": "string",
+                      "enum": [
+                        "up",
+                        "down"
+                      ]
+                    },
+                    "uptimeSeconds": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "database",
+                    "uptimeSeconds"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "status": "degraded",
+                  "database": "down",
+                  "uptimeSeconds": 120
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
