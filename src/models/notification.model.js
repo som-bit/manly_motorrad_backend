@@ -1,7 +1,7 @@
 import mongoose, { Schema } from 'mongoose';
 
 export const notificationChannels = ['email', 'whatsapp'];
-export const notificationStates = ['pending', 'processing', 'sent', 'failed', 'skipped'];
+const notificationStates = ['pending', 'processing', 'sent', 'failed', 'skipped'];
 export const notificationRetentionDays = 90;
 
 // One message to send, queued in the same transaction as the change it reports.

@@ -64,7 +64,7 @@ export async function topProducts(range, limit) {
     };
 }
 
-export const orderCsvHeader = ['order_id', 'created_at_ist', 'paid_at_ist', 'payment_status', 'fulfillment_status', 'items', 'units',
+const orderCsvHeader = ['order_id', 'created_at_ist', 'paid_at_ist', 'payment_status', 'fulfillment_status', 'items', 'units',
     'subtotal_inr', 'shipping_inr', 'discount_inr', 'coupon_code', 'total_inr', 'refunded_inr'];
 
 const rupees = value => Number.isSafeInteger(value) ? (value / 100).toFixed(2) : '';

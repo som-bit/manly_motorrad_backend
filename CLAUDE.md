@@ -5,7 +5,7 @@
 AGENTS.md (imported above) holds the shared agent rules: execution boundaries, reuse list, contracts, log safety, high-risk actions. This file adds commands, architecture and workflow. Do not repeat AGENTS.md content here.
 
 ## Stack
-Node 22, ESM (`"type": "module"`), Express 4, Mongoose 8 (MongoDB Atlas), Razorpay, Multer + Sharp, Nodemailer, `node:test` + `mongodb-memory-server`. Dev server: `http://127.0.0.1:8004`, Swagger at `/api/docs` when `ENABLE_SWAGGER=1`. PR base: `main`.
+Node 22, ESM (`"type": "module"`), Express 4, Mongoose 9 (MongoDB Atlas), Razorpay, Multer + Sharp, Nodemailer, `node:test` + `mongodb-memory-server`. Dev server: `http://127.0.0.1:8004`, Swagger at `/api/docs` when `ENABLE_SWAGGER=1`. PR base: `main`.
 
 ## Commands
 ```bash

@@ -4,11 +4,11 @@ import { log } from '../../utils/logger.js';
 import { queueNotifications, shortRef } from './notification.service.js';
 
 const hourMs = 3_600_000;
-export const reminderWindowMs = 48 * hourMs;
+const reminderWindowMs = 48 * hourMs;
 // A quote sent less than this long ago has just been announced; a reminder
 // straight after "your quote is ready" would be noise, so very short
 // validities get no reminder.
-export const minQuoteAgeMs = 24 * hourMs;
+const minQuoteAgeMs = 24 * hourMs;
 const batchSize = 100;
 
 // Queues one reminder (email and WhatsApp) for each live quote that expires

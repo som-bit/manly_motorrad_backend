@@ -6,7 +6,7 @@ import { invalid } from './request-validation.js';
 export const reportTimeZone = 'Asia/Kolkata';
 const istOffsetMs = 5.5 * 3600 * 1000;
 const dayMs = 86400000;
-export const maxReportDays = 366;
+const maxReportDays = 366;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 const istToday = (now = new Date()) => new Date(now.getTime() + istOffsetMs).toISOString().slice(0, 10);
