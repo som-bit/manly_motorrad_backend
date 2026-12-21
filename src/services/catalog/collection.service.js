@@ -66,7 +66,7 @@ export async function createCollection(actor, fields) {
 export async function updateCollection(actor, id, changes) {
     await requireCollection(id);
     const saved = await saveOrConflict(() =>
-        Collection.findByIdAndUpdate(id, { $set: changes }, { new: true, runValidators: true }).lean());
+        Collection.findByIdAndUpdate(id, { $set: changes }, { returnDocument: 'after', runValidators: true }).lean());
     if (!saved) throw new ApiError(404, 'Collection not found');
     await recordAudit(actor, 'collection.updated', { type: 'collection', id });
     return ownerView(saved);
@@ -78,7 +78,7 @@ export async function setCollectionProducts(actor, id, productIds) {
     if (new Set(productIds).size !== productIds.length) invalid('productIds', 'List each product once');
     const found = await Product.countDocuments({ _id: { $in: productIds }, publicationState: { $ne: 'archived' } });
     if (found !== productIds.length) invalid('productIds', 'Every product must exist and not be archived');
-    const saved = await Collection.findByIdAndUpdate(id, { $set: { products: productIds } }, { new: true, runValidators: true }).lean();
+    const saved = await Collection.findByIdAndUpdate(id, { $set: { products: productIds } }, { returnDocument: 'after', runValidators: true }).lean();
     if (!saved) throw new ApiError(404, 'Collection not found');
     await recordAudit(actor, 'collection.products_set', { type: 'collection', id }, { productCount: productIds.length });
     return ownerView(saved);

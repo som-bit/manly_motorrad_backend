@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { AfterSalesPhoto } from '../../models/after-sales-photo.model.js';
-import { AfterSalesRequest } from '../../models/after-sales-request.model.js';
+import { AfterSalesRequest, openAfterSalesStatuses } from '../../models/after-sales-request.model.js';
+import { CustomOrder } from '../../models/custom-order.model.js';
 import { Order, checkoutOrderFilter } from '../../models/orders.model.js';
 import { Product } from '../../models/product.models.js';
 import { ApiError } from '../../utils/api_error.js';
@@ -14,7 +15,7 @@ import { recordStockMovements } from '../owner/inventory.service.js';
 import { recordRefund, refundsForRequest } from '../payments/refund.service.js';
 import { returnWindowDays } from '../owner/store-settings.service.js';
 
-export { afterSalesKinds, afterSalesReasons, afterSalesStatuses, maxAfterSalesPhotos } from '../../models/after-sales-request.model.js';
+export { afterSalesKinds, afterSalesReasons, afterSalesStatuses, maxAfterSalesPhotos, returnReasons } from '../../models/after-sales-request.model.js';
 
 const dayMs = 86_400_000;
 
@@ -70,18 +71,8 @@ async function checkEligibility(kind, order, items, now) {
     }
 }
 
-// fields: { kind, reason, details, items?, photos: [{ bytes, mime }] }
-export async function createAfterSalesRequest(userId, orderId, fields) {
-    const order = await Order.findOne({ ...checkoutOrderFilter, _id: orderId, user: userId })
-        .select('status items fulfillment canceledAfterPaymentAt').lean();
-    if (!order) throw new ApiError(404, 'Order not found');
-    const items = chooseItems(order, fields.kind === 'cancellation' ? undefined : fields.items);
+async function storeRequest(userId, order, items, fields, extra = {}) {
     const now = new Date();
-    await checkEligibility(fields.kind, order, items, now);
-    if (fields.kind === 'warranty' && !fields.photos.length) {
-        throw new ApiError(400, 'Invalid request', [{ field: 'photos', message: 'Attach at least one photo of the problem' }]);
-    }
-
     await AfterSalesRequest.init();
     const _id = new mongoose.Types.ObjectId();
     const photos = fields.photos.map(photo => ({ _id: new mongoose.Types.ObjectId(), request: _id, user: userId, ...photo }));
@@ -90,7 +81,7 @@ export async function createAfterSalesRequest(userId, orderId, fields) {
         const request = await mongoose.connection.transaction(async session => {
             const [created] = await AfterSalesRequest.create([{
                 _id, kind: fields.kind, user: userId, order: order._id, items, reason: fields.reason, details: fields.details ?? null,
-                photoIds: photos.map(photo => photo._id), statusHistory: [{ status: 'requested', at: now }]
+                photoIds: photos.map(photo => photo._id), statusHistory: [{ status: 'requested', at: now }], ...extra
             }], { session });
             await queueRequestEvent('after_sales.requested', created, session);
             return created;
@@ -104,6 +95,88 @@ export async function createAfterSalesRequest(userId, orderId, fields) {
     }
 }
 
+const orderFields = 'status items fulfillment canceledAfterPaymentAt';
+
+// fields: { kind, reason, details, items?, photos: [{ bytes, mime }] }
+export async function createAfterSalesRequest(userId, orderId, fields) {
+    const order = await Order.findOne({ ...checkoutOrderFilter, _id: orderId, user: userId }).select(orderFields).lean();
+    if (!order) throw new ApiError(404, 'Order not found');
+    const items = chooseItems(order, fields.kind === 'cancellation' ? undefined : fields.items);
+    await checkEligibility(fields.kind, order, items, new Date());
+    if (fields.kind === 'warranty' && !fields.photos.length) {
+        throw new ApiError(400, 'Invalid request', [{ field: 'photos', message: 'Attach at least one photo of the problem' }]);
+    }
+    return storeRequest(userId, order, items, fields);
+}
+
+// Custom (made-to-order) orders are never returnable; they are a separate collection.
+async function requireNormalOrder(userId, orderId) {
+    const order = await Order.findOne({ ...checkoutOrderFilter, _id: orderId, user: userId }).select(orderFields).lean();
+    if (order) return order;
+    if (await CustomOrder.exists({ _id: orderId, user: userId })) {
+        throw afterSalesConflict('custom_order_not_returnable', 'Custom and made-to-order items cannot be returned');
+    }
+    throw new ApiError(404, 'Order not found');
+}
+
+// Units of each line already claimed by a return that is open or completed.
+async function returnedQuantities(orderId) {
+    const requests = await AfterSalesRequest.find({ order: orderId, kind: 'return', status: { $in: [...openAfterSalesStatuses, 'completed'] } })
+        .select('items').lean();
+    const claimed = new Map();
+    for (const { items } of requests) for (const item of items) claimed.set(item.slug, (claimed.get(item.slug) ?? 0) + item.quantity);
+    return claimed;
+}
+
+async function returnProblem(order, now) {
+    try {
+        await checkEligibility('return', order, [], now);
+        return null;
+    } catch (error) {
+        if (error instanceof ApiError && error.statusCode === 409) return { code: error.errors[0].code, message: error.message };
+        throw error;
+    }
+}
+
+export async function returnEligibility(userId, orderId) {
+    const now = new Date();
+    let order;
+    try {
+        order = await requireNormalOrder(userId, orderId);
+    } catch (error) {
+        if (error.errors?.[0]?.code !== 'custom_order_not_returnable') throw error;
+        return { orderId: String(orderId), eligible: false, code: 'custom_order_not_returnable', message: error.message, deliveredAt: null, windowEndsAt: null, items: [], returnShippingPaidBy: 'shop' };
+    }
+    const problem = await returnProblem(order, now);
+    const claimed = await returnedQuantities(order._id);
+    const delivered = deliveredAt(order);
+    const days = await returnWindowDays();
+    const items = order.items.map(({ name, slug, quantity }) => ({ name, slug, orderedQuantity: quantity, returnableQuantity: Math.max(0, quantity - (claimed.get(slug) ?? 0)) }));
+    const open = await AfterSalesRequest.exists({ order: order._id, open: true });
+    const blocked = problem ?? (open ? { code: 'request_open', message: 'This order already has an open request' } : null)
+        ?? (items.some(item => item.returnableQuantity > 0) ? null : { code: 'nothing_returnable', message: 'Every item of this order has already been returned' });
+    return {
+        orderId: String(order._id), eligible: !blocked, code: blocked?.code ?? null, message: blocked?.message ?? null,
+        deliveredAt: iso(delivered), windowEndsAt: delivered ? iso(new Date(delivered.getTime() + days * dayMs)) : null,
+        items, returnShippingPaidBy: 'shop'
+    };
+}
+
+// fields: { reason, details, items, photos: [{ bytes, mime }] }; the controller has checked the acknowledgement.
+export async function createReturnRequest(userId, orderId, fields) {
+    const order = await requireNormalOrder(userId, orderId);
+    const items = chooseItems(order, fields.items);
+    await checkEligibility('return', order, items, new Date());
+    const claimed = await returnedQuantities(order._id);
+    const ordered = new Map(order.items.map(item => [item.slug, item.quantity]));
+    items.forEach((item, index) => {
+        if (item.quantity > ordered.get(item.slug) - (claimed.get(item.slug) ?? 0)) {
+            throw afterSalesConflict('already_returned', `${item.name} has already been returned or is in an open return`, `items.${index}.quantity`);
+        }
+    });
+    return storeRequest(userId, order, items, { ...fields, kind: 'return' }, { returnShippingPaidBy: 'shop', packagingAcknowledged: true });
+}
+
 const iso = date => date?.toISOString() ?? null;
 function requestView(request, refunds, owner) {
     return {
@@ -112,6 +185,7 @@ function requestView(request, refunds, owner) {
         items: request.items.map(({ name, slug, quantity }) => ({ name, slug, quantity })),
         photoIds: request.photoIds.map(String), resolutionNote: request.resolutionNote ?? null,
         timeline: request.statusHistory.map(entry => ({ status: entry.status, at: iso(entry.at) })),
+        returnShippingPaidBy: request.returnShippingPaidBy ?? null, packagingAcknowledged: request.packagingAcknowledged ?? null,
         refunds, ...(owner && { restocked: request.restocked === true }),
         createdAt: iso(request.createdAt), updatedAt: iso(request.updatedAt)
     };
@@ -176,7 +250,7 @@ async function restock(request, session) {
     const movements = [];
     for (const item of request.items) {
         const result = await Product.updateOne({ _id: item.product, stock: { $gte: 0, $lte: Number.MAX_SAFE_INTEGER - item.quantity } },
-            shelfStockUpdate({ $add: ['$stock', item.quantity] }), { session });
+            shelfStockUpdate({ $add: ['$stock', item.quantity] }), { session, updatePipeline: true });
         if (!result.matchedCount) continue;
         const after = await Product.findById(item.product).select('stock').session(session).lean();
         movements.push({ product: item.product, delta: item.quantity, stockAfter: after?.stock ?? null, reason: 'return_restock', refType: 'return', refId: String(request._id) });
@@ -198,7 +272,7 @@ async function approveCancellation(actor, request, note) {
         const order = await Order.findOneAndUpdate({
             ...checkoutOrderFilter, _id: request.order, status: 'paid', canceledAfterPaymentAt: null,
             'fulfillment.status': { $nin: ['shipped', 'delivered'] }
-        }, { $set: { canceledAfterPaymentAt: new Date() } }, { new: true, session }).select('totalPaise refundedPaise').lean();
+        }, { $set: { canceledAfterPaymentAt: new Date() } }, { returnDocument: 'after', session }).select('totalPaise refundedPaise').lean();
         if (!order) throw afterSalesConflict('order_shipped', 'The order shipped or changed; it can no longer be canceled');
         await restock(request, session);
         const amountPaise = order.totalPaise - (order.refundedPaise ?? 0);
@@ -251,4 +325,11 @@ export async function completeRequest(actor, id, { note }) {
 export async function requestForRefund(requestId, orderId) {
     const request = await AfterSalesRequest.findOne({ _id: requestId, order: orderId }).select('_id').lean();
     if (!request) throw new ApiError(400, 'Invalid request', [{ field: 'requestId', message: 'Must be a request for this order' }]);
+}
+
+// A return of the customer's own, or 404 for any other kind of request.
+export async function getOwnReturn(id, userId) {
+    const request = await requireRequest(id, userId);
+    if (request.kind !== 'return') throw new ApiError(404, 'Request not found');
+    return view(request, false);
 }

@@ -156,10 +156,22 @@ export async function createCoupon(actor, fields) {
 export async function updateCoupon(actor, id, changes) {
     await requireCoupon(id);
     await checkReferences(changes);
-    const saved = await Coupon.findByIdAndUpdate(id, { $set: changes }, { new: true, runValidators: true }).lean();
+    const saved = await Coupon.findByIdAndUpdate(id, { $set: changes }, { returnDocument: 'after', runValidators: true }).lean();
     if (!saved) throw new ApiError(404, 'Coupon not found');
     await recordAudit(actor, 'coupon.updated', { type: 'coupon', id }, { fieldCount: Object.keys(changes).length });
     return ownerView(saved);
+}
+
+// A coupon can be deleted only if no order, paid, unpaid or canceled, ever
+// cited it; otherwise deactivate it so past orders stay explainable.
+export async function deleteCoupon(actor, id) {
+    const coupon = await requireCoupon(id);
+    const message = 'This coupon has been used; deactivate it instead';
+    const used = coupon.usedCount > 0 || await Order.exists({ 'coupon.code': coupon.code });
+    const result = used ? { deletedCount: 0 } : await Coupon.deleteOne({ _id: id, usedCount: 0 });
+    if (!result.deletedCount) throw new ApiError(409, message, [{ field: 'couponId', message, code: 'coupon_used' }]);
+    await recordAudit(actor, 'coupon.deleted', { type: 'coupon', id }, { kind: coupon.kind });
+    return { id: String(id) };
 }
 
 // Active public coupons that have started and not expired, for the offers page.

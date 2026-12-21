@@ -127,7 +127,7 @@ export async function invoiceFor(sourceType, id, userId = null) {
     try {
         const invoice = await mongoose.connection.transaction(async session => {
             const counter = await Counter.findOneAndUpdate({ _id: `invoice:${year}` }, { $inc: { seq: 1 } },
-                { upsert: true, new: true, session }).lean();
+                { upsert: true, returnDocument: 'after', session }).lean();
             const [created] = await Invoice.create([{
                 number: `${settings.prefix}/${year}/${String(counter.seq).padStart(6, '0')}`, financialYear: year,
                 sequence: counter.seq, sourceType, source: source._id, user: source.user, issuedAt,

@@ -7,6 +7,8 @@ import {
     addProductImage, removeProductImage, reorderProductImages, updateProductImage
 } from '../services/catalog/product-media.service.js';
 import { getOwnerSettings, updateOwnerSettings } from '../services/owner/store-settings.service.js';
+import { maxFlatShippingPaise, priceModes } from '../services/shipping/shipping.service.js';
+import { isIndianPincode } from '../utils/customer-validation.js';
 import { ApiError } from '../utils/api_error.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
@@ -189,12 +191,39 @@ function invoiceSettingsInput(value) {
     return out;
 }
 
+const maxServiceablePincodes = 1000;
+
+// 'ALL_INDIA', a list of PIN codes, or null. Stored as one string.
+function serviceablePincodesInput(value, field) {
+    if (value === null || value === 'ALL_INDIA') return value;
+    if (!Array.isArray(value) || !value.length || value.length > maxServiceablePincodes || !value.every(isIndianPincode)) {
+        invalid(field, `Use "ALL_INDIA", a list of 1 to ${maxServiceablePincodes} six-digit PIN code strings, or null`);
+    }
+    return [...new Set(value)].join(',');
+}
+
+function shippingSettingsInput(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('shipping', 'Must be an object');
+    const out = {};
+    for (const [key, entry] of Object.entries(value)) {
+        const field = `shipping.${key}`;
+        if (key === 'priceMode') {
+            if (entry !== null && !priceModes.includes(entry)) invalid(field, `Use one of ${priceModes.join(', ')}, or null`);
+            out[field] = entry;
+        } else if (key === 'flatShippingPaise') out[field] = whole(entry, field, 0, maxFlatShippingPaise, true);
+        else if (key === 'serviceablePincodes') out[field] = serviceablePincodesInput(entry, field);
+        else invalid(field, 'Unsupported field');
+    }
+    return out;
+}
+
 export const updateOwnerStoreSettings = asyncHandler(async (req, res) => {
-    const input = body(req, ['lowStockThreshold', 'returnWindowDays', 'invoice']);
+    const input = body(req, ['lowStockThreshold', 'returnWindowDays', 'invoice', 'shipping']);
     if (!Object.keys(input).length) invalid('body', 'At least one setting is required');
     const updates = {};
     if ('lowStockThreshold' in input) updates.lowStockThreshold = whole(input.lowStockThreshold, 'lowStockThreshold', 0, 100000);
     if ('returnWindowDays' in input) updates.returnWindowDays = whole(input.returnWindowDays, 'returnWindowDays', 0, 365);
     if ('invoice' in input) Object.assign(updates, invoiceSettingsInput(input.invoice));
+    if ('shipping' in input) Object.assign(updates, shippingSettingsInput(input.shipping));
     return respond(res, { settings: await updateOwnerSettings(req.user, updates) });
 });

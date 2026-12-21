@@ -2867,7 +2867,8 @@
                         "inventory",
                         "activity",
                         "recentProducts",
-                        "sales"
+                        "sales",
+                        "needsAttention"
                       ],
                       "properties": {
                         "inventory": {
@@ -2969,6 +2970,21 @@
                               "enum": [
                                 "unavailable"
                               ]
+                            }
+                          }
+                        },
+                        "needsAttention": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "reconciliationRequired"
+                          ],
+                          "description": "Work waiting for the owner.",
+                          "properties": {
+                            "reconciliationRequired": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Orders plus custom orders whose payment needs checking. List them with reconciliationRequired=true on GET /api/owner/orders and GET /api/owner/custom-orders."
                             }
                           }
                         }
@@ -9369,6 +9385,19 @@
               "maximum": 100,
               "default": 30
             }
+          },
+          {
+            "name": "reconciliationRequired",
+            "in": "query",
+            "required": false,
+            "description": "true lists only orders whose payment needs checking, false only the rest. Any other value is a 400.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
           }
         ],
         "responses": {
@@ -14280,6 +14309,19 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "reconciliationRequired",
+            "in": "query",
+            "required": false,
+            "description": "true lists only custom orders whose payment needs checking, false only the rest. Any other value is a 400.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
             }
           }
         ],
@@ -23051,6 +23093,52 @@
                     "minimum": 0,
                     "maximum": 365,
                     "description": "Days after delivery for returns and exchanges"
+                  },
+                  "shipping": {
+                    "type": "object",
+                    "properties": {
+                      "priceMode": {
+                        "type": "string",
+                        "enum": [
+                          "final_inr",
+                          null
+                        ],
+                        "description": "final_inr: listed prices are final, in INR.",
+                        "nullable": true
+                      },
+                      "flatShippingPaise": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000,
+                        "description": "Flat shipping charge in paise; 0 is free shipping.",
+                        "nullable": true
+                      },
+                      "serviceablePincodes": {
+                        "description": "\"ALL_INDIA\", the six-digit PIN codes the store ships to, or null.",
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "ALL_INDIA",
+                              null
+                            ],
+                            "nullable": true
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]{5}$"
+                            },
+                            "minItems": 1,
+                            "maxItems": 1000
+                          }
+                        ]
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Only the fields sent change. A saved value overrides its CHECKOUT_* environment variable; null removes the saved value."
                   }
                 },
                 "required": [],
@@ -25466,6 +25554,220 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Owner"
+        ],
+        "summary": "Delete a coupon that was never used",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires an owner session. Allowed only when usedCount is 0 and no order, even a canceled one, cites the code. Otherwise deactivate it with PATCH active=false.",
+        "parameters": [
+          {
+            "name": "couponId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delete a coupon that was never used",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{24}$"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not permitted, or browser mutation rejected (Origin / X-Requested-With)",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "errors[0].code is coupon_used",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Conflict",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/checkout/offers": {
@@ -27698,6 +28000,7 @@
                       "changed_mind",
                       "ordered_by_mistake",
                       "damaged",
+                      "damaged_in_transit",
                       "defective",
                       "wrong_item",
                       "not_as_described",
@@ -28112,6 +28415,7 @@
                                   "changed_mind",
                                   "ordered_by_mistake",
                                   "damaged",
+                                  "damaged_in_transit",
                                   "defective",
                                   "wrong_item",
                                   "not_as_described",
@@ -28147,6 +28451,20 @@
                                   ],
                                   "additionalProperties": false
                                 }
+                              },
+                              "returnShippingPaidBy": {
+                                "type": "string",
+                                "enum": [
+                                  "shop",
+                                  "customer"
+                                ],
+                                "description": "Set on returns made through /returns; the shop pays the way back",
+                                "nullable": true
+                              },
+                              "packagingAcknowledged": {
+                                "type": "boolean",
+                                "description": "The customer confirmed the part goes back in its original packaging",
+                                "nullable": true
                               },
                               "photoIds": {
                                 "type": "array",
@@ -28204,6 +28522,8 @@
                               "reason",
                               "details",
                               "items",
+                              "returnShippingPaidBy",
+                              "packagingAcknowledged",
                               "photoIds",
                               "resolutionNote",
                               "timeline",
@@ -29205,6 +29525,7 @@
                                   "changed_mind",
                                   "ordered_by_mistake",
                                   "damaged",
+                                  "damaged_in_transit",
                                   "defective",
                                   "wrong_item",
                                   "not_as_described",
@@ -29240,6 +29561,20 @@
                                   ],
                                   "additionalProperties": false
                                 }
+                              },
+                              "returnShippingPaidBy": {
+                                "type": "string",
+                                "enum": [
+                                  "shop",
+                                  "customer"
+                                ],
+                                "description": "Set on returns made through /returns; the shop pays the way back",
+                                "nullable": true
+                              },
+                              "packagingAcknowledged": {
+                                "type": "boolean",
+                                "description": "The customer confirmed the part goes back in its original packaging",
+                                "nullable": true
                               },
                               "photoIds": {
                                 "type": "array",
@@ -29300,6 +29635,8 @@
                               "reason",
                               "details",
                               "items",
+                              "returnShippingPaidBy",
+                              "packagingAcknowledged",
                               "photoIds",
                               "resolutionNote",
                               "timeline",
@@ -32330,6 +32667,1094 @@
           }
         }
       }
+    },
+    "/api/users/me/orders/{orderId}/return-eligibility": {
+      "get": {
+        "tags": [
+          "Customer"
+        ],
+        "summary": "Can this order be returned?",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires a customer session. Normal orders only, within the store return window (default 7 days) after delivery; no delivered date means not eligible. Custom orders answer eligible=false with code custom_order_not_returnable. code is null when eligible, otherwise one of order_not_paid, order_canceled, order_not_delivered, return_window_closed, request_open, nothing_returnable or custom_order_not_returnable.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Can this order be returned?",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "eligibility": {
+                          "type": "object",
+                          "properties": {
+                            "orderId": {
+                              "type": "string",
+                              "pattern": "^[0-9a-fA-F]{24}$"
+                            },
+                            "eligible": {
+                              "type": "boolean"
+                            },
+                            "code": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "message": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "deliveredAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            },
+                            "windowEndsAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            },
+                            "returnShippingPaidBy": {
+                              "type": "string",
+                              "enum": [
+                                "shop"
+                              ]
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "slug": {
+                                    "type": "string",
+                                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                  },
+                                  "orderedQuantity": {
+                                    "type": "integer"
+                                  },
+                                  "returnableQuantity": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "slug",
+                                  "orderedQuantity",
+                                  "returnableQuantity"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "orderId",
+                            "eligible",
+                            "code",
+                            "message",
+                            "deliveredAt",
+                            "windowEndsAt",
+                            "returnShippingPaidBy",
+                            "items"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "eligibility"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Customer account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not permitted, or browser mutation rejected (Origin / X-Requested-With)",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not found",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/me/orders/{orderId}/returns": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "summary": "Request a return of one or more items",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires a customer session. multipart/form-data only. 1 to 5 photos (JPEG, PNG or WebP, checked by content, 5 MB each) in the photos field are required. items is a JSON string like [{\"slug\":\"tank-cover\",\"quantity\":1}]. packagingAcknowledged must be \"true\". Stored as an after-sales request of kind return with returnShippingPaidBy=shop and listed in the owner after-sales queue. One open request per order; units already in an open or completed return cannot be returned again. Rate limited.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manly-storefront"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "damaged_in_transit",
+                      "wrong_item",
+                      "defective",
+                      "fitment_issue"
+                    ]
+                  },
+                  "comment": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "items": {
+                    "type": "string",
+                    "description": "JSON array of { slug, quantity }"
+                  },
+                  "packagingAcknowledged": {
+                    "type": "string",
+                    "enum": [
+                      "true"
+                    ]
+                  },
+                  "photos": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "minItems": 1,
+                    "maxItems": 5
+                  }
+                },
+                "required": [
+                  "reason",
+                  "items",
+                  "packagingAcknowledged",
+                  "photos"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Request a return of one or more items",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        201
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "request": {
+                          "$ref": "#/components/schemas/CustomerAfterSalesRequest"
+                        }
+                      },
+                      "required": [
+                        "request"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Customer account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not permitted, or browser mutation rejected (Origin / X-Requested-With)",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not found",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "errors[0].code is custom_order_not_returnable, order_not_paid, order_canceled, order_not_delivered, return_window_closed, request_open or already_returned",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Conflict",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body is too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Request body is too large",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Too many requests",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/me/returns": {
+      "get": {
+        "tags": [
+          "Customer"
+        ],
+        "summary": "My return requests",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires a customer session. Newest first. Photos: GET /api/users/me/after-sales/{requestId}/photos/{photoId}.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "requested",
+                "approved",
+                "rejected",
+                "received",
+                "completed",
+                "withdrawn"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "My return requests",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "requests": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[0-9a-fA-F]{24}$"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "cancellation",
+                                  "return",
+                                  "exchange",
+                                  "warranty"
+                                ]
+                              },
+                              "orderId": {
+                                "type": "string",
+                                "pattern": "^[0-9a-fA-F]{24}$"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "requested",
+                                  "approved",
+                                  "rejected",
+                                  "received",
+                                  "completed",
+                                  "withdrawn"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "changed_mind",
+                                  "ordered_by_mistake",
+                                  "damaged",
+                                  "damaged_in_transit",
+                                  "defective",
+                                  "wrong_item",
+                                  "not_as_described",
+                                  "fitment_issue",
+                                  "other"
+                                ]
+                              },
+                              "details": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "slug": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                    },
+                                    "quantity": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "slug",
+                                    "quantity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "returnShippingPaidBy": {
+                                "type": "string",
+                                "enum": [
+                                  "shop",
+                                  "customer"
+                                ],
+                                "description": "Set on returns made through /returns; the shop pays the way back",
+                                "nullable": true
+                              },
+                              "packagingAcknowledged": {
+                                "type": "boolean",
+                                "description": "The customer confirmed the part goes back in its original packaging",
+                                "nullable": true
+                              },
+                              "photoIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-fA-F]{24}$"
+                                }
+                              },
+                              "resolutionNote": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "timeline": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "requested",
+                                        "approved",
+                                        "rejected",
+                                        "received",
+                                        "completed",
+                                        "withdrawn"
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "orderId",
+                              "status",
+                              "reason",
+                              "details",
+                              "items",
+                              "returnShippingPaidBy",
+                              "packagingAcknowledged",
+                              "photoIds",
+                              "resolutionNote",
+                              "timeline",
+                              "createdAt",
+                              "updatedAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "nextCursor": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "requests",
+                        "nextCursor"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Customer account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not permitted, or browser mutation rejected (Origin / X-Requested-With)",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not found",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/me/returns/{requestId}": {
+      "get": {
+        "tags": [
+          "Customer"
+        ],
+        "summary": "One of my return requests",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Requires a customer session.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One of my return requests",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "request": {
+                          "$ref": "#/components/schemas/CustomerAfterSalesRequest"
+                        }
+                      },
+                      "required": [
+                        "request"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Invalid request",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Authentication required",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Customer account required or browser mutation rejected",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not permitted, or browser mutation rejected (Origin / X-Requested-With)",
+                  "errors": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Not found",
+                  "errors": []
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -33482,6 +34907,16 @@
           "couponCode": {
             "type": "string",
             "nullable": true
+          },
+          "reconciliationRequired": {
+            "type": "boolean",
+            "description": "True when a payment needs the owner to check it against Razorpay."
+          },
+          "reconciliationRequiredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the payment was flagged; null when it is not.",
+            "nullable": true
           }
         },
         "required": [
@@ -33497,7 +34932,9 @@
           "customerName",
           "city",
           "discountPaise",
-          "couponCode"
+          "couponCode",
+          "reconciliationRequired",
+          "reconciliationRequiredAt"
         ],
         "additionalProperties": false
       },
@@ -33645,6 +35082,16 @@
           "couponCode": {
             "type": "string",
             "nullable": true
+          },
+          "reconciliationRequired": {
+            "type": "boolean",
+            "description": "True when a payment needs the owner to check it against Razorpay."
+          },
+          "reconciliationRequiredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the payment was flagged; null when it is not.",
+            "nullable": true
           }
         },
         "required": [
@@ -33661,7 +35108,9 @@
           "city",
           "shippingAddress",
           "discountPaise",
-          "couponCode"
+          "couponCode",
+          "reconciliationRequired",
+          "reconciliationRequiredAt"
         ],
         "additionalProperties": false
       },
@@ -36251,12 +37700,16 @@
             "minimum": 0,
             "maximum": 365,
             "description": "Days after delivery for returns and exchanges"
+          },
+          "shipping": {
+            "$ref": "#/components/schemas/ShippingSettings"
           }
         },
         "required": [
           "lowStockThreshold",
           "invoice",
-          "returnWindowDays"
+          "returnWindowDays",
+          "shipping"
         ],
         "additionalProperties": false
       },
@@ -36993,6 +38446,7 @@
               "changed_mind",
               "ordered_by_mistake",
               "damaged",
+              "damaged_in_transit",
               "defective",
               "wrong_item",
               "not_as_described",
@@ -37028,6 +38482,20 @@
               ],
               "additionalProperties": false
             }
+          },
+          "returnShippingPaidBy": {
+            "type": "string",
+            "enum": [
+              "shop",
+              "customer"
+            ],
+            "description": "Set on returns made through /returns; the shop pays the way back",
+            "nullable": true
+          },
+          "packagingAcknowledged": {
+            "type": "boolean",
+            "description": "The customer confirmed the part goes back in its original packaging",
+            "nullable": true
           },
           "photoIds": {
             "type": "array",
@@ -37091,6 +38559,8 @@
           "reason",
           "details",
           "items",
+          "returnShippingPaidBy",
+          "packagingAcknowledged",
           "photoIds",
           "resolutionNote",
           "timeline",
@@ -37137,6 +38607,7 @@
               "changed_mind",
               "ordered_by_mistake",
               "damaged",
+              "damaged_in_transit",
               "defective",
               "wrong_item",
               "not_as_described",
@@ -37172,6 +38643,20 @@
               ],
               "additionalProperties": false
             }
+          },
+          "returnShippingPaidBy": {
+            "type": "string",
+            "enum": [
+              "shop",
+              "customer"
+            ],
+            "description": "Set on returns made through /returns; the shop pays the way back",
+            "nullable": true
+          },
+          "packagingAcknowledged": {
+            "type": "boolean",
+            "description": "The customer confirmed the part goes back in its original packaging",
+            "nullable": true
           },
           "photoIds": {
             "type": "array",
@@ -37238,6 +38723,8 @@
           "reason",
           "details",
           "items",
+          "returnShippingPaidBy",
+          "packagingAcknowledged",
           "photoIds",
           "resolutionNote",
           "timeline",
@@ -37342,6 +38829,56 @@
           "product"
         ],
         "additionalProperties": false
+      },
+      "ShippingSettings": {
+        "type": "object",
+        "properties": {
+          "priceMode": {
+            "type": "string",
+            "enum": [
+              "final_inr",
+              null
+            ],
+            "description": "final_inr: listed prices are final, in INR.",
+            "nullable": true
+          },
+          "flatShippingPaise": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000,
+            "description": "Flat shipping charge in paise; 0 is free shipping.",
+            "nullable": true
+          },
+          "serviceablePincodes": {
+            "description": "\"ALL_INDIA\", the six-digit PIN codes the store ships to, or null.",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ALL_INDIA",
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{5}$"
+                },
+                "minItems": 1,
+                "maxItems": 1000
+              }
+            ]
+          }
+        },
+        "required": [
+          "priceMode",
+          "flatShippingPaise",
+          "serviceablePincodes"
+        ],
+        "additionalProperties": false,
+        "description": "The values checkout uses now. null means unset or malformed, and checkout quotes are unavailable."
       }
     },
     "responses": {

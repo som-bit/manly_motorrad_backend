@@ -150,7 +150,7 @@ export async function addOwnerNote(id, note) {
     const saved = await withCustomer(Enquiry.findOneAndUpdate(
         { _id: id, [`ownerNotes.${maxOwnerNotes - 1}`]: { $exists: false } },
         { $push: { ownerNotes: { text: note, createdAt: new Date() } } },
-        { new: true, runValidators: true }), true);
+        { returnDocument: 'after', runValidators: true }), true);
     if (!saved) {
         await requireEnquiry(id);
         throw enquiryConflict('notes_full', `An enquiry holds at most ${maxOwnerNotes} notes`);

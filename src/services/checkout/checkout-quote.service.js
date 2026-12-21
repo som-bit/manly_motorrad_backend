@@ -3,8 +3,7 @@ import { User } from '../../models/user.model.js';
 import { ApiError } from '../../utils/api_error.js';
 import { cartItems, productFields, productIndex } from '../cart/cart-lines.js';
 import { log } from '../../utils/logger.js';
-import { config } from '../../config.js';
-import { shippingRules, shipsTo } from '../shipping/shipping.service.js';
+import { checkoutSettings, priceModes, shippingRules, shipsTo } from '../shipping/shipping.service.js';
 
 async function customer(userId, projection, session = null) {
     const user = await User.findOne({ _id: userId, isAdmin: { $ne: true } })
@@ -13,9 +12,10 @@ async function customer(userId, projection, session = null) {
     return user;
 }
 
-function checkoutConfig() {
-    const shipping = shippingRules();
-    const priceModeValid = config().checkout.priceMode === 'final_inr';
+async function checkoutConfig(session) {
+    const settings = await checkoutSettings(session);
+    const shipping = shippingRules(settings);
+    const priceModeValid = priceModes.includes(settings.priceMode);
     log('debug', 'checkout.quote_config_checked', {
         serviceablePincodesValid: shipping.serviceablePincodesValid, flatShippingPaiseValid: shipping.flatShippingPaiseValid, priceModeValid
     });
@@ -81,7 +81,7 @@ export async function quoteLines(cart, pincode, { session = null, adjust = null 
 
     if (!itemCount) return complete('empty_cart');
     if (unavailableItemCount || !subtotalValid) return complete('cart_unavailable');
-    const { shipping, priceModeValid } = checkoutConfig();
+    const { shipping, priceModeValid } = await checkoutConfig(session);
     const { shippingPaise } = shipping;
     if (!shipping.valid) return complete('shipping_not_configured');
     if (!priceModeValid) return complete('pricing_not_configured');

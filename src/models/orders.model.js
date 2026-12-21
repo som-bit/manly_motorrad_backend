@@ -131,6 +131,10 @@ orderSchema.index({ status: 1, paidAt: 1 }, { partialFilterExpression: checkoutO
 orderSchema.index({ status: 1, createdAt: -1, _id: -1 }, { partialFilterExpression: checkoutOrderFilter });
 orderSchema.index({ 'fulfillment.status': 1, createdAt: -1, _id: -1 }, { partialFilterExpression: checkoutOrderFilter });
 orderSchema.index({ status: 1, nextSweepAt: 1 }, { partialFilterExpression: activeOrderFilter });
+orderSchema.index({ createdAt: -1, _id: -1 }, {
+    name: 'reconciliation_required_createdAt',
+    partialFilterExpression: { ...checkoutOrderFilter, reconciliationRequiredAt: { $type: 'date' } }
+});
 orderSchema.index({ 'coupon.code': 1, user: 1, status: 1 }, { partialFilterExpression: { ...checkoutOrderFilter, 'coupon.code': { $type: 'string' } } });
 
 export const Order = mongoose.model("Order", orderSchema)

@@ -27,7 +27,7 @@ import {
 } from '../controllers/after-sales.controller.js';
 import { listOwnerReviews, moderateOwnerReview } from '../controllers/catalog_controllers/product-reviews.controller.js';
 import { previewInstagram } from '../controllers/owner-instagram.controller.js';
-import { createOwnerCoupon, getOwnerCoupon, listOwnerCoupons, updateOwnerCoupon } from '../controllers/owner-coupons.controller.js';
+import { createOwnerCoupon, deleteOwnerCoupon, getOwnerCoupon, listOwnerCoupons, updateOwnerCoupon } from '../controllers/owner-coupons.controller.js';
 import { authenticate, authorize } from '../middlewares/authentication_middleware/authentication.middleware.js';
 import { browserMutation, jsonBody, rateLimit } from '../middlewares/authentication_middleware/browser-security.middleware.js';
 
@@ -62,6 +62,7 @@ router.get('/coupons', ownerRead, listOwnerCoupons);
 router.post('/coupons', ownerWrite, jsonBody, createOwnerCoupon);
 router.get('/coupons/:couponId', ownerRead, getOwnerCoupon);
 router.patch('/coupons/:couponId', ownerWrite, jsonBody, updateOwnerCoupon);
+router.delete('/coupons/:couponId', ownerWrite, deleteOwnerCoupon);
 router.get('/settings', ownerRead, getOwnerStoreSettings);
 router.patch('/settings', ownerWrite, jsonBody, updateOwnerStoreSettings);
 router.get('/orders', authenticate, authorize(), listOwnerOrders);

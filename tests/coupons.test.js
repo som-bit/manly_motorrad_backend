@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
+import mongoose from 'mongoose';
 import { Categories } from '../src/models/categories.model.js';
 import { AuthRateLimit } from '../src/models/auth-rate-limit.model.js';
 import { Coupon } from '../src/models/coupon.model.js';
+import { Order } from '../src/models/orders.model.js';
 import { Product } from '../src/models/product.models.js';
 import { User } from '../src/models/user.model.js';
 import { assertLogsClean, assertOwnerGuards, code, newId, password, testEnv, withApi } from './helpers/harness.js';
@@ -13,7 +15,7 @@ const day = 86_400_000;
 
 test('coupons and offers are validated server-side in the checkout quote', async t => {
     await withApi('coupons_test', { replSet: true }, async ctx => {
-        const { request, ownerCookie, customerCookie, origin, razorpay } = ctx;
+        const { request, ownerCookie, customerCookie, customer, origin, razorpay } = ctx;
         const tanks = await Categories.create({ name: 'Tanks' });
         const fenders = await Categories.create({ name: 'Fenders' });
         const make = (slug, category, amount) => Product.create({
@@ -173,6 +175,31 @@ test('coupons and offers are validated server-side in the checkout quote', async
             }]);
             assert.equal((await request('/api/checkout/offers?all=1')).status, 400);
             assert.equal(String(tank._id).length, 24);
+        });
+
+        await t.test('the owner deletes a coupon only when it was never used', async () => {
+            await AuthRateLimit.deleteMany({});
+            const fresh = await createCoupon({ code: 'NEVERUSED', kind: 'fixed', value: 500 });
+            const path = `/api/owner/coupons/${fresh.id}`;
+            await assertOwnerGuards(ctx, path, { method: 'DELETE' });
+            assert.equal((await owner('DELETE', `/api/owner/coupons/${newId()}`)).status, 404);
+            assert.equal((await owner('DELETE', '/api/owner/coupons/nope')).status, 400);
+            const deleted = await owner('DELETE', path);
+            assert.deepEqual([deleted.status, deleted.body.data.id], [200, fresh.id]);
+            assert.equal(await Coupon.countDocuments({ code: 'NEVERUSED' }), 0);
+            assert.equal((await owner('DELETE', path)).status, 404);
+
+            const counted = await createCoupon({ code: 'COUNTED', kind: 'fixed', value: 500 });
+            await Coupon.updateOne({ _id: counted.id }, { usedCount: 1 });
+            assert.equal(code(await owner('DELETE', `/api/owner/coupons/${counted.id}`)), 'coupon_used');
+            const cited = await createCoupon({ code: 'CITED', kind: 'fixed', value: 500 });
+            await Order.collection.insertOne({ _id: new mongoose.Types.ObjectId(), user: customer._id, status: 'canceled', coupon: { code: 'CITED' } });
+            assert.equal(code(await owner('DELETE', `/api/owner/coupons/${cited.id}`)), 'coupon_used', 'a canceled order still cites the code');
+            assert.equal(await Coupon.countDocuments({ code: { $in: ['COUNTED', 'CITED'] } }), 2);
+            const listed = (await request('/api/owner/coupons', { cookie: ownerCookie })).body.data.coupons;
+            assert.equal(listed.find(coupon => coupon.code === 'COUNTED').usedCount, 1, 'the list carries the usage count');
+            const off = await owner('PATCH', `/api/owner/coupons/${counted.id}`, { active: false });
+            assert.equal(off.body.data.coupon.active, false);
         });
 
         await t.test('coupon guessing is rate limited per client', async () => {

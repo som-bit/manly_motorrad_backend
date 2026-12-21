@@ -4,22 +4,24 @@
   "advisorModel": "opus",
   "permissions": {
     "allow": [
-      "Bash(npm test)",
-      "Bash(npm test *)",
-      "Bash(npm run test:*)",
-      "Bash(node --test *)",
-      "Bash(node --check *)",
-      "Bash(git status)",
+      "Bash(git add *)",
+      "Bash(git branch)",
+      "Bash(git checkout *)",
+      "Bash(git commit *)",
       "Bash(git diff *)",
       "Bash(git log *)",
-      "Bash(git branch)",
-      "Bash(git add *)",
-      "Bash(git commit *)",
-      "Bash(git checkout *)",
+      "Bash(git status)",
       "Bash(git switch *)",
-      "Bash(npx knip *)",
+      "Bash(ls *)",
+      "Bash(mkdir *)",
+      "Bash(node --check *)",
+      "Bash(node --test *)",
+      "Bash(npm run arch)",
       "Bash(npm run lint)",
-      "Bash(npm run arch)"
+      "Bash(npm run test:*)",
+      "Bash(npm test *)",
+      "Bash(npm test)",
+      "Bash(npx knip *)"
     ],
     "ask": [
       "Bash(git push *)",
@@ -33,7 +35,9 @@
       "Bash(cat .env*)",
       "Bash(git push --force *)",
       "Bash(git reset --hard *)",
-      "Bash(rm -rf *)"
+      "Bash(rm -rf *)",
+      "Read(**/.env*)",
+      "Bash(cat *.env*)"
     ]
   },
   "hooks": {

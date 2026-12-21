@@ -128,7 +128,7 @@ export async function reserveCheckout(userId, inputs, durationMs, keyId) {
                     publicationState: 'published', 'publicCatalog.availability': 'in_stock',
                     'publicCatalog.name': name, 'publicCatalog.price.amount': price.amount,
                     'publicCatalog.price.currency': price.currency
-                }, shelfStockUpdate({ $subtract: ['$stock', quantity] }), { session });
+                }, shelfStockUpdate({ $subtract: ['$stock', quantity] }), { session, updatePipeline: true });
                 if (result.matchedCount !== 1) throw checkoutConflict('insufficient_stock');
                 snapshots.push({ product: stored._id, name, slug: product.slug, quantity, unitPricePaise: product.pricePaise });
                 movements.push(await stockMovement(stored._id, -quantity, 'order_reserved', _id, session));
@@ -199,7 +199,7 @@ export async function transitionOrder(order, status, { session, paymentId }) {
             // A deleted product has no shelf to restock; never credit a replacement slug.
             const result = await Product.updateOne({
                 _id: item.product, stock: { $gte: 0, $lte: Number.MAX_SAFE_INTEGER - item.quantity }
-            }, shelfStockUpdate({ $add: ['$stock', item.quantity] }), { session });
+            }, shelfStockUpdate({ $add: ['$stock', item.quantity] }), { session, updatePipeline: true });
             if (!result.matchedCount && await Product.exists({ _id: item.product }).session(session)) {
                 throw paymentUnavailable();
             }

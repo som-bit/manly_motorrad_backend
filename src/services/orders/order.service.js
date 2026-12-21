@@ -12,11 +12,14 @@ import { fulfillmentLifecycle } from './fulfillment.state.js';
 
 export { fulfillmentStatuses, paymentStatuses } from '../../models/orders.model.js';
 
-// criteria: validated { status?, fulfillmentStatus?, cursor?, limit }.
+// criteria: validated { status?, fulfillmentStatus?, reconciliationRequired?, cursor?, limit }.
 // Orders stored before fulfillment tracking have no status and count as unfulfilled.
-export async function listOrdersForOwner({ status, fulfillmentStatus, cursor, limit }) {
+export async function listOrdersForOwner({ status, fulfillmentStatus, reconciliationRequired, cursor, limit }) {
     const filter = { ...checkoutOrderFilter };
     if (status !== undefined) filter.status = status;
+    if (reconciliationRequired !== undefined) {
+        filter.reconciliationRequiredAt = reconciliationRequired ? { $type: 'date' } : null;
+    }
     if (fulfillmentStatus !== undefined) {
         filter['fulfillment.status'] = fulfillmentStatus === 'unfulfilled' ? { $in: ['unfulfilled', null] } : fulfillmentStatus;
     }

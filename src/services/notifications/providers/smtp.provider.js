@@ -43,7 +43,7 @@ function createDurableMailAdapter({ key, transport, from }) {
             const job = await RecoveryJob.findOneAndUpdate({ state: { $in: ['pending', 'processing'] },
                 attempts: { $lt: MAX_ATTEMPTS }, availableAt: { $lte: now }, expiresAt: { $gt: now }
             }, { $set: { state: 'processing', lease: randomUUID(), availableAt: new Date(now.getTime() + LEASE_MS) },
-                $inc: { attempts: 1 } }, { new: true, sort: { availableAt: 1 } }).select('+payload');
+                $inc: { attempts: 1 } }, { returnDocument: 'after', sort: { availableAt: 1 } }).select('+payload');
             if (!job) return false;
             try {
                 const message = decrypt(job.payload, encryptionKey);

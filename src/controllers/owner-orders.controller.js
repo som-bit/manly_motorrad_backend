@@ -9,18 +9,22 @@ const orderIdPattern = /^[a-f0-9]{24}$/i;
 const respond = (res, data) => res.status(200).json(new ApiResponse(200, data));
 
 export const listOwnerOrders = asyncHandler(async (req, res) => {
-    const { status, paymentStatus, fulfillmentStatus, cursor, limit = '30' } = req.query;
+    const { status, paymentStatus, fulfillmentStatus, reconciliationRequired, cursor, limit = '30' } = req.query;
     if (status !== undefined && !paymentStatuses.includes(status)) invalid('status', 'Invalid payment status');
     if (paymentStatus !== undefined && (!paymentStatuses.includes(paymentStatus) ||
         (status !== undefined && status !== paymentStatus))) invalid('paymentStatus', 'Invalid payment status');
     if (fulfillmentStatus !== undefined && !fulfillmentStatuses.includes(fulfillmentStatus)) {
         invalid('fulfillmentStatus', 'Invalid fulfillment status');
     }
+    if (reconciliationRequired !== undefined && !['true', 'false'].includes(reconciliationRequired)) {
+        invalid('reconciliationRequired', 'Must be true or false');
+    }
     if (typeof limit !== 'string' || !/^[1-9][0-9]*$/.test(limit) || Number(limit) > 100) {
         invalid('limit', 'Must be a whole number from 1 to 100');
     }
     return respond(res, await listOrdersForOwner({
-        status: paymentStatus ?? status, fulfillmentStatus, cursor, limit: Number(limit)
+        status: paymentStatus ?? status, fulfillmentStatus, cursor, limit: Number(limit),
+        reconciliationRequired: reconciliationRequired === undefined ? undefined : reconciliationRequired === 'true'
     }));
 });
 

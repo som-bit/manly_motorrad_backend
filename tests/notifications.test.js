@@ -228,7 +228,7 @@ test('notifications: outbox, delivery and channels', async t => {
             const claimedAt = later();
             const claimed = await Notification.findOneAndUpdate({}, {
                 $set: { state: 'processing', lease: 'crashed-worker', availableAt: new Date(claimedAt.getTime() + 120000) }, $inc: { attempts: 1 }
-            }, { new: true });
+            }, { returnDocument: 'after' });
             assert.equal(await processNextNotification(claimedAt), false, 'a live lease is not taken');
             assert.equal(await processNextNotification(new Date(claimedAt.getTime() + 120001)), true);
             const row = await Notification.findById(claimed._id).lean();

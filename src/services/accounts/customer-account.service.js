@@ -22,7 +22,7 @@ async function changeCustomer(userId, projection, event, update) {
         const saved = await User.findOneAndUpdate({
             _id: user._id, isAdmin: { $ne: true },
             customerRevision: user.customerRevision ?? { $exists: false }
-        }, { $set: edits, $inc: { customerRevision: 1 } }, { new: true, runValidators: true })
+        }, { $set: edits, $inc: { customerRevision: 1 } }, { returnDocument: 'after', runValidators: true })
             .select(projection).lean();
         if (saved) {
             log('info', event);

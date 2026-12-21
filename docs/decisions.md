@@ -105,3 +105,60 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     differ. The button URL is the storefront origin plus `/{{1}}`; moving the storefront domain
     needs templates re-registered.
 
+
+## Go-live backend (feat/go-live-backend)
+
+25. **Dependency audit: zero known vulnerabilities.** `npm audit fix` (no force) cleared the
+    fixable items. The remaining critical advisories were the MongoDB driver (SRV validation,
+    timeout reply leak), reachable only through a major upgrade, so I moved to mongoose 9.13.3
+    and mongodb-memory-server 12.0.0 (dev only). All 358 tests, lint and arch pass. Mongoose 9
+    needed two code changes: the user password hook no longer takes `next`, and pipeline
+    updates (stock, refunds, reconciliation flag) pass `updatePipeline: true`. Because this is a
+    major version of the production database layer, smoke-test checkout, refund and sign-up
+    against a staging database before the live cut-over.
+26. **Claude settings.** Broad interpreter permissions (`node *`, `npm run *`, `npx *`,
+    `python *`, `python3 *`) now live in the gitignored `.claude/settings.local.json`, and
+    `Bash(cat *)` moved there too after a review flagged it as a way around the `.env` deny
+    rules. The shared file gained `Read(**/.env*)` and `Bash(cat *.env*)` deny rules.
+27. **Production boot checks.** Production now also refuses to start without `MONGODB_URL`,
+    `MONGODB_DB_NAME`, the three Razorpay values and `TRUST_PROXY` (the error lists the missing
+    names only). Payment settings were feature-level 503s before; failing at boot beats
+    discovering a dead checkout from a customer. `TRUST_PROXY` is required because Render sits
+    behind a proxy and every rate limit would otherwise see one shared client address. Mail and
+    WhatsApp stay optional (`none` is valid), and `CORS_ORIGIN` is not required.
+28. **render.yaml.** Every variable the config reads is listed with `sync: false` and no value;
+    a test fails if the file and `src/config.js` drift. `autoDeploy: false` and the `starter`
+    plan are my defaults: change them in the dashboard if you want push-to-deploy or a bigger
+    instance. `ENABLE_SWAGGER` and the debug flags are listed but ignored in production.
+29. **Storefront origins.** `STOREFRONT_ORIGINS` is a comma list of exact origins; both
+    `https://<domain>` and `https://www.<domain>` must be listed. A test proves both pass CORS
+    and the CSRF check while lookalikes (`.evil.example`, http, subdomains, trailing slash) fail.
+30. **Workshop endpoint audit.** Every owner screen's endpoint exists, is guarded (owner session,
+    CSRF on writes) and is in `docs/openapi.json` (`tests/openapi.test.js` fails on any
+    undocumented route): enquiries (list, detail, photos, notes, close, quotes), custom orders
+    (list, detail, status, notes, cancel), order and custom-order invoices (JSON, PDF) and packing
+    slips, the invoice list, after-sales (list, detail, photos, decision, receive, complete),
+    refunds (list, create, update) and review moderation (list, update). One gap found and
+    fixed: the custom-orders list had no `reconciliationRequired` filter although the dashboard
+    counts them. Not built (not asked): an owner action to clear a payment-check flag by hand.
+    Flags clear when the payment reconciles, so a flag the owner has already checked against
+    Razorpay stays until the system settles it.
+
+31. **Customer returns reuse after-sales.** Returns are `AfterSalesRequest` rows of kind `return`, so they
+    appear in the existing owner queue (`/api/owner/after-sales?kind=return`), use the same state machine,
+    refunds and `after_sales.requested` email/WhatsApp hook. New endpoints: `return-eligibility`,
+    `POST .../returns`, `GET /me/returns[/:id]`. The older generic `POST .../after-sales` with
+    `kind: return` stays (no contract break) and keeps its looser rules (photos optional, 4 MiB).
+32. **Return rules.** The window is the owner's `returnWindowDays` setting, which defaults to 7; the delivered
+    date is the fulfillment `delivered` timestamp and no date means not eligible. Photos are required (1 to
+    5, 5 MB, decoded by content), `packagingAcknowledged` must be true, and `returnShippingPaidBy` is stored
+    as `shop`. Custom orders answer 409 `custom_order_not_returnable`. Reason `damaged_in_transit` was added
+    to the shared reason enum (additive).
+33. **One open return per order, not per item.** The existing unique index allows one open request per order,
+    which is stricter than one per item and covers it; one request can carry several items. Units in an open or
+    completed return cannot be returned again (`already_returned`); rejected and withdrawn ones free their units.
+34. **Coupon field names stay as built** (`kind: percent|fixed`, `maxDiscountPaise`, `minSubtotalPaise`,
+    `usageLimit`, `usedCount`) rather than renamed to `type/flat/maxDiscount/minOrderValue`, because the
+    storefront and OpenAPI already use them. `DELETE /api/owner/coupons/:id` works only when `usedCount` is 0 and
+    no order, even a canceled one, cites the code; otherwise 409 `coupon_used` and the owner deactivates it.
+

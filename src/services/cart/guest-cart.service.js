@@ -29,7 +29,7 @@ async function write(token, event, edit) {
         let saved;
         if (cart) {
             saved = await GuestCart.findOneAndUpdate({ _id: cart._id, revision: cart.revision },
-                { $set: { items, expiresAt }, $inc: { revision: 1 } }, { new: true, runValidators: true }).lean();
+                { $set: { items, expiresAt }, $inc: { revision: 1 } }, { returnDocument: 'after', runValidators: true }).lean();
         } else if (items.length) {
             current = randomSecret();
             saved = (await GuestCart.create({ tokenHash: hashSecret(current), items, expiresAt })).toObject();

@@ -64,7 +64,7 @@ export async function processNextNotification(now = new Date()) {
     const job = await Notification.findOneAndUpdate(
         { state: { $in: live }, attempts: { $lt: MAX_ATTEMPTS }, availableAt: { $lte: now } },
         { $set: { state: 'processing', lease: randomUUID(), availableAt: new Date(now.getTime() + LEASE_MS) }, $inc: { attempts: 1 } },
-        { new: true, sort: { availableAt: 1 } }
+        { returnDocument: 'after', sort: { availableAt: 1 } }
     ).lean();
     if (!job) return false;
     try {

@@ -26,9 +26,12 @@ function balanceFilter(balanceDue) {
     return [balanceDue ? due : { $or: [balanceSettled, { status: 'canceled' }] }];
 }
 
-export async function listCustomOrdersForOwner({ status, balanceDue, q, cursor, limit }) {
+export async function listCustomOrdersForOwner({ status, balanceDue, reconciliationRequired, q, cursor, limit }) {
     const conditions = balanceFilter(balanceDue);
     if (status !== undefined) conditions.push({ status });
+    if (reconciliationRequired !== undefined) {
+        conditions.push({ reconciliationRequiredAt: reconciliationRequired ? { $type: 'date' } : null });
+    }
     if (q !== undefined) {
         const pattern = new RegExp(escapeRegex(q), 'i');
         conditions.push({ $or: [{ part: pattern }, { 'bike.modelName': pattern }] });
@@ -112,7 +115,7 @@ export async function addCustomOrderNote(actor, id, text) {
     const note = { text, createdAt: new Date() };
     const saved = await withCustomer(CustomOrder.findOneAndUpdate(
         { _id: id, [`ownerNotes.${maxCustomOrderNotes - 1}`]: { $exists: false } },
-        { $push: { ownerNotes: note } }, { new: true, runValidators: true }), true);
+        { $push: { ownerNotes: note } }, { returnDocument: 'after', runValidators: true }), true);
     if (!saved) {
         await requireCustomOrder(id);
         throw customOrderConflict('too_many_notes', `A custom order holds at most ${maxCustomOrderNotes} notes`);

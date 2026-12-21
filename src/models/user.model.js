@@ -95,13 +95,9 @@ const userSchema = new Schema({
 userSchema.index({ whatsappOptInNumber: 1 }, { sparse: true });
 
 // Pre-save hook for hashing the password
-userSchema.pre("save", async function (next) {
-    // If the password hasn't been modified, move to the next middleware
-    if (!this.isModified("password")) return next();
-
-    // Hash the password with salt rounds
-    this.password = await bcrypt.hash(this.password, 10);  // Await bcrypt.hash
-    next();  // Move to the next middleware or save the user
+userSchema.pre('save', async function () {
+    if (!this.isModified('password')) return;
+    this.password = await bcrypt.hash(this.password, 10);
 });
 
 

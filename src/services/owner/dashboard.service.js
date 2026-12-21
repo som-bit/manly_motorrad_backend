@@ -1,3 +1,4 @@
+import { CustomOrder } from '../../models/custom-order.model.js';
 import { Product } from '../../models/product.models.js';
 import { Order, checkoutOrderFilter } from '../../models/orders.model.js';
 import { log } from '../../utils/logger.js';
@@ -58,7 +59,8 @@ export async function ownerDashboard() {
 
     const [
         [inventory = emptyInventory], activity, recent, [salesTotals], dailySales,
-        pendingPaymentCount, awaitingFulfillmentCount, recentOrderDocs, lowStockCount, lowStockDocs
+        pendingPaymentCount, awaitingFulfillmentCount, recentOrderDocs, lowStockCount, lowStockDocs,
+        reconciliationOrders, reconciliationCustomOrders
     ] = await Promise.all([
         Product.aggregate([
             { $match: { publicationState: 'published' } },
@@ -104,7 +106,9 @@ export async function ownerDashboard() {
         Order.countDocuments({ ...paid, 'fulfillment.status': { $in: ['unfulfilled', 'packed', null] } }),
         Order.find(checkoutOrderFilter).select(recentOrderFields).sort({ createdAt: -1, _id: -1 }).limit(8).lean(),
         Product.countDocuments(lowStock),
-        Product.find(lowStock).select(stockProductFields).sort({ stock: 1, _id: 1 }).limit(10).lean()
+        Product.find(lowStock).select(stockProductFields).sort({ stock: 1, _id: 1 }).limit(10).lean(),
+        Order.countDocuments({ ...checkoutOrderFilter, reconciliationRequiredAt: { $type: 'date' } }),
+        CustomOrder.countDocuments({ reconciliationRequiredAt: { $type: 'date' } })
     ]);
 
     const counts = new Map(activity.map(row => [row._id, row.productsAdded]));
@@ -133,6 +137,7 @@ export async function ownerDashboard() {
             awaitingFulfillmentCount: safeCount(awaitingFulfillmentCount), lowStockCount: safeCount(lowStockCount)
         },
         salesSeries,
+        needsAttention: { reconciliationRequired: safeCount(reconciliationOrders) + safeCount(reconciliationCustomOrders) },
         recentOrders: recentOrderDocs.map(summarizeRecentOrder),
         lowStockProducts: lowStockDocs.map(stockProduct)
     };

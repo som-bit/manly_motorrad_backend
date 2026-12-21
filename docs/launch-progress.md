@@ -30,3 +30,53 @@ Work log for the WhatsApp channel (`feat/notifications-whatsapp`). Nothing is pu
 5. **Webhook:** in the Meta app set the callback to `https://<api host>/api/webhooks/whatsapp` with your verify token and subscribe to `messages`.
 6. **Storefront:** add the WhatsApp opt-in checkbox (`whatsappOptIn`) to sign-up, profile, checkout and enquiry forms.
 7. **Review and push:** `.claude/settings.json` has an uncommitted change that I left alone. Push the branch and open the PR yourself.
+
+---
+
+# Go-live backend (`feat/go-live-backend`)
+
+Nothing is pushed. All six items are finished; `npm test` (369), `npm run arch` and `npm run lint` pass after the last commit. This branch was cut from `main` after the WhatsApp PR (#6) merged.
+
+## Done
+1. **Health:** tests, lint and arch were green on `main`.
+2. **Security:** `npm audit` now reports 0 vulnerabilities. `npm audit fix` took care of most; the rest (critical MongoDB driver advisories) needed mongoose 9.13.3 and mongodb-memory-server 12. Two code changes were needed for mongoose 9 (password hook, `updatePipeline: true` on pipeline updates). Decision 25.
+3. **Payment-check flag:** `reconciliationRequired` and `reconciliationRequiredAt` on owner order list and detail; `?reconciliationRequired=true|false` on owner orders (and on custom orders); `needsAttention.reconciliationRequired` (orders plus custom orders) on the dashboard; partial index for the filter; tests first; openapi rebuilt.
+4. **Claude settings:** the five broad permissions moved to the gitignored `settings.local.json`. A security review also flagged `Bash(cat *)`, which moved there too, and `.env` deny rules were widened (decision 26).
+5. **Deploy prep:** `.node-version` (22.23.5), `render.yaml`, production boot now fails fast without MongoDB, Razorpay and `TRUST_PROXY` settings, apex and www origins tested, README "Deploy" section (decisions 27-29).
+6. **Workshop endpoints:** audited, all present and documented; added the custom-order filter (decision 30).
+
+## Decisions to review
+- Mongoose 9 is a major upgrade of the live database layer (decision 25).
+- Production now also requires `TRUST_PROXY` and the Razorpay values at boot (decision 27).
+- `render.yaml` uses plan `starter` and `autoDeploy: false`.
+
+## What you must do by hand
+1. **Staging smoke test of mongoose 9** against a staging database before going live: sign-up, checkout and payment, refund, after-sales restock, owner stock change. The in-memory test suite passes, but it is not Atlas.
+2. **Render:** create the service from `render.yaml` (Blueprint), fill every env var in the dashboard (list and production values in README "Deploy"), set `STOREFRONT_ORIGINS=https://<domain>,https://www.<domain>`, `TRUST_PROXY=1`, `NODE_ENV=production`. Set `NOTIFY_EMAIL_MODE=resend` (or `none`) and `NOTIFY_WHATSAPP_MODE=none` until Meta approves the templates.
+3. **Razorpay live webhook:** URL `https://<api host>/api/webhooks/razorpay`, events `payment.captured`, `order.paid`, `payment.authorized`, `payment.failed`, secret equal to `RAZORPAY_WEBHOOK_SECRET`; switch to live keys.
+4. **Atlas:** drop the old refund index per database (`db.refunds.dropIndex('request_1')` after confirming `request_1_createdAt_1__id_1` exists), allow Render's outbound IPs in Atlas network access, create a least-privilege database user.
+5. **Owner account:** sign up, then `npm run owner:provision` from your machine against production (docs/owner-provisioning.md).
+6. **Domain/DNS** for the API host and the storefront; verify `/healthz`.
+7. **Meta/WhatsApp steps** from the section above still apply.
+8. **Review and push:** push `feat/go-live-backend` and open the PR yourself. I also did not read `.env.example` (blocked by the new deny rule), so please check it lists every variable in `src/config.js` (`render.yaml` is test-checked; `.env.example` is not).
+9. **Frontend:** show the payment-check flag and the dashboard `needsAttention` count. There is no owner action to clear a flag by hand (decision 30); say if you want one.
+
+---
+
+# Returns and coupons (`feat/go-live-backend`)
+
+Nothing is pushed. `npm test` (391), `npm run arch` and `npm run lint` pass.
+
+- **Customer returns:** eligibility, create (photos, packaging acknowledgement, shop-paid shipping), list and detail; shown in the owner after-sales queue; decisions 31-33.
+- **Owner coupons:** list (with `usedCount`), create, update, activate/deactivate (`active`), and new delete-if-never-used; decision 34.
+- **Frontend:** build the return form (multipart) and the eligibility check; show `returnShippingPaidBy` and request status.
+
+---
+
+# Pre-launch hygiene (`feat/go-live-backend`, PR #7)
+
+- **npm audit:** 0 vulnerabilities (all severities). The old node-tar alert is gone; nothing to install.
+- **Secrets scan:** gitleaks over 126 commits reports 6 generic-api-key hits, all false positives (test fixture passwords built from parts, a UUID `attemptKey` in the OpenAPI example, a model slug). No real secret found.
+- **Ignore rules:** `.env*` is now ignored except `.env.example`; only `.env.example` is tracked. `public/temp/Screenshot (2).png` is tracked by mistake (see below).
+- **`.env.example`:** could not be edited here (blocked by the deny rule). A complete template with all 38 config variables plus `OWNER_MONGODB_URI` and `OWNER_DB_NAME` is ready to copy over it.
+
