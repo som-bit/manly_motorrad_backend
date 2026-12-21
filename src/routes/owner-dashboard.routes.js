@@ -26,6 +26,8 @@ import {
     listOwnerRequests, receiveOwnerRequest, updateOwnerRefund
 } from '../controllers/after-sales.controller.js';
 import { listOwnerReviews, moderateOwnerReview } from '../controllers/catalog_controllers/product-reviews.controller.js';
+import { putSiteContent } from '../controllers/site-content.controller.js';
+import { exportOrdersCsv, getSalesSummary, getTopProducts } from '../controllers/owner-reports.controller.js';
 import { previewInstagram } from '../controllers/owner-instagram.controller.js';
 import { createOwnerCoupon, deleteOwnerCoupon, getOwnerCoupon, listOwnerCoupons, updateOwnerCoupon } from '../controllers/owner-coupons.controller.js';
 import { authenticate, authorize } from '../middlewares/authentication_middleware/authentication.middleware.js';
@@ -48,6 +50,10 @@ router.post('/products/:productId/images', ownerWrite, rateLimit('owner-upload',
 router.put('/products/:productId/images/order', ownerWrite, jsonBody, reorderOwnerProductImages);
 router.patch('/products/:productId/images/:imageId', ownerWrite, jsonBody, updateOwnerProductImage);
 router.delete('/products/:productId/images/:imageId', ownerWrite, removeOwnerProductImage);
+router.put('/site-content', ownerWrite, jsonBody, putSiteContent);
+router.get('/reports/sales-summary', ownerRead, getSalesSummary);
+router.get('/reports/top-products', ownerRead, getTopProducts);
+router.get('/reports/orders.csv', ownerRead, rateLimit('owner-export', 30, 60_000), exportOrdersCsv);
 router.get('/categories', ownerRead, listOwnerCategories);
 router.post('/categories', ownerWrite, jsonBody, createOwnerCategory);
 router.patch('/categories/:categoryId', ownerWrite, jsonBody, updateOwnerCategory);

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Categories } from '../../models/categories.model.js';
 import { Product } from '../../models/product.models.js';
+import { thumbnailUrl, versionedUrl } from '../../utils/image-upload.js';
 import { productSpecsView } from './owner-product.service.js';
 
 const published = { publicationState: 'published' };
@@ -40,7 +41,7 @@ export function serialize(product, detail = false) {
         name: p.name,
         category: category ? { id: String(category._id), name: category.name } : null,
         media: (p.media || []).map(m => ({
-            url: m.url, alt: m.alt,
+            url: versionedUrl(m), thumbnailUrl: thumbnailUrl(m), alt: m.alt,
             credit: { name: m.credit.name, url: m.credit.url ?? null }
         })),
         price: p.price ? { amount: p.price.amount, currency: p.price.currency } : null,

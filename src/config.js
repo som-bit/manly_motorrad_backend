@@ -47,12 +47,17 @@ export function parseConfig(env) {
     const raw = envSchema.parse(Object.fromEntries(keys.map(key => [key, env[key]])));
     const production = raw.NODE_ENV === 'production';
     const origins = list(raw.STOREFRONT_ORIGINS);
+    // Who may read the public catalogue from a browser: CORS_ORIGIN (comma list) if
+    // set, otherwise the storefront origins in production. null (any origin) is only
+    // possible outside production, where nothing is configured.
+    const corsOrigins = list(raw.CORS_ORIGIN);
+    const catalogueOrigins = corsOrigins.length ? corsOrigins : (production ? origins : null);
     return deepFreeze({
         production,
         port: Number(raw.PORT || 8000),
         trustProxy: raw.TRUST_PROXY,
         swagger: !production && raw.ENABLE_SWAGGER === '1',
-        corsOrigin: raw.CORS_ORIGIN,
+        catalogueOrigins,
         storefrontOrigins: production ? origins : withLoopbackAliases(origins),
         mongo: { url: raw.MONGODB_URL, dbName: raw.MONGODB_DB_NAME?.trim() || undefined },
         log: { debug: !production && raw.MANLY_DEBUG === '1', pretty: !production && raw.MANLY_LOG_FORMAT !== 'json' },

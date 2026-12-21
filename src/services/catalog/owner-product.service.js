@@ -2,6 +2,7 @@ import { Product, maxFitmentEntries, productFinishes, productWeaves, skuPattern 
 import { findOrCreateCategory } from './category.service.js';
 import { ApiError } from '../../utils/api_error.js';
 import { canonicalInstagramUrl, instagramUrlError } from '../../utils/instagram-url.js';
+import { versionedUrl } from '../../utils/image-upload.js';
 import { log } from '../../utils/logger.js';
 import { escapeRegex, invalid, text } from '../../utils/request-validation.js';
 import { stockProduct, stockProductFields } from '../checkout/shelf-inventory.js';
@@ -51,7 +52,7 @@ export function ownerProduct(product, reserved = 0) {
         stock,
         price: catalog.price ? { amount: catalog.price.amount, currency: catalog.price.currency } : null,
         leadTime: catalog.leadTime ? { minDays: catalog.leadTime.minDays, maxDays: catalog.leadTime.maxDays } : null,
-        imageUrl: media?.url ?? null, alt: media?.alt ?? null,
+        imageUrl: versionedUrl(media), alt: media?.alt ?? null,
         instagramUrl: catalog.instagramUrl ?? null, instagramCredit: catalog.instagramCredit ?? null,
         instagramEmbedEnabled: catalog.instagramEmbedEnabled === true,
         sku: product.sku ?? null,
@@ -67,7 +68,7 @@ export function ownerProduct(product, reserved = 0) {
         },
         specs: specsView(catalog.specs),
         installationNotes: catalog.installationNotes ?? null,
-        media: (catalog.media ?? []).map(entry => ({ id: mediaId(entry), url: entry.url, alt: entry.alt })),
+        media: (catalog.media ?? []).map(entry => ({ id: mediaId(entry), url: versionedUrl(entry), alt: entry.alt })),
         createdAt: iso(product.createdAt), updatedAt: iso(product.updatedAt)
     };
 }

@@ -80,3 +80,55 @@ Nothing is pushed. `npm test` (391), `npm run arch` and `npm run lint` pass.
 - **Ignore rules:** `.env*` is now ignored except `.env.example`; only `.env.example` is tracked. `public/temp/Screenshot (2).png` is tracked by mistake (see below).
 - **`.env.example`:** could not be edited here (blocked by the deny rule). A complete template with all 38 config variables plus `OWNER_MONGODB_URI` and `OWNER_DB_NAME` is ready to copy over it.
 
+
+---
+
+# Launch polish (`feat/launch-polish`)
+
+Nothing is pushed. `npm test` (428), `npm run arch` and `npm run lint` pass. Decisions 35-47 in `docs/decisions.md`.
+
+## Done
+1. **Fast product images.** Uploads (gallery and quick publish) are auto-rotated, resized to at most 1600 px, stored as WebP (quality 80) with a 600 px thumbnail and a content hash. Image URLs in API responses carry `?v=<hash>`; with a matching `v` the photo is `public, max-age=31536000, immutable`, otherwise `public, no-cache`; ETag and 304 work; `?w=600` serves the thumbnail (`thumbnailUrl` on public media). Scripts: `image-sizes.js` (read-only) and `reencode-images.js` (dry run by default). Not done: I could not profile the live endpoints because I have no access to Atlas; run `image-sizes.js` to see which photos are large.
+2. **Staging cleanup.** `scripts/cleanup-test-data.js`, dry run by default.
+3. **Owner reports.** Sales summary, top products, orders CSV (IST, INR).
+4. **Site content.** Public `GET /api/site-content`, owner `PUT /api/owner/site-content`. Hero, announcement and about wording default to null because I cannot see the frontend's copy (decision 42).
+5. **Go-live hardening.** `/api/health`, graceful shutdown, request and keep-alive timeouts, CORS allowlist, customer write rate limits, Razorpay live keys by key swap, `npm audit` clean, README and `render.yaml` updated.
+
+## Behaviour changes to review
+- Photos are re-encoded at upload and the 4 MiB limit is unchanged; originals are not kept (decision 35).
+- Photo routes no longer send `no-store` (decision 36).
+- `rzp_live_` keys now work in production (decision 43).
+- Catalogue CORS no longer answers `*` in production (decision 44).
+
+## Run by hand
+Use your own connection string and database name. Run each dry run first and read it. Never run `cleanup-test-data.js` against the live database.
+
+```sh
+export MAINTENANCE_MONGODB_URI='<atlas connection string>' MAINTENANCE_DB_NAME='<database name>'
+
+# 1. See which photos are large (read-only). This is the profile I could not run myself.
+node scripts/image-sizes.js
+
+# 2. Back up before changing photos
+mongodump --uri="$MAINTENANCE_MONGODB_URI" --db="$MAINTENANCE_DB_NAME" --collection=productimages --out=./backup-photos
+mongodump --uri="$MAINTENANCE_MONGODB_URI" --db="$MAINTENANCE_DB_NAME" --collection=products --out=./backup-photos
+
+# 3. Re-encode stored photos: dry run, then apply (staging first)
+node scripts/reencode-images.js
+node scripts/reencode-images.js --apply
+
+# 4. Staging only: remove test data. Dry run, read the list, then apply
+node scripts/cleanup-test-data.js
+node scripts/cleanup-test-data.js --apply
+```
+
+Razorpay go-live (README "Going live with Razorpay"): live keys into `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`, the live webhook secret into `RAZORPAY_WEBHOOK_SECRET`, `NODE_ENV=production`, redeploy, one small real payment and refund.
+
+`.env.example` could not be edited here. Describe `CORS_ORIGIN` there as "comma-separated origins allowed to read the public catalogue; unset in production means STOREFRONT_ORIGINS". No other variable was added.
+
+## For the frontend
+- Product `media[].url` now ends in `?v=<hash>`: use it as given. New `media[].thumbnailUrl` (600 px) for grids. Photos are WebP. If the storefront proxies photo URLs it must forward the query string and `ETag`, `If-None-Match` and `Cache-Control`.
+- `GET /api/site-content` (public) and `PUT /api/owner/site-content` (owner, replaces the whole document). Plain text only. Null hero, announcement and about text means keep the storefront's own copy.
+- Owner reports: `GET /api/owner/reports/sales-summary`, `/top-products`, `/orders.csv`, with `from` and `to` as `YYYY-MM-DD` India dates.
+- `GET /api/health` for uptime monitors.
+- Contact email and social links exist in both `/api/store-settings` and `/api/site-content`; decide which the storefront reads (I suggest site-content, and leaving store-settings for the business name).

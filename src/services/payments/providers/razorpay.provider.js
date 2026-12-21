@@ -23,10 +23,14 @@ function gatewayFor(client, keyId, keySecret) {
     });
 }
 
-// Test-mode keys only (rzp_test_); anything else answers 503.
+// Going live is a key swap: rzp_test_ keys work everywhere and rzp_live_ keys
+// only in production, so a live key on a developer machine or in a test run
+// cannot take real money. Any other key answers 503.
+const keyPattern = production => (production ? /^rzp_(?:test|live)_[a-zA-Z0-9_-]+$/ : /^rzp_test_[a-zA-Z0-9_-]+$/);
+
 async function connect() {
     const { keyId, keySecret } = config().razorpay;
-    if (!/^rzp_test_[a-zA-Z0-9_-]+$/.test(keyId ?? '') || !keySecret?.trim()) throw paymentUnavailable();
+    if (!keyPattern(config().production).test(keyId ?? '') || !keySecret?.trim()) throw paymentUnavailable();
     if (testClient && !config().production) return gatewayFor(testClient, keyId, keySecret);
     try {
         const { default: Razorpay } = await import('razorpay');

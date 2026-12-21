@@ -162,3 +162,86 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     storefront and OpenAPI already use them. `DELETE /api/owner/coupons/:id` works only when `usedCount` is 0 and
     no order, even a canceled one, cites the code; otherwise 409 `coupon_used` and the owner deactivates it.
 
+
+## Launch polish (feat/launch-polish)
+
+35. **Product photos are re-encoded at upload.** Both upload paths (owner gallery and quick publish) auto-rotate,
+    resize to at most 1600 px wide (never enlarged), convert to WebP at quality 80 and also store a 600 px
+    thumbnail and a 16-character sha256 hash. `sharp` was already installed, so nothing new is needed. The 4 MiB
+    upload limit and the decode checks are unchanged. Originals are not kept.
+36. **Versioned URLs, cached for a year.** The hash is stored on the media entry (`publicCatalog.media[].version`)
+    and API responses append `?v=<hash>` to internal photo URLs (catalogue, owner, cart lines); the stored `url`
+    stays unversioned so gallery edits and fixtures are unaffected. Absolute external URLs and photos without a
+    hash are left alone. A new `thumbnailUrl` (`&w=600`) is added to public media. The photo routes send a strong
+    ETag (`"<hash>"`, `"<hash>-600"`) and Express answers 304. `Cache-Control` is `public, max-age=31536000,
+    immutable` only when `?v` equals the current hash, otherwise `public, no-cache`, so stale links never freeze.
+    The photo routes no longer send `no-store`; no other route changed. `?w` accepts only 600 and `?v` only a
+    hash; anything else is 400.
+    Cost to accept: once a browser or CDN has a versioned URL, unpublishing the product does not evict it before
+    the year is up. Photos are public marketing images, so this is acceptable.
+37. **Old photos keep working before migration.** A photo stored without hash or thumbnail is served as stored,
+    hashed on the fly, with `no-cache` and no `?v=`; `?w=600` returns the full image for it. Run
+    `scripts/reencode-images.js --apply` to convert them. It is idempotent, keeps every photo id and only changes
+    the stored bytes, thumbnail, hash and media `version`. Take a `mongodump` of `productimages` and `products`
+    first because it overwrites the originals.
+38. **Maintenance scripts take explicit connection variables** (`MAINTENANCE_MONGODB_URI`,
+    `MAINTENANCE_DB_NAME`), no fallback to the app database, no dotenv, like `provision-owner.js`.
+39. **Staging cleanup is conservative.** `scripts/cleanup-test-data.js` matches the whole word `test` (so
+    "contest" and "attest" are safe), `Claude smoke`, `ZZTEST...`, courier "Test courier" and tracking
+    TEST123456, case-insensitively, on reviews, enquiries, after-sales requests, orders, custom orders, refunds and
+    invoices. Dependents (photos, refunds, invoices, returns of a matched order) are deleted with it. It prints
+    collection, id, field and reason only, never customer text. Invoice numbers must not have gaps, so the invoice
+    counter is rewound only when the deleted invoices were the last numbers of their financial year; otherwise the
+    script says so and leaves it. Shelf stock and stock movements are not touched; correct stock in the owner
+    editor. Orders that still hold reserved stock (unpaid checkouts) are skipped and listed, because deleting one
+    loses those units for good; an enquiry and its custom order are deleted together whichever matched; coupon use
+    counts are recomputed from the remaining orders for every coupon a deleted order used. Dry run is the default.
+40. **Owner reports (M10).** `GET /api/owner/reports/sales-summary`, `/top-products`, `/orders.csv`. Ranges are whole
+    India (IST) calendar days, both ends inclusive, `YYYY-MM-DD`, at most 366 days, default the last 30 days; the
+    server converts to UTC (+05:30) once, in `src/utils/ist-range.js`, and groups daily buckets in `Asia/Kolkata`.
+    Revenue is the total of `paid` checkout orders (shipping included, after coupons), counted on `paidAt`. Refunds
+    are processed refunds on orders, counted on `processedAt`, shown beside revenue and netted only in
+    `netRevenuePaise`. A paid order voided after payment keeps `status: paid` (only `canceledAfterPaymentAt` is
+    set), so its revenue stays in the day it was paid and its processed refund is subtracted once in the net; a test
+    pins this. Custom orders are not in these reports (not asked; say if you want them added). The CSV lists
+    every checkout order created in the range with amounts in rupees and IST times, leaves out customer names,
+    phones and addresses, and prefixes cells starting with `= + - @` so a spreadsheet will not run them as formulas.
+    The export is rate limited at 30 a minute.
+41. **Site content is its own endpoint, not store settings.** `/api/store-settings` is an exact public allowlist the
+    storefront already depends on, so it is unchanged. New: `GET /api/site-content` (public, `Cache-Control: public,
+    max-age=60`) and `PUT /api/owner/site-content` (owner, CSRF). Sections: `hero {title, subtitle}`, `announcement
+    {enabled, text, linkUrl}`, `about {text}`, `contact {email, phone, address}`, `social {instagram, youtube,
+    facebook}`. PUT replaces the whole document (send what GET returned, edited; every section and field required,
+    null clears), so the dashboard form and the API match and a partial save cannot half-apply. All text is plain
+    text, validated for length and control characters; announcement links are https or a storefront path, never
+    `javascript:` or protocol-relative; social URLs must be https on the network's own domain.
+42. **Defaults are read-time, not seeded.** With no stored document, GET returns the storefront's current contact
+    details (manlymotorrad@gmail.com, +91 70477 24530, Basirhat, North 24 Parganas, West Bengal 743411). I could not
+    see the frontend's hero, announcement or about wording, and did not invent any: those are null, which the
+    storefront should treat as "keep my own copy" until the owner saves. A stored null is an explicit clear and
+    does not fall back to the default. Social links default to null for the same reason.
+43. **Razorpay live mode is a key swap.** The provider used to accept `rzp_test_` keys only, so going live needed a
+    code change. It now accepts `rzp_live_` keys when `NODE_ENV=production` and still only `rzp_test_` elsewhere, so a
+    live key on a laptop or in a test run cannot take real money. Nothing else in the payment code depends on the key
+    mode: signatures use the key and webhook secrets you set. Staging that runs as production can keep test keys.
+44. **Public catalogue CORS never falls back to `*` in production.** An unset `CORS_ORIGIN` used to leave the `cors`
+    package's default (`*`). `CORS_ORIGIN` is now a comma list; unset in production it means `STOREFRONT_ORIGINS`;
+    only an unconfigured development setup is open. Every other `/api` path was already an exact allowlist.
+    Behaviour change: the catalogue now answers with `Access-Control-Allow-Origin` only to a listed origin, where a
+    single configured value used to be sent to everyone.
+45. **Health, shutdown and timeouts.** `/api/health` (public, plain JSON, 5 s cache, 200 or 503, no error text) sits beside
+    `/healthz` (process only, used by Render so a database blip does not restart the service) and `/readyz`. Shutdown
+    now drains requests before stopping workers and closing MongoDB, never hangs on keep-alive sockets, and force-exits
+    1 after 25 s; repeat signals are ignored. Node's keep-alive is 65 s (its 5 s default is shorter than most proxies'
+    idle time, which gives sporadic 502s on reused connections) and a request that has not begun answering in 30 s
+    gets a JSON 503. The 503 does not cancel the handler: it only stops the client waiting, so a retry of a write
+    can race the original. For that reason multipart uploads are exempt (a phone on a slow link can need longer than
+    30 s to send its photos); the 120 s request-body limit bounds them instead. The 30 s is fixed in code, not an
+    env var, so `render.yaml` and `.env.example` need no new keys.
+46. **Rate limits audited.** Login, register, password flows, checkout quote and payment, order payment steps, returns,
+    after-sales, enquiries, review writes, uploads and the CSV export were already limited. Added one shared
+    `customer-write` budget (120 a minute) for the customer writes that had none: addresses, wishlist, cart, profile,
+    withdrawals, quote accept and decline, review delete.
+47. **Dependency audit:** `npm audit` reports 0 vulnerabilities, so nothing needs approval. Patch updates are available
+    (mongoose 9.13.6, razorpay 2.9.9, sharp 0.35.6, nodemailer 10.6.10, cors 2.8.6, dotenv 16.6.1); none is
+    security-related and none was installed.

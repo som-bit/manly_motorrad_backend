@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import connectDB from './db/db_index.js';
 import { startupConfig } from './config.js';
 import { errorKind, log } from './utils/logger.js';
+import { configureServerTimeouts, gracefulShutdown, handleShutdownSignals } from './utils/server-lifecycle.js';
 
 dotenv.config();
 dotenv.config({ path: './env' });
@@ -37,14 +38,10 @@ try {
     const stopNotifications = startNotificationWorker();
     const server = app.listen(port, () => log('info', 'api.listening', { port, mode: 'configured' }));
     const stopCheckoutExpiration = startCheckoutExpiration();
-    async function stop() {
-        await Promise.all([new Promise(resolve => server.close(resolve)), stopCheckoutExpiration()]);
-        await stopWorker?.();
-        await stopNotifications();
-        await mongoose.disconnect();
-    }
-    process.once('SIGTERM', stop);
-    process.once('SIGINT', stop);
+    configureServerTimeouts(server);
+    handleShutdownSignals(() => gracefulShutdown({
+        server, stops: [stopCheckoutExpiration, () => stopWorker?.(), stopNotifications, () => mongoose.disconnect()]
+    }));
     server.once('error', error => {
         log('error', 'api.listener_failed', { port, kind: errorKind(error) });
         process.exit(1);

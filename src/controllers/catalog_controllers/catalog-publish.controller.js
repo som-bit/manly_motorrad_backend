@@ -1,4 +1,5 @@
 import multer from 'multer';
+import { imageQuery, sendImage } from './image-response.js';
 import { ApiError } from '../../utils/api_error.js';
 import { ApiResponse } from '../../utils/api_response.js';
 import { asyncHandler } from '../../utils/async_handler.js';
@@ -110,9 +111,8 @@ export const publishCatalogueProduct = asyncHandler(async (req, res) => {
 });
 
 export const getCatalogueImage = asyncHandler(async (req, res) => {
+    const options = imageQuery(req.query);
     const image = await publishedCatalogueImage(req.params.slug);
-    if (!image?.bytes) throw new ApiError(404, 'Photo not found');
-    res.setHeader('Content-Type', image.mime);
-    res.set('X-Content-Type-Options', 'nosniff')
-        .set('Cache-Control', 'no-store').send(image.bytes);
+    if (!image) throw new ApiError(404, 'Photo not found');
+    sendImage(req, res, image, options);
 });

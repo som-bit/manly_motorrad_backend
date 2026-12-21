@@ -13,6 +13,8 @@ const publicReads = [
     ['catalog_collection', /^\/catalog\/collections\/[^/]+\/?$/],
     ['catalog_reviews', /^\/catalog\/products\/[^/]+\/reviews\/?$/],
     ['store_settings', /^\/store-settings\/?$/],
+    ['health', /^\/health\/?$/],
+    ['site_content', /^\/site-content\/?$/],
     ['guest_cart', /^\/cart\/?$/],
     ['checkout_serviceability', /^\/checkout\/serviceability\/?$/],
     ['checkout_offers', /^\/checkout\/offers\/?$/]

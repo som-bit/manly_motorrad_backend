@@ -35,10 +35,41 @@ test('the payment gateway exposes provider calls, not the client or the key secr
         assert.equal(gateway.verifySignature('order_1|pay_1', signature), true);
         assert.equal(gateway.verifySignature('order_1|pay_2', signature), false);
         process.env.RAZORPAY_KEY_ID = 'rzp_live_container';
-        await assert.rejects(paymentGateway(), { statusCode: 503 });
+        await assert.rejects(paymentGateway(), { statusCode: 503 }, 'a live key is refused outside production');
     } finally {
         setRazorpayClientForTests(null);
         restore('RAZORPAY_KEY_ID', saved.id);
         restore('RAZORPAY_KEY_SECRET', saved.secret);
+    }
+});
+
+test('going live is a key swap: production accepts live and test keys, other environments only test keys', async () => {
+    const saved = Object.fromEntries(['NODE_ENV', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET'].map(key => [key, process.env[key]]));
+    const restore = () => {
+        for (const [key, value] of Object.entries(saved)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    };
+    try {
+        process.env.NODE_ENV = 'production';
+        process.env.RAZORPAY_KEY_SECRET = 'live-secret-value';
+        for (const keyId of ['rzp_live_abc123', 'rzp_test_abc123']) {
+            process.env.RAZORPAY_KEY_ID = keyId;
+            const gateway = await paymentGateway();
+            assert.equal(gateway.keyId, keyId);
+            const signature = createHmac('sha256', 'live-secret-value').update('order_1|pay_1').digest('hex');
+            assert.equal(gateway.verifySignature('order_1|pay_1', signature), true);
+        }
+        for (const keyId of ['rzp_prod_abc', 'live_abc', '', undefined]) {
+            if (keyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+            else process.env.RAZORPAY_KEY_ID = keyId;
+            await assert.rejects(paymentGateway(), { statusCode: 503 }, String(keyId));
+        }
+        process.env.RAZORPAY_KEY_ID = 'rzp_live_abc123';
+        process.env.NODE_ENV = 'test';
+        await assert.rejects(paymentGateway(), { statusCode: 503 });
+    } finally {
+        restore();
     }
 });

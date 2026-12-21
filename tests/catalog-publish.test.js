@@ -178,15 +178,15 @@ test('owner multipart publish through public list, detail, and photo with dispos
             assert.equal(product.category.name, base.category);
             assert.deepEqual(product.price, { amount: 1250.5, currency: 'INR' });
             assert.deepEqual(product.leadTime, { minDays: 2, maxDays: 5, note: null });
-            assert.equal(product.media[0].url, '/api/catalog/products/review-carbon-panel/image');
+            assert.match(product.media[0].url, /^\/api\/catalog\/products\/review-carbon-panel\/image\?v=[a-f0-9]{16}$/);
             assert.equal(Object.hasOwn(product, 'stock'), false);
             assert.equal(Object.hasOwn(data.products[0], 'stock'), false);
             assert.equal(Object.hasOwn(product, 'catalogueImage'), false);
             const image = await get(product.media[0].url);
             assert.equal(image.status, 200);
-            assert.equal(image.headers.get('content-type'), 'image/png');
+            assert.equal(image.headers.get('content-type'), 'image/webp');
             assert.equal(image.headers.get('x-content-type-options'), 'nosniff');
-            assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+            assert.equal((await sharp(Buffer.from(await image.arrayBuffer())).metadata()).format, 'webp');
             const stored = await Product.findOne({ slug: 'review-carbon-panel' });
             assert.equal(stored.stock, 7);
             assert.equal(stored.catalogueImage, undefined);
@@ -209,8 +209,8 @@ test('owner multipart publish through public list, detail, and photo with dispos
                 assert.deepEqual(detail.fitment, { status: 'unknown', entries: [], notes: null });
                 const photo = await get(detail.media[0].url);
                 assert.equal(photo.status, 200);
-                assert.equal(photo.headers.get('content-type'), `image/${format}`);
-                assert.deepEqual(Buffer.from(await photo.arrayBuffer()), bytes);
+                assert.equal(photo.headers.get('content-type'), 'image/webp');
+                assert.equal((await sharp(Buffer.from(await photo.arrayBuffer())).metadata()).format, 'webp');
             }
         });
         await t.test('Instagram multipart field errors are explicit', async () => {

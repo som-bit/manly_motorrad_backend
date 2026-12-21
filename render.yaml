@@ -1,5 +1,9 @@
 # Render Blueprint for the Manly Motorrad API. Every secret and setting is
 # sync: false, so Render asks for it in the dashboard and no value lives here.
+# /healthz answers while the process runs (no database), so a database blip does
+# not restart the service; /api/health and /readyz report the database.
+# The API drains requests and exits within 25 s of SIGTERM, inside Render's
+# default 30 s shutdown window.
 services:
   - type: web
     name: manly-motorrad-api
