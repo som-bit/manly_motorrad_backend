@@ -16,7 +16,7 @@ import healthRoutes from './routes/health.routes.js';
 import { requestTimeout } from './middlewares/request-timeout.js';
 import { apiGate } from './middlewares/api-gate.js';
 import { traceRequest, routePrefix } from './middlewares/request-tracing.js';
-import { ApiError } from './utils/api_error.js';
+import { ApiError, errorBody } from './utils/api_error.js';
 import { errorKind, log } from './utils/logger.js';
 import { isMongoError, mongoErrorFields, mongoErrorResponse } from './utils/mongo-errors.js';
 import { routeMethods } from './utils/api-routes.js';
@@ -113,11 +113,7 @@ app.use((err, req, res, next) => {
     if (err.type === 'entity.too.large') err = new ApiError(413, 'Request body is too large');
 
     if (err instanceof ApiError) {
-        return res.status(err.statusCode).json({
-            success: false,
-            message: err.message,
-            errors: err.errors || [],
-        });
+        return res.status(err.statusCode).json(errorBody(err.message, err.errors || []));
     }
 
     const database = mongoErrorResponse(err);
@@ -125,15 +121,11 @@ app.use((err, req, res, next) => {
         const { status, message } = database;
         log('error', 'db.request_failed', { status, ...mongoErrorFields(err) });
         res.set('Cache-Control', 'no-store');
-        return res.status(status).json({ success: false, message, errors: [] });
+        return res.status(status).json(errorBody(message));
     }
 
     log('error', 'http.unhandled_error', isMongoError(err) ? mongoErrorFields(err) : { kind: errorKind(err) });
-    return res.status(500).json({
-        success: false,
-        message: 'Internal server error',
-        errors: [],
-    });
+    return res.status(500).json(errorBody('Internal server error'));
 });
 
 export { app };

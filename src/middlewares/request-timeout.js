@@ -1,4 +1,5 @@
 import { log } from '../utils/logger.js';
+import { errorBody } from '../utils/api_error.js';
 
 // Answers 503 when a request has not started its response within ms, so a
 // stuck handler cannot hold a client (or the proxy in front) open until the
@@ -14,7 +15,7 @@ export function requestTimeout(ms) {
         const timer = setTimeout(() => {
             if (res.headersSent) return;
             log('warn', 'http.request_timeout', { method: req.method, timeoutMs: ms });
-            res.set('Cache-Control', 'no-store').status(503).json({ success: false, message: 'The request took too long. Try again.', errors: [] });
+            res.set('Cache-Control', 'no-store').status(503).json(errorBody('The request took too long. Try again.'));
         }, ms);
         timer.unref();
         res.once('close', () => clearTimeout(timer));
