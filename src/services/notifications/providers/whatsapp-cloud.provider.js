@@ -1,6 +1,6 @@
 import { whatsappDigits } from '../whatsapp-number.js';
 import { renderWhatsapp } from '../whatsapp-templates.js';
-import { skipReasonFor } from './whatsapp-errors.js';
+import { skipReasonFor } from '../whatsapp-errors.js';
 
 // The Graph API version, pinned in one place.
 export const graphVersion = 'v23.0';

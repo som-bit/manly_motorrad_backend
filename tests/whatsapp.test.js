@@ -12,7 +12,7 @@ import { User } from '../src/models/user.model.js';
 import { optOutWhatsappNumber, setWhatsappOptIn } from '../src/services/accounts/whatsapp-consent.service.js';
 import { processNextNotification } from '../src/services/notifications/notification-delivery.service.js';
 import { notificationEvents, queueNotifications } from '../src/services/notifications/notification.service.js';
-import { whatsappSkipReasons } from '../src/services/notifications/providers/whatsapp-errors.js';
+import { whatsappSkipReasons } from '../src/services/notifications/whatsapp-errors.js';
 import { createWhatsappCloudChannel, graphVersion } from '../src/services/notifications/providers/whatsapp-cloud.provider.js';
 import { createWhatsappLocalChannel } from '../src/services/notifications/providers/whatsapp-local.provider.js';
 import { stopFilter, whatsappNumber } from '../src/services/notifications/whatsapp-number.js';

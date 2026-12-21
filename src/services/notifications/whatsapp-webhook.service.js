@@ -1,7 +1,7 @@
 import { Notification } from '../../models/notification.model.js';
 import { log } from '../../utils/logger.js';
 import { optOutWhatsappNumber } from '../accounts/whatsapp-consent.service.js';
-import { skipReasonFor } from './providers/whatsapp-errors.js';
+import { skipReasonFor } from './whatsapp-errors.js';
 
 // Applies a verified WhatsApp webhook payload: delivery statuses for messages
 // we sent, and STOP replies. Both are safe to repeat and to receive out of
