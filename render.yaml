@@ -85,6 +85,22 @@ services:
         sync: false
       - key: OWNER_ALERT_WHATSAPP
         sync: false
+      - key: STORAGE_PROVIDER
+        sync: false
+      - key: IMAGE_CACHE_MB
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_PUBLIC_BASE_URL
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
       - key: LOG_LEVEL
         sync: false
       - key: MANLY_DEBUG
