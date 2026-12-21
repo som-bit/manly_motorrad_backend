@@ -1,4 +1,5 @@
 import { performance } from 'node:perf_hooks';
+import mongoose from 'mongoose';
 import { ProductImage } from '../../models/product-image.model.js';
 import { activeStorage, storageProvider } from '../../container.js';
 import { config } from '../../config.js';
@@ -46,11 +47,17 @@ export async function removeImage({ productId, imageId }) {
 }
 
 // Loads only the bytes the request needs: the thumbnail or the full photo,
-// never both. Photos stored before re-encoding have no thumbnail, so they fall back to the full bytes.
+// never both, and none for a photo that lives in R2 (it is redirected). Photos
+// stored before re-encoding have no thumbnail, so they fall back to the full bytes.
 async function loadRecord(imageId, productId, thumbnail) {
-    const find = fields => ProductImage.findOne({ _id: imageId, product: productId }).select(fields).lean();
-    const record = await find(`mime hash storage ${thumbnail ? 'thumb' : 'bytes'}`);
-    if (record && !record.storage && thumbnail && !record.thumb) return find('mime hash bytes');
+    const field = thumbnail ? 'thumb' : 'bytes';
+    const [record] = await ProductImage.aggregate([
+        { $match: { _id: new mongoose.Types.ObjectId(imageId), product: productId } },
+        { $project: { mime: 1, hash: 1, storage: 1, [field]: { $cond: [{ $eq: ['$storage.provider', 'r2'] }, '$$REMOVE', `$${field}`] } } }
+    ]);
+    if (record && !record.storage && thumbnail && !record.thumb) {
+        return ProductImage.findOne({ _id: imageId, product: productId }).select('mime hash bytes').lean();
+    }
     return record;
 }
 
@@ -71,9 +78,15 @@ export async function readImage(imageId, productId, { thumbnail }) {
         const provider = storageProvider(storage.provider);
         const url = provider.publicUrl(storage, { thumbnail });
         if (url) return { redirectUrl: url, timing };
-        const fetched = await provider.fetch(record, { thumbnail });
-        if (!fetched) return null;
-        return { image: { mime: fetched.mime, bytes: fetched.bytes, thumb: thumbnail ? fetched.bytes : null, hash: record.hash }, timing };
+        // No public URL (the R2 settings were removed): use the MongoDB copy while one is kept.
+        const kept = await ProductImage.findOne({ _id: imageId }).select(thumbnail ? 'thumb' : 'bytes').lean();
+        const copy = kept?.[thumbnail ? 'thumb' : 'bytes'];
+        if (!copy) {
+            const fetched = await provider.fetch(record, { thumbnail });
+            if (!fetched) return null;
+            return { image: { mime: fetched.mime, bytes: fetched.bytes, thumb: thumbnail ? fetched.bytes : null, hash: record.hash }, timing };
+        }
+        Object.assign(record, { [thumbnail ? 'thumb' : 'bytes']: copy });
     }
     const bytes = buffer(record.bytes);
     const thumb = buffer(record.thumb);

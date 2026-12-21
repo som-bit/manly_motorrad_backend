@@ -103,7 +103,8 @@ export async function planCleanup() {
     const testProducts = await Product.find({ slug: { $in: testProductSlugs } }).select('slug').lean();
     const stillOrdered = new Set((await Order.distinct('items.product', { _id: { $nin: orders }, 'items.product': { $in: testProducts.map(row => row._id) } })).map(String));
     const productRows = testProducts.map(row => ({ id: String(row._id), field: 'slug', reason: 'test product slug' }));
-    found.product = productRows.filter(row => !stillOrdered.has(row.id));
+    const slugOf = new Map(testProducts.map(row => [String(row._id), row.slug]));
+    found.product = productRows.filter(row => !stillOrdered.has(row.id)).map(row => ({ ...row, slug: slugOf.get(row.id) }));
     const products = found.product.map(row => oid(row.id));
     const productReviews = await Review.find({ product: { $in: products } }).select('_id').lean();
     const productImages = await ProductImage.find({ product: { $in: products } }).select('_id storage').lean();
@@ -126,7 +127,7 @@ export async function planCleanup() {
     const couponCodes = await Order.distinct('coupon.code', { _id: { $in: orders } });
     const orderedProducts = testProducts.filter(row => stillOrdered.has(String(row._id))).map(row => String(row._id));
     const objectStorePhotos = productImages.filter(row => row.storage?.provider === 'r2').length;
-    return { found, plan, stockMovements, couponCodes, heldOrders: [...heldIds], orderedProducts, objectStorePhotos };
+    return { found, plan, stockMovements, couponCodes, heldOrders: [...heldIds], orderedProducts, objectStorePhotos, productSlugs: Object.fromEntries(slugOf) };
 }
 
 // Invoice numbers have no gaps. The counter moves back only when what is left
@@ -147,14 +148,14 @@ async function rewindInvoiceCounters(deletedInvoices, report) {
 }
 
 export async function cleanupTestData({ apply = false, report = () => {} } = {}) {
-    const { found, plan, stockMovements, couponCodes, heldOrders, orderedProducts, objectStorePhotos } = await planCleanup();
+    const { found, plan, stockMovements, couponCodes, heldOrders, orderedProducts, objectStorePhotos, productSlugs } = await planCleanup();
     for (const [label, rows] of Object.entries(found)) {
-        for (const row of rows) report(`match  ${label}  ${row.id}  field=${row.field}  reason=${row.reason}`);
+        for (const row of rows) report(`match  ${label}  ${row.id}${row.slug ? `  slug=${row.slug}` : ''}  field=${row.field}  reason=${row.reason}`);
     }
     const counts = Object.fromEntries(Object.entries(plan).map(([key, ids]) => [key, ids.length]));
     report(`${apply ? 'Deleting' : 'Would delete'}: ${JSON.stringify(counts)}`);
     for (const id of heldOrders) report(`skip   order  ${id}  still holds reserved stock; cancel it or wait for the expiry sweep, then run again`);
-    for (const id of orderedProducts) report(`skip   product  ${id}  still referenced by an order that stays; delete or archive it in the owner dashboard instead`);
+    for (const id of orderedProducts) report(`skip   product  ${id}  slug=${productSlugs[id]}  still referenced by an order that stays; delete or archive it in the owner dashboard instead`);
     if (objectStorePhotos) report(`note: ${objectStorePhotos} photo(s) of these products live in R2; their objects stay in the bucket (delete them in the Cloudflare dashboard)`);
     if (couponCodes.length) report(`note: coupon use counts will be recomputed for ${couponCodes.length} coupon(s): ${couponCodes.join(', ')}`);
     if (stockMovements) report(`note: ${stockMovements} stock movement(s) belong to these orders and are kept; correct shelf stock in the owner stock editor`);

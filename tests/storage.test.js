@@ -251,3 +251,43 @@ test('the R2 migration is a dry run by default, verifies before switching, is id
         assert.equal((await reencode.reencodeImages({ apply: true })).failed, 0, 'the re-encode script ignores photos that live in R2');
     });
 });
+
+test('if the R2 public URL setting disappears, kept MongoDB copies still serve and no junk redirect is sent', async () => {
+    const r2 = fakeR2Fetch(fakeR2Settings);
+    const provider = createR2Provider(fakeR2Settings, { fetchImpl: r2.fetchImpl });
+    const { migrateImagesToR2 } = await import('../scripts/migrate-images-to-r2.js');
+    await withApi('storage_rollback_test', { env: { R2_PUBLIC_BASE_URL: fakeR2Settings.publicBaseUrl } }, async ({ request, ownerCookie, origin }) => {
+        const owner = (path, options = {}) => request(path, { cookie: ownerCookie, ...options });
+        const id = (await owner('/api/owner/products', { method: 'POST', body: { name: 'Rollback Panel', category: 'Panels', price: 100 } })).body.data.product.id;
+        const form = new FormData();
+        form.set('alt', 'a');
+        form.set('photo', new Blob([await photo()], { type: 'image/jpeg' }), 'a.jpg');
+        assert.equal((await owner(`/api/owner/products/${id}/images`, { method: 'POST', body: form })).status, 201);
+        await owner(`/api/owner/products/${id}/publication`, { method: 'PATCH', body: { state: 'published' } });
+        await migrateImagesToR2({ apply: true, provider, report: () => {} });
+        const record = await ProductImage.findOne({ product: id }).lean();
+        const internal = `${origin}/api/catalog/products/rollback-panel/images/${record._id}`;
+        assert.equal((await noFollow(internal)).status, 302);
+
+        process.env.R2_PUBLIC_BASE_URL = '';
+        try {
+            imageCache().clear();
+            const detail = (await request('/api/catalog/products/rollback-panel')).body.data.media[0];
+            assert.match(detail.url, /^\/api\/catalog\/products\/rollback-panel\/images\/[a-f0-9]{24}\?v=/, 'the product falls back to the API URL');
+            const served = await request(detail.url, { raw: true });
+            assert.equal(served.status, 200, 'the kept MongoDB copy serves');
+            assert.equal((await served.arrayBuffer()).byteLength > 0, true);
+            const thumb = await request(detail.thumbnailUrl ?? `${detail.url}&w=600`, { raw: true });
+            assert.equal(thumb.status, 200);
+            await thumb.arrayBuffer();
+
+            await ProductImage.updateOne({ _id: record._id }, { $unset: { bytes: 1, thumb: 1 } });
+            imageCache().clear();
+            const gone = await noFollow(internal);
+            assert.notEqual(gone.status, 302, 'never a redirect to a missing base URL');
+            assert.equal(gone.status, 503, 'without a copy or a base URL the photo is unavailable, not a broken redirect');
+        } finally {
+            process.env.R2_PUBLIC_BASE_URL = fakeR2Settings.publicBaseUrl;
+        }
+    });
+});

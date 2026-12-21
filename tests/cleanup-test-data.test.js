@@ -158,7 +158,8 @@ test('cleanup-test-data removes test products by exact slug with their photos, r
         assert.equal(dry.counts.product, 3);
         assert.deepEqual([dry.counts.productImage, dry.counts.review, dry.counts.productStockMovement], [2, 1, 1]);
         assert.deepEqual(dry.orderedProducts, [String(ids['test-product-delete-me'])]);
-        assert.ok(lines.some(line => line.startsWith('skip   product')));
+        assert.ok(lines.some(line => line.startsWith('skip   product') && line.includes('slug=test-product-delete-me')));
+        assert.ok(lines.some(line => line.startsWith('match  product') && line.includes('slug=test25')), 'the slug is printed so the owner recognises it');
         assert.ok(lines.some(line => line.includes('live in R2')));
         assert.equal(await collection('products').countDocuments(), slugs.length, 'a dry run deletes nothing');
 

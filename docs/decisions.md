@@ -280,8 +280,8 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     production, `warn` under `NODE_ENV=test` (quiet test output), `debug` otherwise. AGENTS.md says to suppress debug
     records in production; the owner's launch brief overrides that: debug can now be switched on temporarily in
     production with `LOG_LEVEL=debug` (and off again), and is off by default there. An unknown `LOG_LEVEL` stops the
-    boot. Records are `{ timestamp, service, level, event, requestId, ... }`; request lines add `method, route, status,
-    duration` (milliseconds). Renamed from `time` and `durationMs`: nothing in the repo or the tests read the old names;
+    boot. Records are `{ timestamp, service, level, event, requestId, ... }`; every request writes one `http.completed` line at
+    `info` (5xx at `error`) with `method, route, status, duration` (milliseconds), so the production default shows them. Renamed from `time` and `durationMs`: nothing in the repo or the tests read the old names;
     anything that parses production logs outside the repo must follow. Production stays single-line JSON, local stays
     the readable format. `tests/log-hygiene.test.js` scans every log line of a sign-up/login/recovery/address/checkout
     flow for emails, phones, PIN codes, street text and Razorpay ids.
@@ -356,3 +356,38 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     PIN and payment id and checks none appears). At most 30 events a minute; a failed send logs only the error type.
     `index.js` now has an `uncaughtException` handler that logs the type, reports and exits 1 after one second; it no
     longer prints the raw stack (which could quote data) to stderr.
+
+### Launch configuration, safety and review follow-ups
+
+61. **WhatsApp is off, and not required, in production.** An unset `NOTIFY_WHATSAPP_MODE` is `none` in production and `local`
+    elsewhere; an explicit `local` in production still refuses to boot; `cloud` still needs its four settings. The code is
+    unchanged. This is the business rule (WhatsApp out of scope) applied to boot. It changed one existing test: the case
+    "unset mode is refused in production" was dropped because that behaviour is now the opposite on purpose.
+62. **Resend test sender refused in production (B5).** With `NOTIFY_EMAIL_MODE=resend` and `NODE_ENV=production` a
+    `NOTIFY_EMAIL_FROM` ending in `@resend.dev` stops the boot with a message to use the verified domain; it is allowed
+    outside production. A guard, not a verification: DNS still has to be done (go-live.md).
+63. **Backups are plain exports, not mongodump (B7).** mongodump is not installed here and may not be on a laptop, so
+    `scripts/backup-db.js` writes canonical Extended JSON lines per collection (ObjectIds, dates and photo bytes survive
+    exactly), indexes, and a manifest with counts and SHA-256; `scripts/restore-db.js` verifies it, is a dry run by default,
+    restores only into empty collections and recreates indexes. `--replace` is the only way to overwrite. Atlas continuous
+    backup stays the primary safety net. Backup folders hold customer data, are mode 0700 and gitignored.
+64. **Test products are cleaned by exact slug (B8).** `scripts/cleanup-test-data.js` also removes the products
+    `2test`, `test`, `test25` and `test-product-delete-me`, with their photos, reviews and stock history. A product an order that
+    stays still refers to is skipped and named (deleting it would break that order). Photos in R2 are not removed from the
+    bucket (the script says how many). Nothing was run against any database from this branch: dry run is the default and the
+    owner must run it.
+65. **Security check results (B9).** `npm audit`: 0 vulnerabilities. gitleaks over all 148 commits: 6 findings, all false
+    positives (test-fixture passwords in four tests, a sample `attemptKey` field in `docs/openapi.json`); no real secret in
+    history, and only `.env.example` of the `.env*` files is tracked. `helmet` is still not used (decision in
+    `docs/cleanup-plan.md`): `app.js` sets the same headers by hand (CSP `default-src 'none'`, `frame-ancestors 'none'`,
+    `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS in production, no `X-Powered-By`), which is
+    enough for a JSON/image API. Both cookies (`manly_session`, `manly_guest_cart`) are `HttpOnly`, `SameSite=Lax` and `Secure`
+    when `NODE_ENV=production`.
+66. **R2 rollback safety.** `publicUrl` returns nothing when `R2_PUBLIC_BASE_URL` is unset, so no redirect to a junk URL;
+    media URLs fall back to the API URL; the photo route serves the MongoDB copy when one is kept, and answers 503 when
+    neither a base URL nor a copy exists. After `--delete-source`, `R2_PUBLIC_BASE_URL` (and the `R2_*` credentials)
+    must stay set: those photos exist only in R2.
+67. **Log hygiene test covers a real payment.** It asserts a success status at every step (sign-up, login, recovery with the
+    in-memory mailer, address, cart, quote, payment, verify, signed webhook), then scans every line for emails, phones,
+    quoted or pin-labelled PIN codes and Razorpay ids, plus the fixture street, name and ids. The same scan runs over
+    `tests/checkout-orders.test.js`. A bare six-digit number is not flagged because it is an amount in paise.

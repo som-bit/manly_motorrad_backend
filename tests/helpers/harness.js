@@ -116,3 +116,22 @@ export function assertLogsClean(logged, secrets) {
     const output = logged.join('\n');
     for (const secret of secrets) assert.equal(output.includes(String(secret)), false, `logs leaked ${String(secret).slice(0, 12)}…`);
 }
+
+// Personal data never reaches a log line: emails, phone numbers, quoted or
+// pin-labelled PIN codes and Razorpay ids are rejected by pattern (a bare six-digit
+// number is an amount in paise, so fixture PINs are checked by exact value), so a new log call that carries one
+// fails whatever field it uses. extra lists exact values to look for as well
+// (a street, a name); they are fixtures, never real data.
+const personalData = [
+    ['an email address', /[\w.+-]+@[\w-]+\.[\w.-]+/],
+    ['a phone number', /(?<![\w.-])(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)/],
+    ['a PIN code', /"\d{6}"|\b(?:pin|pincode|postal\w*)\W{0,4}\d{6}\b/i],
+    ['a Razorpay id', /\b(?:pay|order|rfnd|refund|plink)_(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{4,}\b/]
+];
+
+export function assertNoPersonalData(lines, extra = []) {
+    for (const line of lines) {
+        for (const [what, pattern] of personalData) assert.doesNotMatch(line, pattern, `a log line carries ${what}`);
+        for (const value of extra) assert.equal(line.includes(value), false, `a log line carries ${value}`);
+    }
+}

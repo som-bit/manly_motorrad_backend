@@ -2,7 +2,7 @@
 
 ## GO-LIVE CHECKLIST (branch `chore/launch-ready`)
 
-Status: the code side is finished. `npm test` (450 tests), `npm run lint` and `npm run arch` pass. Nothing is pushed. Step-by-step instructions for the items below are in [go-live.md](go-live.md); the reasoning is in [decisions.md](decisions.md) (49 onwards).
+Status: the code side is finished. `npm test` (451 tests), `npm run lint` and `npm run arch` pass. Nothing is pushed. Step-by-step instructions for the items below are in [go-live.md](go-live.md); the reasoning is in [decisions.md](decisions.md) (49 onwards).
 
 ### Done in code
 

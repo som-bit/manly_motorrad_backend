@@ -79,6 +79,7 @@ export function createR2Provider({ accountId, accessKeyId, secretAccessKey, buck
         async discard(record) {
             await Promise.all([record.storage.key, record.storage.thumbKey].filter(Boolean).map(key => objects.delete(key)));
         },
-        publicUrl: (storage, { thumbnail = false } = {}) => `${publicBaseUrl}/${encodePath(thumbnail ? storage.thumbKey : storage.key)}`
+        // null when no public base URL is configured (for example after the R2 settings were removed).
+        publicUrl: (storage, { thumbnail = false } = {}) => (publicBaseUrl ? `${publicBaseUrl}/${encodePath(thumbnail ? storage.thumbKey : storage.key)}` : null)
     };
 }

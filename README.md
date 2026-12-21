@@ -77,7 +77,7 @@ The same outbox also sends WhatsApp messages through the Meta WhatsApp Cloud API
 
 `render.yaml` is a Render Blueprint: a web service in Singapore, built with `npm ci --omit=dev`, started with `npm start`, health-checked on `/healthz`. Node is pinned in `.node-version` (22.23.5). Every variable is `sync: false`, so Render asks for the values in its dashboard; none are stored in the repo. Auto-deploy is off: deploy by hand after checking staging.
 
-The API refuses to boot in production unless these are set (the error names only the missing keys): `MONGODB_URL`, `MONGODB_DB_NAME`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `TRUST_PROXY`, plus `STOREFRONT_ORIGINS` as exact HTTPS origins and `NOTIFY_EMAIL_MODE` set to something other than `local`. The error names every setting that is missing at once. When `STORAGE_PROVIDER=r2` the five `R2_*` settings are required too; an invalid `LOG_LEVEL` also stops the boot. WhatsApp is not required.
+The API refuses to boot in production unless these are set (the error names only the missing keys): `MONGODB_URL`, `MONGODB_DB_NAME`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `TRUST_PROXY`, plus `STOREFRONT_ORIGINS` as exact HTTPS origins and `NOTIFY_EMAIL_MODE` set to something other than `local`. The boot error names the settings missing from the first failing group (origins, email, storage, then the core keys), so a first deploy may need a couple of tries. When `STORAGE_PROVIDER=r2` the five `R2_*` settings are required too; an invalid `LOG_LEVEL` also stops the boot. WhatsApp is not required.
 
 | Variable | Production value |
 | --- | --- |
@@ -113,7 +113,7 @@ The API accepts `rzp_live_` keys **only when `NODE_ENV=production`**; `rzp_test_
 
 Every log line is one record: in production single-line JSON with `timestamp`, `level`, `event`, `requestId` and, for request lines, `method`, `route` (the template, never the URL), `status` and `duration` (milliseconds); locally a readable line. `LOG_LEVEL` picks the lowest level written (`debug`, `info`, `warn`, `error`). It defaults to `info` in production and `debug` on a developer machine (`warn` under `NODE_ENV=test`). Logs never carry personal data (emails, phones, addresses, PIN codes, payment ids, cart contents, tokens, bodies); `tests/log-hygiene.test.js` fails if one appears.
 
-**To turn debug on temporarily in production:** in the Render dashboard set `LOG_LEVEL=debug` for the service and save (Render restarts it), reproduce the problem, read the logs, then remove the variable (or set it back to `info`) and save again. Per-request lines (`http.completed`) are debug-level, so they appear only while debug is on; 5xx responses are always logged at `error`. `MANLY_DEBUG=1` does the same as `LOG_LEVEL=debug`.
+**To turn debug on temporarily in production:** in the Render dashboard set `LOG_LEVEL=debug` for the service and save (Render restarts it), reproduce the problem, read the logs, then remove the variable (or set it back to `info`) and save again. Every request writes one `http.completed` line at `info` (5xx at `error`); debug adds database and domain detail. `MANLY_DEBUG=1` does the same as `LOG_LEVEL=debug`.
 
 ### Error tracking (optional)
 

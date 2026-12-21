@@ -13,7 +13,7 @@ export function traceRequest(req, res, next) {
     function report(event) {
         const template = routeTemplate(req, res);
         const status = event === 'http.completed' ? res.statusCode : undefined;
-        log(status >= 500 ? 'error' : 'debug', event, {
+        log(status >= 500 ? 'error' : 'info', event, {
             requestId,
             method: req.method,
             route: template,
