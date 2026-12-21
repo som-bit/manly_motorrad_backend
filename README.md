@@ -42,7 +42,7 @@ State changes (order paid, shipped, delivered; enquiries and quotes; custom-orde
 
 ### Setting up Resend later
 
-1. Create a Resend account, add and verify your sending domain (DNS records), and create an API key.
+1. Create a Resend account, add and verify your sending domain (the SPF, DKIM and DMARC records are in [docs/go-live.md](docs/go-live.md)), and create an API key.
 2. Set `NOTIFY_EMAIL_MODE=resend`, `RESEND_API_KEY=re_...`, `NOTIFY_EMAIL_FROM="Manly Motorrad <orders@your-domain>"` and `OWNER_ALERT_EMAIL`.
 3. Restart. Queued rows send on the next worker tick; no code change is needed.
 
@@ -57,25 +57,27 @@ SMTP_PASSWORD=<the same RESEND_API_KEY>
 SMTP_FROM="Manly Motorrad <accounts@your-domain>"
 ```
 
-Production deploys must now set `NOTIFY_EMAIL_MODE` to `resend` or `none`; the default `local` stops the API from booting.
+Production deploys must set `NOTIFY_EMAIL_MODE` to `resend` or `none`; the default `local` stops the API from booting, and so does a `NOTIFY_EMAIL_FROM` on `resend.dev` (Resend's test sender delivers only to the account owner).
 
 ## Notifications (WhatsApp)
+
+**Not part of the launch.** The code stays, but it is off unless configured: in production an unset `NOTIFY_WHATSAPP_MODE` means `none`, no WhatsApp variable is required to boot, and customers are never messaged. Leave every `WHATSAPP_*` variable unset until Meta approves the templates.
 
 The same outbox also sends WhatsApp messages through the Meta WhatsApp Cloud API (plain `fetch`, no SDK). Every event maps to one of 13 utility templates, listed with body text, variables, samples and button in [docs/whatsapp-templates.md](docs/whatsapp-templates.md). Customers are messaged only after opting in (`whatsappOptIn` on sign-up, profile, checkout or the enquiry form), at the +91 number on their profile. Owner alerts go to `OWNER_ALERT_WHATSAPP`. Quotes expiring within 48 hours get one reminder by email and WhatsApp.
 
 | `NOTIFY_WHATSAPP_MODE` | Behaviour |
 | --- | --- |
-| `local` (default) | Writes each message as a `.txt` file in `tmp/outbox/`. The API refuses to start with `local` in production. |
+| `local` (default outside production) | Writes each message as a `.txt` file in `tmp/outbox/`. The API refuses to start with `local` set explicitly in production. |
 | `cloud` | Sends through Meta. Needs `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` and `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (`WHATSAPP_WABA_ID` is for your records). |
-| `none` | Sends nothing. |
+| `none` (default in production) | Sends nothing. |
 
-`GET/POST /api/webhooks/whatsapp` takes Meta's callbacks: the handshake, signed delivery statuses (delivered, read, failed) and STOP replies, which opt the customer out. Messages Meta can never deliver (template not approved, number not on WhatsApp, outside the 24 h window) are marked `skipped`, not retried. Production deploys must set `NOTIFY_WHATSAPP_MODE` to `cloud` or `none`.
+`GET/POST /api/webhooks/whatsapp` takes Meta's callbacks: the handshake, signed delivery statuses (delivered, read, failed) and STOP replies, which opt the customer out. Messages Meta can never deliver (template not approved, number not on WhatsApp, outside the 24 h window) are marked `skipped`, not retried. In production the mode is `none` unless you set `cloud`.
 
 ## Deploy (Render)
 
 `render.yaml` is a Render Blueprint: a web service in Singapore, built with `npm ci --omit=dev`, started with `npm start`, health-checked on `/healthz`. Node is pinned in `.node-version` (22.23.5). Every variable is `sync: false`, so Render asks for the values in its dashboard; none are stored in the repo. Auto-deploy is off: deploy by hand after checking staging.
 
-The API refuses to boot in production unless these are set (the error names only the missing keys): `MONGODB_URL`, `MONGODB_DB_NAME`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `TRUST_PROXY`, plus `STOREFRONT_ORIGINS` as exact HTTPS origins, and `NOTIFY_EMAIL_MODE` and `NOTIFY_WHATSAPP_MODE` set to something other than `local`.
+The API refuses to boot in production unless these are set (the error names only the missing keys): `MONGODB_URL`, `MONGODB_DB_NAME`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `TRUST_PROXY`, plus `STOREFRONT_ORIGINS` as exact HTTPS origins and `NOTIFY_EMAIL_MODE` set to something other than `local`. The error names every setting that is missing at once. When `STORAGE_PROVIDER=r2` the five `R2_*` settings are required too; an invalid `LOG_LEVEL` also stops the boot. WhatsApp is not required.
 
 | Variable | Production value |
 | --- | --- |
@@ -90,8 +92,11 @@ The API refuses to boot in production unless these are set (the error names only
 | `CHECKOUT_SERVICEABLE_PINCODES`, `CHECKOUT_FLAT_SHIPPING_PAISE`, `CHECKOUT_PRICE_MODE`, `CHECKOUT_RESERVATION_MINUTES` | Checkout settings; see [docs/customer-features-api.md](docs/customer-features-api.md) |
 | `AUTH_MAIL_MODE`, `PASSWORD_RESET_URL`, `AUTH_MAIL_ENCRYPTION_KEY`, `SMTP_*` | Password-reset mail (see the SMTP example above); `PASSWORD_RESET_URL` is the storefront reset page |
 | `NOTIFY_EMAIL_MODE`, `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM`, `OWNER_ALERT_EMAIL` | Order and enquiry email; `resend` in production |
-| `NOTIFY_WHATSAPP_MODE`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `OWNER_ALERT_WHATSAPP` | WhatsApp; use `none` until Meta approves the templates |
-| `ENABLE_SWAGGER`, `MANLY_DEBUG`, `MANLY_LOG_FORMAT` | Ignored in production (Swagger and debug logs stay off); leave unset |
+| `NOTIFY_WHATSAPP_MODE`, `WHATSAPP_*`, `OWNER_ALERT_WHATSAPP` | Out of scope for launch: leave unset (off in production) |
+| `STORAGE_PROVIDER`, `IMAGE_CACHE_MB`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | Product photo storage (see Product photos below). Default is MongoDB; `r2` needs all five `R2_*` |
+| `LOG_LEVEL` | `debug`, `info`, `warn` or `error`; default `info` in production (see Logging) |
+| `SENTRY_DSN` | Optional error tracking (see Error tracking) |
+| `ENABLE_SWAGGER`, `MANLY_LOG_FORMAT`, `MANLY_DEBUG` | `ENABLE_SWAGGER` and `MANLY_LOG_FORMAT` are ignored in production (no Swagger; logs are always JSON). `MANLY_DEBUG=1` is the older alias of `LOG_LEVEL=debug`; leave unset |
 
 ### Going live with Razorpay (a key swap, no code change)
 
@@ -103,6 +108,22 @@ Test and live differ only in the values you set on the host:
 4. Redeploy, then place a small real payment and refund it.
 
 The API accepts `rzp_live_` keys **only when `NODE_ENV=production`**; `rzp_test_` keys work everywhere. A live key on a developer machine or in a test run answers `503` on payment routes, so real money cannot move by accident. Staging that runs with `NODE_ENV=production` should keep `rzp_test_` keys. Rolling back is the same swap in reverse. Orders and refunds already created in test mode do not exist in live mode, so do not point a database that holds test payments at live keys: clean staging first (`scripts/cleanup-test-data.js`) or use a fresh database.
+
+### Logging
+
+Every log line is one record: in production single-line JSON with `timestamp`, `level`, `event`, `requestId` and, for request lines, `method`, `route` (the template, never the URL), `status` and `duration` (milliseconds); locally a readable line. `LOG_LEVEL` picks the lowest level written (`debug`, `info`, `warn`, `error`). It defaults to `info` in production and `debug` on a developer machine (`warn` under `NODE_ENV=test`). Logs never carry personal data (emails, phones, addresses, PIN codes, payment ids, cart contents, tokens, bodies); `tests/log-hygiene.test.js` fails if one appears.
+
+**To turn debug on temporarily in production:** in the Render dashboard set `LOG_LEVEL=debug` for the service and save (Render restarts it), reproduce the problem, read the logs, then remove the variable (or set it back to `info`) and save again. Per-request lines (`http.completed`) are debug-level, so they appear only while debug is on; 5xx responses are always logged at `error`. `MANLY_DEBUG=1` does the same as `LOG_LEVEL=debug`.
+
+### Error tracking (optional)
+
+Set `SENTRY_DSN` (the https DSN from Sentry, or any Sentry-compatible server) and 5xx responses and crashes are reported with the `requestId`, method, route template and status. Nothing personal is sent: events are built from an allowlist (error type and stack frames only, never the message, URL values, headers, cookies, bodies or IP). It uses the plain Sentry HTTP API, so it adds no dependency. Unset, nothing is sent.
+
+### Product photos
+
+Photos are re-encoded at upload (WebP, at most 1600 px, plus a 600 px thumbnail) and served with an `ETag`, `304` and a year-long `immutable` cache on `?v=<hash>` URLs. Reads select only the bytes needed and a small in-memory cache (`IMAGE_CACHE_MB`, default 64) holds hot photos. Every photo response carries `Server-Timing: db;dur=<ms>, cache;desc="hit|miss"`; to measure a slow photo in production run `curl -s -o /dev/null -D - -w 'total %{time_total}s\n' '<photo url>'` and compare the `db` time with the total.
+
+`STORAGE_PROVIDER` chooses where **new** uploads go: `mongo` (default, photos inside the database) or `r2` (Cloudflare R2, S3-compatible, served from `R2_PUBLIC_BASE_URL`). Each photo remembers where it lives, so switching never breaks an existing photo. For an R2 photo the media `url` and `thumbnailUrl` are CDN URLs (immutable; the storefront must allow that host for images), and the API photo route answers `302` to the CDN. Move existing photos with `scripts/migrate-images-to-r2.js` (below); setup steps are in [docs/go-live.md](docs/go-live.md).
 
 ### Health checks
 
@@ -157,9 +178,19 @@ Run by hand from your machine, never by the app. Each takes an explicit database
 | --- | --- |
 | `node scripts/image-sizes.js` | Read-only: prints every stored product photo with its size, largest first. |
 | `node scripts/reencode-images.js [--apply]` | Re-encodes stored photos as WebP (at most 1600 px), adds 600 px thumbnails and the `?v=` hash. Idempotent; keeps photo ids. |
-| `node scripts/cleanup-test-data.js [--apply]` | Staging only: removes test reviews, enquiries, returns, orders, refunds and invoices (see the script header for the matching rules). |
+| `node scripts/migrate-images-to-r2.js [--apply [--delete-source]]` | Copies gallery photos to R2, verifies each by SHA-256, then points the product at the CDN. Dry run by default; never deletes MongoDB copies unless `--delete-source`. Needs the `R2_*` variables for `--apply`. |
+| `node scripts/backup-db.js [--out backups]` | Read-only export of every collection to `backups/<db>-<date>/` with a checksummed manifest (the folder holds customer data; it is gitignored). |
+| `node scripts/restore-db.js --from <folder> [--apply [--replace]]` | Verifies a backup against its manifest (dry run), then restores into empty collections. Refuses a non-empty target unless `--replace`. |
+| `node scripts/cleanup-test-data.js [--apply]` | Staging only: removes test reviews, enquiries, returns, orders, refunds and invoices, and the test products `2test`, `test`, `test25` and `test-product-delete-me` with their photos (see the script header for the rules). |
+
+## Architecture
+
+Requests flow one way: `routes` (path, auth, CSRF, rate limit) → `controllers` (parse and validate the request, call one service, send the response) → `services/<domain>` (all business rules, queries and transactions) → `models` and `*.state.js` (schema, indexes, allowed status transitions). Outside systems (Razorpay, Resend/SMTP, shipping, photo storage, error tracking) sit behind `services/<domain>/providers/` and are chosen in `src/container.js`. Only `src/config.js` reads `process.env`. `npm run arch` enforces these rules. The folder map, request flow diagram and rules are in [docs/architecture.md](docs/architecture.md).
 
 ## Docs
+
+- [Go-live guide](docs/go-live.md): payment, email, photo and backup steps, and the final checklist in [docs/launch-progress.md](docs/launch-progress.md)
+- [Architecture](docs/architecture.md)
 
 - API contract: [docs/openapi.json](docs/openapi.json)
 - [Development guide](docs/development-guide.md) and [decisions](docs/decisions.md)
