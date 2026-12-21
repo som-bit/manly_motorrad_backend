@@ -51,7 +51,7 @@ export async function reencodeImages({ apply = false, report = () => {} } = {}) 
         if (apply) await write(encoded);
     };
 
-    for await (const image of ProductImage.find().lean().cursor()) {
+    for await (const image of ProductImage.find({ 'storage.provider': { $ne: 'r2' }, bytes: { $exists: true } }).lean().cursor()) {
         const setVersion = hash => Product.updateOne({ _id: image.product },
             { $set: { 'publicCatalog.media.$[entry].version': hash } }, { arrayFilters: [{ 'entry.imageId': image._id, 'entry.version': { $ne: hash } }] });
         await handle(`gallery ${image._id}`, image, async encoded => {

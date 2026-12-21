@@ -15,6 +15,7 @@ import { setRazorpayClientForTests } from '../src/services/payments/providers/ra
 import { sweepExpiredReservations } from '../src/services/checkout/checkout-expiration.js';
 import { provisionOwner } from '../scripts/provision-owner.js';
 import { fakeRazorpay } from './helpers/razorpay-fake.js';
+import { assertNoPersonalData } from './helpers/harness.js';
 
 const env = {
     NODE_ENV: 'test', MANLY_DEBUG: '1', MANLY_LOG_FORMAT: 'json',
@@ -351,6 +352,7 @@ test('checkout, Razorpay payment, order history and owner fulfillment', async t 
                 env.RAZORPAY_KEY_SECRET, env.RAZORPAY_WEBHOOK_SECRET, '9876543210', '560001', 'rider1@example.test',
                 'Fixture Rider', firstProviderOrder, firstOrder.id, 'pay_fake', 'manly_session', mongo.getUri()
             ]) assert.equal(output.includes(secret), false, 'log output leaked a sensitive value');
+            assertNoPersonalData(logged, ['1 Test Street', 'Test Locality', '560001']);
         });
     } finally {
         console.log = consoleLog;

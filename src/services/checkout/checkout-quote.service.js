@@ -68,7 +68,7 @@ export async function quoteLines(cart, pincode, { session = null, adjust = null 
         const status = reason === null ? 'quoted' : 'unavailable';
         log('debug', 'checkout.quote_completed', {
             outcome: status, reason, itemCount, availableItemCount, unavailableItemCount,
-            subtotalPaise, shippingPaise, totalPaise, durationMs: Math.round(performance.now() - started)
+            subtotalPaise, shippingPaise, totalPaise, duration: Math.round(performance.now() - started)
         });
         return {
             quote: {

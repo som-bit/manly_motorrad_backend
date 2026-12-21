@@ -478,6 +478,12 @@
                   "type": "string"
                 },
                 "description": "public, max-age=31536000, immutable for the current ?v= version; public, no-cache otherwise."
+              },
+              "Server-Timing": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "db;dur=<ms>, cache;desc=\"hit|miss\": database time and whether the in-memory cache answered."
               }
             },
             "content": {
@@ -521,6 +527,12 @@
                   "type": "string"
                 },
                 "description": "public, max-age=31536000, immutable for the current ?v= version; public, no-cache otherwise."
+              },
+              "Server-Timing": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "db;dur=<ms>, cache;desc=\"hit|miss\": database time and whether the in-memory cache answered."
               }
             }
           },
@@ -23472,6 +23484,12 @@
                   "type": "string"
                 },
                 "description": "public, max-age=31536000, immutable for the current ?v= version; public, no-cache otherwise."
+              },
+              "Server-Timing": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "db;dur=<ms>, cache;desc=\"hit|miss\": database time and whether the in-memory cache answered."
               }
             },
             "content": {
@@ -23491,6 +23509,23 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "The photo lives on the CDN (object storage); follow Location. Cache-Control: public, max-age=60.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
                 }
               }
             }
@@ -23515,6 +23550,12 @@
                   "type": "string"
                 },
                 "description": "public, max-age=31536000, immutable for the current ?v= version; public, no-cache otherwise."
+              },
+              "Server-Timing": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "db;dur=<ms>, cache;desc=\"hit|miss\": database time and whether the in-memory cache answered."
               }
             }
           },
@@ -34120,7 +34161,7 @@
               "properties": {
                 "url": {
                   "type": "string",
-                  "description": "Versioned photo URL (…?v=<hash>) once the photo is re-encoded; use it as is."
+                  "description": "Photo URL; use it as is. Either an API path versioned with ?v=<hash> (photo kept in MongoDB) or an absolute CDN URL (photo in object storage, immutable). Allow the CDN host in the storefront image settings."
                 },
                 "alt": {
                   "type": "string"
@@ -34140,7 +34181,7 @@
                 "thumbnailUrl": {
                   "type": "string",
                   "nullable": true,
-                  "description": "The same photo as a 600 px WebP thumbnail, or null for photos not yet re-encoded."
+                  "description": "The same photo as a 600 px WebP thumbnail (an API path with &w=600, or an absolute CDN URL), or null for photos not yet re-encoded."
                 }
               }
             }

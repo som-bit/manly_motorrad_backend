@@ -33,10 +33,21 @@ test('parseConfig derives typed, frozen settings and ignores unknown keys', () =
     assert.deepEqual(settings.storefrontOrigins, ['https://a.example', 'https://b.example']);
     assert.equal(settings.mongo.dbName, 'shop');
     assert.equal(settings.swagger, false, 'Swagger is never on in production');
-    assert.deepEqual(settings.log, { debug: false, pretty: false });
+    assert.deepEqual(settings.log, { level: 'debug', levelValid: true, pretty: false }, 'MANLY_DEBUG=1 is an alias for LOG_LEVEL=debug, even in production');
     assert.equal('UNRELATED' in settings, false);
     assert.ok(Object.isFrozen(settings) && Object.isFrozen(settings.mail.smtp));
     assert.throws(() => { settings.checkout.priceMode = 'x'; }, TypeError);
+});
+
+test('LOG_LEVEL picks the level; defaults are info in production, warn under test, debug locally', () => {
+    const level = env => parseConfig(env).log.level;
+    assert.equal(level({ NODE_ENV: 'production' }), 'info');
+    assert.equal(level({ NODE_ENV: 'test' }), 'warn');
+    assert.equal(level({}), 'debug');
+    assert.equal(level({ NODE_ENV: 'production', LOG_LEVEL: ' WARN ' }), 'warn');
+    assert.equal(level({ NODE_ENV: 'production', LOG_LEVEL: 'debug', MANLY_DEBUG: '' }), 'debug');
+    assert.equal(level({ LOG_LEVEL: 'error', MANLY_DEBUG: '1' }), 'error', 'LOG_LEVEL wins over the alias');
+    assert.equal(parseConfig({ LOG_LEVEL: 'loud' }).log.levelValid, false);
 });
 
 test('parseConfig defaults the port and keeps feature values raw', () => {
@@ -91,11 +102,12 @@ test('notification email settings default to local, and production refuses local
         assert.equal(startupConfig().notify.emailMode, 'local'));
 });
 
-test('WhatsApp settings default to local, and production refuses local', async () => {
+test('WhatsApp defaults to local outside production and to none in production; production refuses an explicit local', async () => {
     assert.equal(parseConfig({}).whatsapp.mode, 'local');
+    assert.equal(parseConfig({ NODE_ENV: 'production' }).whatsapp.mode, 'none', 'WhatsApp is off, and not required, unless configured');
     assert.equal(parseConfig({ OWNER_ALERT_WHATSAPP: ' 9876543210 ' }).whatsapp.ownerNumber, '9876543210');
     const production = { PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS: 'https://shop.example', NOTIFY_EMAIL_MODE: 'none' };
-    for (const NOTIFY_WHATSAPP_MODE of [undefined, 'local']) {
+    for (const NOTIFY_WHATSAPP_MODE of ['local']) {
         await withEnv({ ...production, NOTIFY_WHATSAPP_MODE }, () =>
             assert.throws(() => startupConfig(), { message: 'NOTIFY_WHATSAPP_MODE=local is not allowed in production' }));
     }
@@ -126,4 +138,29 @@ test('production refuses to boot without its required settings and names only th
         assert.throws(() => startupConfig(), error => /MONGODB_URL, RAZORPAY_KEY_SECRET$/.test(error.message) && !/fixture/.test(error.message)));
     await withEnv({ ...production, NODE_ENV: 'test', MONGODB_URL: undefined, RAZORPAY_KEY_SECRET: undefined, TRUST_PROXY: undefined }, () =>
         assert.equal(startupConfig().production, false));
+});
+
+test('production refuses the Resend test sender and accepts a verified-domain sender', async () => {
+    const production = { PORT: '8004', NODE_ENV: 'production', STOREFRONT_ORIGINS: 'https://shop.example', NOTIFY_EMAIL_MODE: 'resend', RESEND_API_KEY: 're_fixture', ...requiredInProduction };
+    for (const NOTIFY_EMAIL_FROM of ['onboarding@resend.dev', 'Manly <onboarding@resend.dev>', 'Manly <Orders@Resend.dev>']) {
+        await withEnv({ ...production, NOTIFY_EMAIL_FROM }, () =>
+            assert.throws(() => startupConfig(), /not the Resend test sender/));
+    }
+    await withEnv({ ...production, NOTIFY_EMAIL_FROM: 'Manly <orders@shop.example>' }, () => assert.equal(startupConfig().notify.emailMode, 'resend'));
+    await withEnv({ ...production, NODE_ENV: 'test', NOTIFY_EMAIL_FROM: 'onboarding@resend.dev' }, () => assert.equal(startupConfig().notify.emailMode, 'resend'));
+});
+
+test('STORAGE_PROVIDER defaults to mongo; r2 needs its settings and an https public URL', async () => {
+    assert.equal(parseConfig({}).storage.provider, 'mongo');
+    assert.equal(parseConfig({}).storage.cacheBytes, 64 * 1024 * 1024);
+    assert.equal(parseConfig({ IMAGE_CACHE_MB: '0' }).storage.cacheBytes, 0);
+    assert.equal(parseConfig({ IMAGE_CACHE_MB: 'x' }).storage.cacheBytes, 64 * 1024 * 1024);
+    const r2 = { NODE_ENV: 'test', PORT: '8004', STORAGE_PROVIDER: 'r2', R2_ACCOUNT_ID: 'acc', R2_ACCESS_KEY_ID: 'key', R2_SECRET_ACCESS_KEY: 'secret',
+        R2_BUCKET: 'photos', R2_PUBLIC_BASE_URL: 'https://img.shop.example/' };
+    await withEnv(r2, () => assert.equal(startupConfig().storage.r2.publicBaseUrl, 'https://img.shop.example'));
+    await withEnv({ ...r2, STORAGE_PROVIDER: 'ftp' }, () => assert.throws(() => startupConfig(), { message: 'STORAGE_PROVIDER must be mongo or r2' }));
+    await withEnv({ ...r2, R2_BUCKET: undefined, R2_ACCOUNT_ID: ' ' }, () =>
+        assert.throws(() => startupConfig(), { message: 'STORAGE_PROVIDER=r2 needs R2_ACCOUNT_ID, R2_BUCKET' }));
+    await withEnv({ ...r2, R2_PUBLIC_BASE_URL: 'http://img.shop.example' }, () =>
+        assert.throws(() => startupConfig(), { message: 'R2_PUBLIC_BASE_URL must be an https URL' }));
 });

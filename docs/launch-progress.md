@@ -1,5 +1,57 @@
 # Launch progress
 
+## GO-LIVE CHECKLIST (branch `chore/launch-ready`)
+
+Status: the code side is finished. `npm test` (451 tests), `npm run lint` and `npm run arch` pass. Nothing is pushed. Step-by-step instructions for the items below are in [go-live.md](go-live.md); the reasoning is in [decisions.md](decisions.md) (49 onwards).
+
+### Done in code
+
+- [x] **Clean architecture, enforced:** layers, lifecycles and providers were already in place; this branch added `providers-only-via-container`, `providers-no-http`, `utils-stay-pure` and `middlewares-no-handlers` rules (`npm run arch`), one `errorBody` helper for every error response, removed dead exports and the unused `knip.json`.
+- [x] **Photos:** projection (only the bytes asked for), size-capped in-memory cache, ETag/304 and immutable `?v=` URLs verified, `Server-Timing` on photo routes, a `mongo` and an `r2` storage provider (no package: SigV4 over `fetch`, tested against AWS vectors), CDN URLs in API responses, API route redirects R2 photos, quick publish follows `STORAGE_PROVIDER`, `scripts/migrate-images-to-r2.js` (dry run by default, verifies, never deletes unless `--delete-source`). Fake-R2 tests.
+- [x] **Logging:** `LOG_LEVEL` (default `info` in production, `debug` locally), `MANLY_DEBUG` kept as an alias, JSON lines with `timestamp, level, event, requestId, route, status, duration` in production, a test that scans log lines for emails, phones, PIN codes, street text and Razorpay ids.
+- [x] **Error tracking:** `SENTRY_DSN` turns on allowlisted 5xx and crash reports over plain `fetch` (no `@sentry/node`).
+- [x] **Payments:** live mode is a key swap (`rzp_live_` accepted only with `NODE_ENV=production`); the webhook verifies the signature on the raw body and is idempotent; the four events and the ₹1 live test are in go-live.md.
+- [x] **Email:** sender from `NOTIFY_EMAIL_FROM`; production refuses to boot with a `resend.dev` sender; DNS steps (SPF, DKIM, DMARC) documented.
+- [x] **Production config:** boot names every missing required setting; R2 and `LOG_LEVEL` are validated; **WhatsApp is no longer required** (unset means off in production); `render.yaml` lists every variable `sync: false`, Singapore, `/healthz`, Node pinned by `.node-version`; `STOREFRONT_ORIGINS` must be exact https origins (apex and www); `TRUST_PROXY` required; graceful shutdown (25 s, inside Render's 30 s) is tested.
+- [x] **Data safety:** `scripts/backup-db.js` and `scripts/restore-db.js` (checksummed, dry run by default, refuse non-empty targets); routine documented.
+- [x] **Test data:** `scripts/cleanup-test-data.js` now also removes the test products `2test`, `test`, `test25`, `test-product-delete-me` (exact slugs) with their photos, reviews and stock history, sparing any product an order still refers to.
+- [x] **Security:** `npm audit` reports 0 vulnerabilities; gitleaks over all 148 commits finds only test-fixture passwords and an OpenAPI sample field (no real secret); no `.env*` file is tracked except `.env.example`; CSP, HSTS (production), `nosniff`, frame-deny on every response; session cookie `HttpOnly`, `SameSite=Lax`, `Secure` in production; rate limits on login, register, forgot/reset password, change password, checkout quote and payment, coupon attempts, enquiries, after-sales, reviews and uploads.
+
+### Needs Somnath (accounts, DNS, keys, decisions)
+
+1. **Apply `.env.example`:** `cp docs/env.example.proposed .env.example` (I may not edit `.env*`), then delete the proposed file. Nothing else reads it.
+2. **Run the test-data dry run** (I have no database credentials), read the list, then apply:
+   ```sh
+   export MAINTENANCE_MONGODB_URI='<atlas uri>' MAINTENANCE_DB_NAME='<database>'
+   node scripts/backup-db.js                        # first: a backup you can restore
+   node scripts/cleanup-test-data.js                # dry run: prints what would be deleted
+   node scripts/cleanup-test-data.js --apply        # only after reading the list
+   ```
+   Matches are by whole word "test", so read the list; a test product that a real order refers to is skipped and named.
+3. **Render:** create the service from `render.yaml`, set every required variable (README table), `NODE_ENV=production`, `TRUST_PROXY=1`, `STOREFRONT_ORIGINS=https://<domain>,https://www.<domain>`; leave all `WHATSAPP_*` unset. Deploy by hand (auto-deploy is off).
+4. **Atlas:** same region as Render (Singapore) if you can; confirm continuous backup is on; allow Render's outbound IPs (or 0.0.0.0/0 with a strong user) in Network Access; drop the old refund index once (`docs/cleanup-plan.md`, "Manual steps").
+5. **Razorpay:** activation and live keys; the live webhook and the four events; the ₹1 test and its refund (go-live.md section 1).
+6. **Resend:** account, verified domain (SPF, DKIM, DMARC at your DNS host), API key, `NOTIFY_EMAIL_FROM` on that domain (section 2).
+7. **Password-reset mail:** `AUTH_MAIL_MODE=smtp` with the SMTP values (Resend SMTP works) and `AUTH_MAIL_ENCRYPTION_KEY` (`openssl rand -hex 32`); without these, password reset is unavailable.
+8. **Cloudflare R2 (optional, recommended):** bucket, token, public domain, the `R2_*` variables, then the migration (section 3). Tell the storefront which host to allow for images.
+9. **DNS and domain:** apex and www to the storefront, an `api` host to Render; keep the storefront and API on the same registrable domain so the session cookie is sent.
+10. **Measure the slow photos in production** with the `curl` and `Server-Timing` recipe (decision 52) before and after moving to R2, so the cause is known, not assumed.
+11. **Optional:** `SENTRY_DSN`; an uptime monitor on `/api/health`.
+12. **Business facts to confirm on the site (the API does not hold them):** support email manlymotorrad@gmail.com, phone +91 70477 24530, Basirhat, North 24 Parganas, West Bengal 743411, not GST registered (invoices follow the store settings; check them in the owner dashboard).
+
+### Remaining risks
+
+- The cause of the 2-8 s photo loads is **not** proven. In code a photo takes about a millisecond (decision 52); the suspects are infrastructure. Do step 10.
+- R2 photos are public from upload, including drafts, to anyone with the URL (decision 59).
+- Unpublishing does not evict a photo already cached by a browser or CDN (decisions 36 and 55).
+- The backup scripts are plain exports: restoring a large database is slow, and the copy holds customer data; Atlas backup is the primary net.
+- `LOG_LEVEL=debug` in production writes request lines; no personal data, but leave it on only while needed.
+- The renamed log fields (`timestamp`, `duration`) break any external parser written for `time` and `durationMs`.
+
+---
+
+## History: WhatsApp channel (`feat/notifications-whatsapp`)
+
 Work log for the WhatsApp channel (`feat/notifications-whatsapp`). Nothing is pushed.
 
 ## Summary

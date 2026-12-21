@@ -22,3 +22,5 @@ class ApiError extends Error {
 }
 
 export { ApiError }
+// The one error envelope every failed response uses.
+export const errorBody = (message, errors = []) => ({ success: false, message, errors });

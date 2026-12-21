@@ -37,7 +37,7 @@ export const getProductImage = asyncHandler(async (req, res) => {
     const slug = productSlug(req.params.slug);
     if (!/^[a-f0-9]{24}$/.test(req.params.imageId)) invalid('imageId', 'Must be a photo ID');
     const options = imageQuery(req.query);
-    const image = await publishedProductImage(slug, req.params.imageId);
-    if (!image) throw new ApiError(404, 'Photo not found');
-    sendImage(req, res, image, options);
+    const result = await publishedProductImage(slug, req.params.imageId, { thumbnail: options.thumbnail });
+    if (!result) throw new ApiError(404, 'Photo not found');
+    sendImage(req, res, result, options);
 });

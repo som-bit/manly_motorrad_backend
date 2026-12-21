@@ -14,7 +14,15 @@ export function imageQuery(query) {
 // Sends a stored photo with a strong ETag (Express answers 304 on a match).
 // The photo is immutable for its hash, so the browser and any CDN may keep it
 // for a year when the URL names the current hash; any other URL revalidates.
-export function sendImage(req, res, image, { version, thumbnail }) {
+// Photos kept on a CDN are redirected there. Server-Timing reports the database
+// time and whether the in-memory cache answered, so slow photos can be measured.
+export function sendImage(req, res, result, { version, thumbnail }) {
+    const { image, redirectUrl, timing } = result;
+    res.set('Server-Timing', `db;dur=${timing.dbMs.toFixed(1)}, cache;desc="${timing.cache}"`);
+    if (redirectUrl) {
+        res.set('Cache-Control', 'public, max-age=60');
+        return res.redirect(302, redirectUrl);
+    }
     const useThumb = thumbnail && image.thumb;
     const body = useThumb ? image.thumb : image.bytes;
     const current = version === image.hash;

@@ -1,14 +1,16 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { config } from '../config.js';
+import { config, logLevels } from '../config.js';
 
 export const requestContext = new AsyncLocalStorage();
 
 export function debugEnabled() {
-    return config().log.debug;
+    return config().log.level === 'debug';
 }
 
+const enabled = level => logLevels.indexOf(level) >= logLevels.indexOf(config().log.level);
+
 function formatLocal(record) {
-    const { time, level, event, requestId, method, route, status, durationMs,
+    const { timestamp, level, event, requestId, method, route, status, duration,
         collection, operation, service: _service, ...details } = record;
 
     let message = event;
@@ -20,18 +22,18 @@ function formatLocal(record) {
         message = `${event}  method=${method}`;
     }
 
-    const duration = durationMs === undefined ? '' : `  ${durationMs} ms`;
+    const took = duration === undefined ? '' : `  ${duration} ms`;
     const metadata = Object.entries(details).map(([key, value]) => `  ${key}=${value}`).join('');
     const trace = requestId ? `  req=${requestId}` : '';
-    return `${time.slice(11, 23)}Z  ${level.toUpperCase().padEnd(5)}  ${message}${duration}${metadata}${trace}`;
+    return `${timestamp.slice(11, 23)}Z  ${level.toUpperCase().padEnd(5)}  ${message}${took}${metadata}${trace}`;
 }
 
 // Callers pass only safe metadata. Never log an Error object, raw URL, body, or query.
 export function log(level, event, fields = {}) {
-    if (level === 'debug' && !debugEnabled()) return;
+    if (!enabled(level)) return;
     const requestId = requestContext.getStore()?.requestId;
     const record = {
-        time: new Date().toISOString(),
+        timestamp: new Date().toISOString(),
         service: 'manly-api',
         level,
         event,

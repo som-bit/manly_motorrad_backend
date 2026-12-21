@@ -17,11 +17,11 @@ export async function connectMongo(uri, dbName, mode) {
         await mongoose.connect(uri, { dbName });
     } catch (error) {
         log('error', 'db.connect_failed', {
-            mode, kind: errorKind(error), durationMs: Math.round(performance.now() - started),
+            mode, kind: errorKind(error), duration: Math.round(performance.now() - started),
         });
         throw new Error('Could not connect to MongoDB');
     }
-    log('info', 'db.connected', { mode, durationMs: Math.round(performance.now() - started) });
+    log('info', 'db.connected', { mode, duration: Math.round(performance.now() - started) });
     mongoose.connection.on('error', error => log('error', 'db.connection_error', { mode, kind: errorKind(error) }));
     mongoose.connection.on('disconnected', () => log('warn', 'db.disconnected', { mode }));
     mongoose.connection.on('reconnected', () => log('info', 'db.reconnected', { mode }));

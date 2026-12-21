@@ -11,16 +11,14 @@ export function traceRequest(req, res, next) {
     res.set('X-Request-Id', requestId);
 
     function report(event) {
-        const route = req.route?.path;
-        const template = typeof route === 'string'
-            ? (res.locals.routePrefix || '') + route : res.locals.routePrefix || 'unmatched';
+        const template = routeTemplate(req, res);
         const status = event === 'http.completed' ? res.statusCode : undefined;
-        log(status >= 500 ? 'error' : 'debug', event, {
+        log(status >= 500 ? 'error' : 'info', event, {
             requestId,
             method: req.method,
             route: template,
             status,
-            durationMs: Math.round(performance.now() - started),
+            duration: Math.round(performance.now() - started),
         });
     }
 
@@ -29,6 +27,12 @@ export function traceRequest(req, res, next) {
         if (!res.writableFinished) report('http.aborted');
     });
     requestContext.run({ requestId }, next);
+}
+
+// The route's template (never the raw URL): /api/users/me/orders/:orderId.
+export function routeTemplate(req, res) {
+    const route = req.route?.path;
+    return typeof route === 'string' ? (res.locals.routePrefix || '') + route : res.locals.routePrefix || 'unmatched';
 }
 
 export function routePrefix(prefix) {

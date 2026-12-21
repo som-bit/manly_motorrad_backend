@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
+import { config } from '../config.js';
 
 // Decodes the pixels as well as the header: MIME labels and signatures alone
 // accept corrupt or truncated files. Decoded size is bounded independently of
@@ -40,14 +41,25 @@ export async function encodeProductImage(bytes) {
 
 export const imageHash = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 
+// Photos in object storage are served from the CDN: the key holds the content
+// hash, so that URL never changes for a given photo and needs no ?v=.
+function cdnUrl(entry, key) {
+    const base = config().storage.r2.publicBaseUrl;
+    return entry?.storage?.provider === 'r2' && key && base ? `${base}/${key}` : null;
+}
+
 // Internal catalogue photo URLs carry ?v=<hash> once the photo is re-encoded;
 // absolute external URLs and photos without a hash stay as stored.
 export function versionedUrl(entry) {
+    const cdn = cdnUrl(entry, entry?.storage?.key);
+    if (cdn) return cdn;
     if (!entry?.version || !entry.url?.startsWith('/api/catalog/products/')) return entry?.url ?? null;
     return `${entry.url}?v=${entry.version}`;
 }
 
 export function thumbnailUrl(entry) {
+    const cdn = cdnUrl(entry, entry?.storage?.thumbKey);
+    if (cdn) return cdn;
     if (!entry?.version || !entry.url?.startsWith('/api/catalog/products/')) return null;
     return `${entry.url}?v=${entry.version}&w=${thumbImageWidth}`;
 }

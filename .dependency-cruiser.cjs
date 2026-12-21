@@ -32,6 +32,34 @@ module.exports = {
             to: { path: ['^src/controllers/', '^src/routes/', '^node_modules/express/'] }
         },
         {
+            name: 'providers-only-via-container',
+            comment: 'Razorpay, mail, shipping and similar providers are chosen in src/container.js; nothing else imports a provider file.',
+            severity: 'error',
+            from: { pathNot: ['^src/container\\.js$', '^src/services/[^/]+/providers/'] },
+            to: { path: '^src/services/[^/]+/providers/' }
+        },
+        {
+            name: 'providers-no-http',
+            comment: 'Providers talk to outside systems; they know nothing of HTTP layers.',
+            severity: 'error',
+            from: { path: '^src/services/[^/]+/providers/' },
+            to: { path: ['^src/controllers/', '^src/routes/', '^src/middlewares/', '^node_modules/express/'] }
+        },
+        {
+            name: 'utils-stay-pure',
+            comment: 'Utils are pure helpers: no services, controllers, routes, middlewares or providers. (Reading a model enum is allowed.)',
+            severity: 'error',
+            from: { path: '^src/utils/' },
+            to: { path: ['^src/services/', '^src/controllers/', '^src/routes/', '^src/middlewares/'] }
+        },
+        {
+            name: 'middlewares-no-handlers',
+            comment: 'Middlewares do not call controllers or routes.',
+            severity: 'error',
+            from: { path: '^src/middlewares/' },
+            to: { path: ['^src/controllers/', '^src/routes/'] }
+        },
+        {
             name: 'models-no-services',
             comment: 'Models hold schema, indexes and enums only.',
             severity: 'error',

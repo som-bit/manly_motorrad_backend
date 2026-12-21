@@ -53,6 +53,11 @@ const publicCatalogSchema = new Schema({
         imageId: { type: Schema.Types.ObjectId, default: null },
         // Content hash of the stored photo; public URLs carry it as ?v= so they can be cached forever.
         version: { type: String, default: null },
+        // Set when the photo lives in object storage: responses then use the CDN URL built from these keys.
+        storage: {
+            type: new Schema({ provider: { type: String, enum: ['r2'], required: true }, key: String, thumbKey: String }, { _id: false }),
+            default: undefined
+        },
         url: { type: String, required: true },
         alt: { type: String, required: true },
         credit: {

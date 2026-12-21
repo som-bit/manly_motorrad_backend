@@ -21,9 +21,14 @@ export default {
             get.description = 'Photos are re-encoded as WebP at upload (at most 1600 px wide). Use the url from the product media as given, including ?v=, and add &w=600 or the thumbnailUrl for grids. Supports If-None-Match (304).';
             get.responses['200'].headers = headers;
             get.responses['304'] = { description: 'Not modified', headers };
+            get.responses['200'].headers['Server-Timing'] = { schema: { type: 'string' }, description: 'db;dur=<ms>, cache;desc="hit|miss": database time and whether the in-memory cache answered.' };
+            if (path.endsWith('{imageId}')) {
+                get.responses['302'] = { description: 'The photo lives on the CDN (object storage); follow Location. Cache-Control: public, max-age=60.',
+                    headers: { ...requestId, Location: { schema: { type: 'string', format: 'uri' } } } };
+            }
         }
         const media = spec.components.schemas.CatalogProduct.properties.media.items.properties;
-        media.url.description = 'Versioned photo URL (…?v=<hash>) once the photo is re-encoded; use it as is.';
-        media.thumbnailUrl = { type: 'string', nullable: true, description: 'The same photo as a 600 px WebP thumbnail, or null for photos not yet re-encoded.' };
+        media.url.description = 'Photo URL; use it as is. Either an API path versioned with ?v=<hash> (photo kept in MongoDB) or an absolute CDN URL (photo in object storage, immutable). Allow the CDN host in the storefront image settings.';
+        media.thumbnailUrl = { type: 'string', nullable: true, description: 'The same photo as a 600 px WebP thumbnail (an API path with &w=600, or an absolute CDN URL), or null for photos not yet re-encoded.' };
     }
 };

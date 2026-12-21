@@ -112,7 +112,7 @@ export const publishCatalogueProduct = asyncHandler(async (req, res) => {
 
 export const getCatalogueImage = asyncHandler(async (req, res) => {
     const options = imageQuery(req.query);
-    const image = await publishedCatalogueImage(req.params.slug);
-    if (!image) throw new ApiError(404, 'Photo not found');
-    sendImage(req, res, image, options);
+    const result = await publishedCatalogueImage(req.params.slug, { thumbnail: options.thumbnail });
+    if (!result) throw new ApiError(404, 'Photo not found');
+    sendImage(req, res, result, options);
 });

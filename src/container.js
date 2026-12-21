@@ -6,6 +6,9 @@ import { createResendChannel } from './services/notifications/providers/resend.p
 import { createLocalMailAdapter } from './services/notifications/providers/local.provider.js';
 import { createEnvironmentMailAdapter } from './services/notifications/providers/smtp.provider.js';
 import { razorpayProvider } from './services/payments/providers/razorpay.provider.js';
+import { createSentryReporter } from './services/observability/providers/sentry.provider.js';
+import { mongoStorage } from './services/storage/providers/mongo.provider.js';
+import { createR2Provider } from './services/storage/providers/r2.provider.js';
 import { staticPincodeProvider } from './services/shipping/providers/static-pincode.provider.js';
 
 // Picks the external providers. A new provider is a new file under
@@ -48,4 +51,49 @@ export function notificationChannels(settings = config()) {
     if (mode === 'cloud') channels.whatsapp = createWhatsappCloudChannel({ token, phoneNumberId });
     else if (mode === 'local' && !settings.production) channels.whatsapp = createWhatsappLocalChannel();
     return channels;
+}
+
+let storageOverride = null;
+let r2Cache = null;
+
+// Tests inject a fake photo store under a provider name ({ mongo, r2 }). Production refuses it.
+export function setStorageProvidersForTests(providers) {
+    if (providers && config().production) throw new Error('A test storage provider cannot be used in production');
+    storageOverride = providers;
+}
+
+function r2Provider(settings) {
+    const key = JSON.stringify(settings.storage.r2);
+    if (r2Cache?.key !== key) r2Cache = { key, provider: createR2Provider(settings.storage.r2) };
+    return r2Cache.provider;
+}
+
+// Photo storage by name ('mongo' or 'r2'). Each photo records where it lives,
+// so a photo is always read from the provider that wrote it.
+export function storageProvider(name, settings = config()) {
+    if (storageOverride?.[name]) return storageOverride[name];
+    if (name === 'r2') return r2Provider(settings);
+    return mongoStorage;
+}
+
+// Where new uploads go: STORAGE_PROVIDER (default mongo).
+export const activeStorage = (settings = config()) => storageProvider(settings.storage.provider, settings);
+
+let reporterOverride;
+let reporterCache = null;
+
+// Tests inject a fake reporter ({ capture(error, context) }); null turns reporting off. Production refuses it.
+export function setErrorReporterForTests(reporter) {
+    if (reporter && config().production) throw new Error('A test error reporter cannot be used in production');
+    reporterOverride = reporter;
+}
+
+// The error tracker, or null unless SENTRY_DSN is set (and valid).
+export function errorReporter(settings = config()) {
+    if (reporterOverride !== undefined) return reporterOverride;
+    if (!settings.sentryDsn) return null;
+    if (reporterCache?.dsn !== settings.sentryDsn) {
+        reporterCache = { dsn: settings.sentryDsn, reporter: createSentryReporter({ dsn: settings.sentryDsn, environment: settings.production ? 'production' : 'development' }) };
+    }
+    return reporterCache.reporter;
 }

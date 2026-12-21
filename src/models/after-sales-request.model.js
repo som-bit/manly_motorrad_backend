@@ -10,7 +10,7 @@ export const openAfterSalesStatuses = ['requested', 'approved', 'received'];
 export const maxAfterSalesPhotos = 5;
 // Customers can no longer open returns (see docs/decisions.md). The kind and these
 // fields stay so existing return requests keep showing in the owner queue.
-export const returnShippingPayers = ['shop', 'customer'];
+const returnShippingPayers = ['shop', 'customer'];
 
 const itemSchema = new Schema({
     product: { type: Schema.Types.ObjectId, ref: 'Product', required: true },

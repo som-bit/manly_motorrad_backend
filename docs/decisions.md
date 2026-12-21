@@ -263,3 +263,131 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     **warranty** requests and pre-shipment **cancellations** still work, and the owner setting `returnWindowDays`
     (default 7) now only bounds exchanges. Frontend: remove the return form, the eligibility check and the returns
     list; show the no-returns policy instead.
+
+## Launch ready (chore/launch-ready)
+
+49. **Part A found little to do.** Layers, lifecycles, providers and the single `process.env` reader already existed
+    (`docs/architecture.md`). This branch removed six exports used only in their own file and `knip.json` (knip is not
+    installed, so the config did nothing), moved `whatsapp-errors.js` out of `providers/` (it is a pure table used by the
+    provider and the webhook service), and added four dependency-cruiser rules, all errors: `providers-only-via-container`
+    (only `src/container.js` imports a provider file), `providers-no-http`, `utils-stay-pure` (no services, controllers,
+    routes or middlewares; reading a model enum stays allowed because projections are shaped by it) and
+    `middlewares-no-handlers`. Not split: `owner-product.service.js` (405 lines, one cohesive domain; splitting it
+    would only scatter helpers it shares). Middlewares reading models stays the documented exception.
+50. **One error envelope.** `errorBody(message, errors)` in `src/utils/api_error.js` builds `{ success:false, message,
+    errors }`; the global handler and the request-timeout middleware use it. Wire format unchanged.
+51. **LOG_LEVEL replaces the debug switch; MANLY_DEBUG=1 stays as an alias for `debug`.** Default: `info` in
+    production, `warn` under `NODE_ENV=test` (quiet test output), `debug` otherwise. AGENTS.md says to suppress debug
+    records in production; the owner's launch brief overrides that: debug can now be switched on temporarily in
+    production with `LOG_LEVEL=debug` (and off again), and is off by default there. An unknown `LOG_LEVEL` stops the
+    boot. Records are `{ timestamp, service, level, event, requestId, ... }`; every request writes one `http.completed` line at
+    `info` (5xx at `error`) with `method, route, status, duration` (milliseconds), so the production default shows them. Renamed from `time` and `durationMs`: nothing in the repo or the tests read the old names;
+    anything that parses production logs outside the repo must follow. Production stays single-line JSON, local stays
+    the readable format. `tests/log-hygiene.test.js` scans every log line of a sign-up/login/recovery/address/checkout
+    flow for emails, phones, PIN codes, street text and Razorpay ids.
+
+### Product photo storage (B1)
+
+52. **Measurement, local only.** On a disposable in-memory MongoDB on the same machine, one re-encoded 221 KB photo
+    (129 KB thumbnail) takes a median 1.2 ms end to end when read cold (0.4 ms of it the database) and 0.7 ms
+    from the cache (30 requests each, `Server-Timing` read from the response). The old query (full and thumbnail
+    together) and the new one (only the variant asked for) differ by 0.1 ms here, because there is no network.
+    So in code a photo takes about a millisecond and its size is not the cause of 2-8 s or a 502. I did not
+    measure production and will not invent numbers for it. Unverified production hypotheses, most likely first:
+    (a) the Render instance sleeping or restarting (a 502 is the proxy giving up on a process that is not
+    answering; the Starter plan does not sleep, a free one does), (b) the Atlas cluster in a region other than
+    Singapore (every uncached photo pays the round trip, and a gallery page asks for several), (c) a shared Atlas
+    tier throttling reads of large documents, (d) the browser asking for photos before the first `?v=` URL was
+    cached. **To measure production:** `curl -s -o /dev/null -D - -w 'total %{time_total}s\n' '<photo url>'` twice
+    in a row; the `Server-Timing: db;dur=..., cache;desc="hit|miss"` header splits database time from the rest,
+    and a large gap between `total` and `db` points at the network or the instance, not the code.
+53. **Fixes in code.** Photo reads select only the bytes the request needs (thumbnail or full, never both; the
+    product check never loads photo bytes; `catalogueImage` stays `select: false` and is read only through explicit
+    sub-field projections). A size-capped in-memory LRU cache (`IMAGE_CACHE_MB`, default 64, 0 turns it off; one photo
+    may take at most a quarter of it; entries expire after 10 minutes) holds photo bytes only. Whether the product is
+    published is checked on every request, so unpublishing hides a cached photo at once (tested). ETag/304 and
+    `?v=` immutable caching from decision 36 are unchanged and verified by the existing tests.
+54. **Storage providers.** `STORAGE_PROVIDER=mongo|r2` (default `mongo`) chooses where *new* uploads go. Each photo
+    records where it lives (`ProductImage.storage`, absent meaning MongoDB, and the same descriptor on its product
+    media entry), so switching the setting never breaks a photo already stored: reads follow the record, not the
+    setting. R2 is spoken to with plain `fetch` and an AWS Signature V4 signer built on `node:crypto`
+    (`src/services/storage/providers/sigv4.js`, tested against AWS's published vectors), so **no package is
+    needed** (no `@aws-sdk/*`). The provider interface is `store`, `fetch`, `discard`, `publicUrl`; the Mongo provider
+    keeps the bytes in the ProductImage document as before.
+55. **What the frontend sees.** For a photo in R2 the media `url` is the public CDN URL
+    (`R2_PUBLIC_BASE_URL/products/<productId>/<imageId>/<hash>.webp`) and `thumbnailUrl` the `-600.webp` object; the
+    hash is in the key, so these never change for a photo and carry no `?v=`. Photos still in MongoDB keep
+    `/api/catalog/products/:slug/images/:id?v=...`. The API route still works for an R2 photo and answers 302 to the CDN
+    (`Cache-Control: public, max-age=60`, and 404 once the product is unpublished). The frontend must treat `url`
+    as opaque and allow the CDN host in its image config. R2 objects are `public, max-age=31536000, immutable`.
+    Unpublishing does not evict a CDN copy (same accepted cost as decision 36).
+56. **Legacy catalogue photo** (`/api/catalog/products/:slug/image`, stored on the product). Stays in MongoDB and
+    benefits from the projection and cache. Quick publish (`POST /api/products/publish`) keeps that behaviour with
+    `STORAGE_PROVIDER=mongo`; with `r2` it stores the photo as a gallery photo (media `url` on the CDN) so no new bytes
+    land in MongoDB. The migration script does not move the legacy photo.
+57. **Migration.** `scripts/migrate-images-to-r2.js`: dry run by default (MongoDB only, no network), `--apply` uploads
+    the photo and its thumbnail, downloads both and compares SHA-256 with the MongoDB copy, and only then switches the
+    record and the product media entry. Idempotent. MongoDB copies are removed only with `--delete-source`, per photo,
+    after that photo verified. Photos that were never re-encoded are skipped with a hint to run
+    `scripts/reencode-images.js` first. That script now ignores photos that live in R2.
+58. **Failure behaviour.** If R2 is unreachable an upload answers 503 `Photo storage is unavailable`, leaves no
+    ProductImage record and no half-written object (the full photo is deleted if its thumbnail fails). Warnings carry
+    the operation and HTTP status only, never keys or URLs.
+59. **R2 photos are public from the moment they are uploaded (accepted, flagged by the automated review).** Keys are
+    `products/<productId>/<imageId>/<hash>.webp`: unguessable (two 24-hex ids and a content hash), never listed by the
+    bucket, and only the owner API shows the URL of a draft's photo. But the bucket serves them to anyone who has the
+    URL, so a draft or unpublished product's photo is reachable by URL before launch and after unpublishing, and the
+    API's publication check (which does protect Mongo photos and the API redirect) cannot recall it. Chosen because
+    the brief wants CDN URLs and these are marketing photos. Do not upload anything confidential as a product photo.
+    If that ever matters: keep the bucket private and serve through the API (`provider.fetch` exists for this), or
+    delete a photo's objects when its product is unpublished.
+
+### Error tracking (B3)
+
+60. **Optional Sentry-compatible reporting with no package.** `SENTRY_DSN` (https DSN) turns it on; without it
+    nothing is sent and nothing is required. It uses the Sentry envelope endpoint over `fetch`, like the WhatsApp
+    channel, so `@sentry/node` was **not installed** and no install approval was needed; it remains an optional
+    upgrade (breadcrumbs, source maps, performance) that would replace `providers/sentry.provider.js`. Captured:
+    5xx responses (the 500 handler, 5xx `ApiError`s such as a 503 from a provider, database errors that map to
+    5xx) and uncaught exceptions/unhandled rejections (the process still exits). Scrubbing is by allowlist, not by
+    filtering: an event holds only the error type, stack frames (file, function, line), `requestId`, method, the route
+    *template*, status and environment. The error message, URL values, query, headers, cookies, bodies, user and IP are
+    never put in it (`tests/error-reporting.test.js` feeds an error whose message is full of an email, phone, address,
+    PIN and payment id and checks none appears). At most 30 events a minute; a failed send logs only the error type.
+    `index.js` now has an `uncaughtException` handler that logs the type, reports and exits 1 after one second; it no
+    longer prints the raw stack (which could quote data) to stderr.
+
+### Launch configuration, safety and review follow-ups
+
+61. **WhatsApp is off, and not required, in production.** An unset `NOTIFY_WHATSAPP_MODE` is `none` in production and `local`
+    elsewhere; an explicit `local` in production still refuses to boot; `cloud` still needs its four settings. The code is
+    unchanged. This is the business rule (WhatsApp out of scope) applied to boot. It changed one existing test: the case
+    "unset mode is refused in production" was dropped because that behaviour is now the opposite on purpose.
+62. **Resend test sender refused in production (B5).** With `NOTIFY_EMAIL_MODE=resend` and `NODE_ENV=production` a
+    `NOTIFY_EMAIL_FROM` ending in `@resend.dev` stops the boot with a message to use the verified domain; it is allowed
+    outside production. A guard, not a verification: DNS still has to be done (go-live.md).
+63. **Backups are plain exports, not mongodump (B7).** mongodump is not installed here and may not be on a laptop, so
+    `scripts/backup-db.js` writes canonical Extended JSON lines per collection (ObjectIds, dates and photo bytes survive
+    exactly), indexes, and a manifest with counts and SHA-256; `scripts/restore-db.js` verifies it, is a dry run by default,
+    restores only into empty collections and recreates indexes. `--replace` is the only way to overwrite. Atlas continuous
+    backup stays the primary safety net. Backup folders hold customer data, are mode 0700 and gitignored.
+64. **Test products are cleaned by exact slug (B8).** `scripts/cleanup-test-data.js` also removes the products
+    `2test`, `test`, `test25` and `test-product-delete-me`, with their photos, reviews and stock history. A product an order that
+    stays still refers to is skipped and named (deleting it would break that order). Photos in R2 are not removed from the
+    bucket (the script says how many). Nothing was run against any database from this branch: dry run is the default and the
+    owner must run it.
+65. **Security check results (B9).** `npm audit`: 0 vulnerabilities. gitleaks over all 148 commits: 6 findings, all false
+    positives (test-fixture passwords in four tests, a sample `attemptKey` field in `docs/openapi.json`); no real secret in
+    history, and only `.env.example` of the `.env*` files is tracked. `helmet` is still not used (decision in
+    `docs/cleanup-plan.md`): `app.js` sets the same headers by hand (CSP `default-src 'none'`, `frame-ancestors 'none'`,
+    `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS in production, no `X-Powered-By`), which is
+    enough for a JSON/image API. Both cookies (`manly_session`, `manly_guest_cart`) are `HttpOnly`, `SameSite=Lax` and `Secure`
+    when `NODE_ENV=production`.
+66. **R2 rollback safety.** `publicUrl` returns nothing when `R2_PUBLIC_BASE_URL` is unset, so no redirect to a junk URL;
+    media URLs fall back to the API URL; the photo route serves the MongoDB copy when one is kept, and answers 503 when
+    neither a base URL nor a copy exists. After `--delete-source`, `R2_PUBLIC_BASE_URL` (and the `R2_*` credentials)
+    must stay set: those photos exist only in R2.
+67. **Log hygiene test covers a real payment.** It asserts a success status at every step (sign-up, login, recovery with the
+    in-memory mailer, address, cart, quote, payment, verify, signed webhook), then scans every line for emails, phones,
+    quoted or pin-labelled PIN codes and Razorpay ids, plus the fixture street, name and ids. The same scan runs over
+    `tests/checkout-orders.test.js`. A bare six-digit number is not flagged because it is an amount in paise.

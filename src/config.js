@@ -9,13 +9,16 @@ const envSchema = z.object({
     NODE_ENV: text, PORT: text, TRUST_PROXY: text, ENABLE_SWAGGER: text,
     CORS_ORIGIN: text, STOREFRONT_ORIGINS: text,
     MONGODB_URL: text, MONGODB_DB_NAME: text,
-    MANLY_DEBUG: text, MANLY_LOG_FORMAT: text,
+    LOG_LEVEL: text, MANLY_DEBUG: text, MANLY_LOG_FORMAT: text,
     AUTH_MAIL_MODE: text, PASSWORD_RESET_URL: text, AUTH_MAIL_ENCRYPTION_KEY: text,
     NOTIFY_EMAIL_MODE: text, RESEND_API_KEY: text, NOTIFY_EMAIL_FROM: text, OWNER_ALERT_EMAIL: text,
     NOTIFY_WHATSAPP_MODE: text, WHATSAPP_TOKEN: text, WHATSAPP_PHONE_NUMBER_ID: text, WHATSAPP_WABA_ID: text,
     WHATSAPP_APP_SECRET: text, WHATSAPP_WEBHOOK_VERIFY_TOKEN: text, OWNER_ALERT_WHATSAPP: text,
     SMTP_HOST: text, SMTP_PORT: text, SMTP_SECURE: text, SMTP_USER: text, SMTP_PASSWORD: text, SMTP_FROM: text,
     RAZORPAY_KEY_ID: text, RAZORPAY_KEY_SECRET: text, RAZORPAY_WEBHOOK_SECRET: text,
+    STORAGE_PROVIDER: text, IMAGE_CACHE_MB: text,
+    R2_ACCOUNT_ID: text, R2_ACCESS_KEY_ID: text, R2_SECRET_ACCESS_KEY: text, R2_BUCKET: text, R2_PUBLIC_BASE_URL: text,
+    SENTRY_DSN: text,
     CHECKOUT_SERVICEABLE_PINCODES: text, CHECKOUT_FLAT_SHIPPING_PAISE: text,
     CHECKOUT_PRICE_MODE: text, CHECKOUT_RESERVATION_MINUTES: text
 });
@@ -43,6 +46,24 @@ const loopbackAlias = origin => {
 };
 const withLoopbackAliases = origins => [...new Set([...origins, ...origins.flatMap(loopbackAlias)])];
 
+export const logLevels = ['debug', 'info', 'warn', 'error'];
+
+// LOG_LEVEL wins; MANLY_DEBUG=1 is the older alias for debug. Without either:
+// info in production, warn under tests (quiet output), debug everywhere else.
+function logLevel(raw, production) {
+    const wanted = raw.LOG_LEVEL?.trim().toLowerCase();
+    if (logLevels.includes(wanted)) return wanted;
+    if (raw.MANLY_DEBUG === '1') return 'debug';
+    if (production) return 'info';
+    return raw.NODE_ENV === 'test' ? 'warn' : 'debug';
+}
+
+// In-memory photo cache size. 0 turns it off; the default is small enough for a 512 MB instance.
+function imageCacheBytes(megabytes) {
+    const value = megabytes?.trim() ? Number(megabytes) : 64;
+    return Number.isFinite(value) && value >= 0 ? Math.floor(value * 1024 * 1024) : 64 * 1024 * 1024;
+}
+
 export function parseConfig(env) {
     const raw = envSchema.parse(Object.fromEntries(keys.map(key => [key, env[key]])));
     const production = raw.NODE_ENV === 'production';
@@ -60,7 +81,7 @@ export function parseConfig(env) {
         catalogueOrigins,
         storefrontOrigins: production ? origins : withLoopbackAliases(origins),
         mongo: { url: raw.MONGODB_URL, dbName: raw.MONGODB_DB_NAME?.trim() || undefined },
-        log: { debug: !production && raw.MANLY_DEBUG === '1', pretty: !production && raw.MANLY_LOG_FORMAT !== 'json' },
+        log: { level: logLevel(raw, production), levelValid: !raw.LOG_LEVEL?.trim() || logLevels.includes(raw.LOG_LEVEL.trim().toLowerCase()), pretty: !production && raw.MANLY_LOG_FORMAT !== 'json' },
         mail: {
             mode: raw.AUTH_MAIL_MODE, passwordResetUrl: raw.PASSWORD_RESET_URL, encryptionKey: raw.AUTH_MAIL_ENCRYPTION_KEY,
             smtp: {
@@ -73,10 +94,19 @@ export function parseConfig(env) {
             from: raw.NOTIFY_EMAIL_FROM?.trim(), ownerEmail: raw.OWNER_ALERT_EMAIL?.trim()
         },
         whatsapp: {
-            mode: raw.NOTIFY_WHATSAPP_MODE?.trim() || 'local', token: raw.WHATSAPP_TOKEN, phoneNumberId: raw.WHATSAPP_PHONE_NUMBER_ID?.trim(),
+            mode: raw.NOTIFY_WHATSAPP_MODE?.trim() || (production ? 'none' : 'local'), token: raw.WHATSAPP_TOKEN, phoneNumberId: raw.WHATSAPP_PHONE_NUMBER_ID?.trim(),
             wabaId: raw.WHATSAPP_WABA_ID?.trim(), appSecret: raw.WHATSAPP_APP_SECRET, verifyToken: raw.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
             ownerNumber: raw.OWNER_ALERT_WHATSAPP?.trim()
         },
+        storage: {
+            provider: raw.STORAGE_PROVIDER?.trim() || 'mongo',
+            cacheBytes: imageCacheBytes(raw.IMAGE_CACHE_MB),
+            r2: {
+                accountId: raw.R2_ACCOUNT_ID?.trim(), accessKeyId: raw.R2_ACCESS_KEY_ID?.trim(), secretAccessKey: raw.R2_SECRET_ACCESS_KEY?.trim(),
+                bucket: raw.R2_BUCKET?.trim(), publicBaseUrl: raw.R2_PUBLIC_BASE_URL?.trim().replace(/\/+$/, '')
+            }
+        },
+        sentryDsn: raw.SENTRY_DSN?.trim() || undefined,
         razorpay: { keyId: raw.RAZORPAY_KEY_ID, keySecret: raw.RAZORPAY_KEY_SECRET, webhookSecret: raw.RAZORPAY_WEBHOOK_SECRET },
         checkout: {
             serviceablePincodes: raw.CHECKOUT_SERVICEABLE_PINCODES, flatShippingPaise: raw.CHECKOUT_FLAT_SHIPPING_PAISE,
@@ -123,11 +153,30 @@ function notifyProblem({ production, notify }) {
     if (notify.emailMode === 'resend' && (!notify.resendApiKey || !notify.from)) {
         return 'NOTIFY_EMAIL_MODE=resend needs RESEND_API_KEY and NOTIFY_EMAIL_FROM';
     }
+    // Resend's shared test sender only delivers to the account owner; real customers would get nothing.
+    if (production && notify.emailMode === 'resend' && /@resend\.dev>?\s*$/i.test(notify.from)) {
+        return 'NOTIFY_EMAIL_FROM must use your verified domain, not the Resend test sender (resend.dev), in production';
+    }
     if (!headerSafe(notify.from) || !headerSafe(notify.ownerEmail)) return 'Notification email addresses must be single-line';
     return null;
 }
 
 const whatsappModes = ['cloud', 'local', 'none'];
+
+const storageProviders = ['mongo', 'r2'];
+
+function storageProblem({ production, storage }) {
+    if (!storageProviders.includes(storage.provider)) return 'STORAGE_PROVIDER must be mongo or r2';
+    if (storage.provider !== 'r2') return null;
+    const { accountId, accessKeyId, secretAccessKey, bucket, publicBaseUrl } = storage.r2;
+    const missing = [[accountId, 'R2_ACCOUNT_ID'], [accessKeyId, 'R2_ACCESS_KEY_ID'], [secretAccessKey, 'R2_SECRET_ACCESS_KEY'],
+        [bucket, 'R2_BUCKET'], [publicBaseUrl, 'R2_PUBLIC_BASE_URL']].filter(([value]) => !value).map(([, name]) => name);
+    if (missing.length) return `STORAGE_PROVIDER=r2 needs ${missing.join(', ')}`;
+    if (!/^https:\/\/[^/\s]+(?:\/[^\s]*)?$/.test(publicBaseUrl) && (production || !/^http:\/\/localhost/.test(publicBaseUrl))) {
+        return 'R2_PUBLIC_BASE_URL must be an https URL';
+    }
+    return null;
+}
 
 function whatsappProblem({ production, whatsapp }) {
     if (!whatsappModes.includes(whatsapp.mode)) return 'NOTIFY_WHATSAPP_MODE must be cloud, local or none';
@@ -152,7 +201,8 @@ export function startupConfig() {
     const settings = config();
     const result = startupSchema.safeParse(settings);
     if (!result.success) throw new Error(result.error.issues[0].message);
-    const problem = notifyProblem(settings) ?? whatsappProblem(settings) ?? productionProblem(settings);
+    if (!settings.log.levelValid) throw new Error('LOG_LEVEL must be debug, info, warn or error');
+    const problem = notifyProblem(settings) ?? whatsappProblem(settings) ?? storageProblem(settings) ?? productionProblem(settings);
     if (problem) throw new Error(problem);
     return settings;
 }

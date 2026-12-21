@@ -63,7 +63,7 @@ export const verifyOrder = asyncHandler(async (req, res) => {
     const order = await findOwnedOrder(req);
     if (order.payment?.razorpayOrderId !== razorpayOrderId) invalid('razorpayOrderId', 'Does not match the order');
     const saved = await verifyCheckoutOrder(order, razorpayPaymentId, razorpaySignature);
-    log('debug', 'order.payment_verified', { status: saved.status, durationMs: Math.round(performance.now() - started) });
+    log('debug', 'order.payment_verified', { status: saved.status, duration: Math.round(performance.now() - started) });
     return respond(res, { order: summarizeOrder(saved) });
 });
 
