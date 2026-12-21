@@ -8,7 +8,7 @@ import { invalid } from '../../utils/request-validation.js';
 import { recordAudit } from '../owner/audit.service.js';
 import { archivedConflict, getProduct, mediaId, productConflict } from './owner-product.service.js';
 
-async function editableProduct(id) {
+export async function editableProduct(id) {
     const product = await Product.findById(id).select('slug publicationState publicCatalog.media').lean();
     if (!product) throw new ApiError(404, 'Product not found');
     if (product.publicationState === 'archived') throw archivedConflict();
@@ -18,14 +18,19 @@ async function editableProduct(id) {
 const mediaOf = product => product.publicCatalog?.media ?? [];
 
 // The media array is compared as a whole so concurrent gallery edits retry
-// instead of overwriting each other.
-async function replaceMedia(product, media) {
+// instead of overwriting each other. The comparison goes through the native
+// collection: Mongoose would cast the expected array through the schema, adding
+// defaults (imageId, credit.url) that photos stored by imports or older writes
+// lack, and the match would then fail on an unchanged gallery.
+export async function replaceMedia(product, media) {
+    const invalidMedia = new Product({ publicCatalog: { media } }).validateSync(['publicCatalog.media']);
+    if (invalidMedia) throw invalidMedia;
     const current = mediaOf(product);
     const unchanged = current.length ? { 'publicCatalog.media': current }
         : { $or: [{ 'publicCatalog.media': { $exists: false } }, { 'publicCatalog.media': { $size: 0 } }] };
-    const saved = await Product.updateOne(
+    const saved = await Product.collection.updateOne(
         { _id: product._id, publicCatalog: { $type: 'object' }, ...unchanged },
-        { $set: { 'publicCatalog.media': media } }, { runValidators: true });
+        { $set: { 'publicCatalog.media': media, updatedAt: new Date() } });
     if (!saved.matchedCount) throw productConflict('media', 'media_changed', 'The gallery changed; reload it and try again');
 }
 
