@@ -67,9 +67,9 @@ Nothing is pushed. All six items are finished; `npm test` (369), `npm run arch` 
 
 Nothing is pushed. `npm test` (391), `npm run arch` and `npm run lint` pass.
 
-- **Customer returns:** eligibility, create (photos, packaging acknowledgement, shop-paid shipping), list and detail; shown in the owner after-sales queue; decisions 31-33.
+- **Customer returns (removed again, see decision 48):** eligibility, create (photos, packaging acknowledgement, shop-paid shipping), list and detail; shown in the owner after-sales queue; decisions 31-33.
 - **Owner coupons:** list (with `usedCount`), create, update, activate/deactivate (`active`), and new delete-if-never-used; decision 34.
-- **Frontend:** build the return form (multipart) and the eligibility check; show `returnShippingPaidBy` and request status.
+- **Frontend:** superseded: do not build the return form; the shop takes no returns (decision 48).
 
 ---
 

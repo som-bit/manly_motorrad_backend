@@ -1,7 +1,7 @@
 import multer from 'multer';
 import {
-    afterSalesKinds, afterSalesPhoto, afterSalesReasons, afterSalesStatuses, completeRequest, createAfterSalesRequest, createReturnRequest, customerWithdraw, decideRequest, getAfterSalesRequest, getOwnReturn,
-    listAfterSalesRequests, maxAfterSalesPhotos, receiveRequest, requestForRefund, returnEligibility, returnReasons
+    afterSalesKinds, afterSalesPhoto, afterSalesReasons, afterSalesStatuses, completeRequest, createAfterSalesRequest, customerWithdraw, decideRequest, getAfterSalesRequest,
+    listAfterSalesRequests, maxAfterSalesPhotos, receiveRequest, requestForRefund
 } from '../services/after-sales/after-sales.service.js';
 import { listRefunds, recordRefund, refundMethods, refundStatuses, updateRefund } from '../services/payments/refund.service.js';
 import { ApiError } from '../utils/api_error.js';
@@ -14,7 +14,6 @@ import { productSlug } from '../utils/customer-validation.js';
 
 const respond = (res, data, status = 200) => res.status(status).json(new ApiResponse(status, data));
 const fields = ['kind', 'reason', 'details', 'items'];
-const returnFields = ['reason', 'comment', 'items', 'packagingAcknowledged'];
 
 function photoUpload(fieldNames, maxBytes) {
     return multer({ storage: multer.memoryStorage(), limits: {
@@ -33,19 +32,12 @@ function multipartReader(upload, sizeLabel) {
 }
 
 const readAfterSalesMultipart = multipartReader(photoUpload(fields, 4 * 1024 * 1024), '4 MiB');
-const readReturnMultipart = multipartReader(photoUpload(returnFields, 5 * 1024 * 1024), '5 MB');
 
 // Accepts multipart/form-data (with photos) or JSON (without).
 export function readAfterSalesUpload(req, res, next) {
     if (req.is('application/json')) return next();
     if (!req.is('multipart/form-data')) return next(new ApiError(415, 'Content-Type must be application/json or multipart/form-data'));
     readAfterSalesMultipart(req, res, next);
-}
-
-// Returns always carry photos, so only multipart/form-data is accepted.
-export function readReturnUpload(req, res, next) {
-    if (!req.is('multipart/form-data')) return next(new ApiError(415, 'Content-Type must be multipart/form-data'));
-    readReturnMultipart(req, res, next);
 }
 
 function oneOf(value, allowed, field) {
@@ -86,40 +78,6 @@ async function photosInput(files = []) {
     }
     return photos;
 }
-
-const returnAcknowledgement = value => {
-    if (value !== 'true' && value !== true) invalid('packagingAcknowledged', 'Must be true: confirm the part will be sent back in its original packaging');
-};
-
-export const createReturn = asyncHandler(async (req, res) => {
-    const input = body(req, returnFields, ['reason', 'items', 'packagingAcknowledged']);
-    returnAcknowledgement(input.packagingAcknowledged);
-    const photos = await photosInput(req.files);
-    if (!photos.length) invalid('photos', 'Attach 1 to 5 photos of the problem');
-    const values = {
-        reason: oneOf(input.reason, returnReasons, 'reason'),
-        details: input.comment === undefined || input.comment === '' ? null : text(input.comment, 'comment', 1000),
-        items: itemsInput(input.items, true), photos
-    };
-    const request = await createReturnRequest(req.user._id, objectIdParam(req.params.orderId, 'orderId'), values);
-    return respond(res, { request }, 201);
-});
-
-export const getReturnEligibility = asyncHandler(async (req, res) => {
-    queryKeys(req.query, []);
-    return respond(res, { eligibility: await returnEligibility(req.user._id, objectIdParam(req.params.orderId, 'orderId')) });
-});
-
-export const listOwnReturns = asyncHandler(async (req, res) => {
-    const { status, cursor } = queryKeys(req.query, ['status', 'cursor', 'limit']);
-    if (status !== undefined) oneOf(status, afterSalesStatuses, 'status');
-    return respond(res, await listAfterSalesRequests({ kind: 'return', status, cursor, limit: pageLimit(req.query.limit, 100, 30), userId: req.user._id }, false));
-});
-
-export const getOwnReturnRequest = asyncHandler(async (req, res) => {
-    queryKeys(req.query, []);
-    return respond(res, { request: await getOwnReturn(requestId(req), req.user._id) });
-});
 
 export const createRequest = asyncHandler(async (req, res) => {
     const multipart = req.is('multipart/form-data');

@@ -3,7 +3,8 @@ import { arrayOf, binary, cursorParams, isoDate, nullable, object, objectId, op,
 const text = { type: 'string' };
 const kinds = ['cancellation', 'return', 'exchange', 'warranty'];
 const reasons = ['changed_mind', 'ordered_by_mistake', 'damaged', 'damaged_in_transit', 'defective', 'wrong_item', 'not_as_described', 'fitment_issue', 'other'];
-const returnReasons = ['damaged_in_transit', 'wrong_item', 'defective', 'fitment_issue'];
+// Customers cannot open returns (policy); kind return stays in responses for requests made earlier.
+const customerKinds = kinds.filter(kind => kind !== 'return');
 const statuses = ['requested', 'approved', 'rejected', 'received', 'completed', 'withdrawn'];
 const refundStatuses = ['pending', 'processed', 'failed'];
 const methods = ['razorpay', 'bank_transfer', 'other'];
@@ -18,8 +19,8 @@ const requestFields = owner => ({
     id: objectId, kind: { type: 'string', enum: kinds }, orderId: objectId, status: { type: 'string', enum: statuses },
     reason: { type: 'string', enum: reasons }, details: nullable(text),
     items: arrayOf(object({ name: text, slug, quantity: { type: 'integer', minimum: 1 } })),
-    returnShippingPaidBy: nullable({ type: 'string', enum: ['shop', 'customer'], description: 'Set on returns made through /returns; the shop pays the way back' }),
-    packagingAcknowledged: nullable({ type: 'boolean', description: 'The customer confirmed the part goes back in its original packaging' }),
+    returnShippingPaidBy: nullable({ type: 'string', enum: ['shop', 'customer'], description: 'Only on return requests made before the no-returns policy; null otherwise' }),
+    packagingAcknowledged: nullable({ type: 'boolean', description: 'Only on return requests made before the no-returns policy; null otherwise' }),
     photoIds: arrayOf(objectId), resolutionNote: nullable(text),
     timeline: arrayOf(object({ status: { type: 'string', enum: statuses }, at: isoDate })),
     ...(owner && { restocked: { type: 'boolean' } }), createdAt: isoDate, updatedAt: isoDate
@@ -42,6 +43,7 @@ const ownerReview = object({
 });
 
 export default {
+    replace: ['/api/users/me/orders/{orderId}/return-eligibility', '/api/users/me/orders/{orderId}/returns', '/api/users/me/returns', '/api/users/me/returns/{requestId}'],
     schemas: {
         CustomerRefund: refund(false),
         OwnerRefund: refund(true),
@@ -52,56 +54,20 @@ export default {
     paths: {
         '/api/users/me/orders/{orderId}/after-sales': {
             post: op({
-                tag: 'Customer', auth: 'customer', write: true, summary: 'Request a cancellation, return, exchange or warranty claim',
+                tag: 'Customer', auth: 'customer', write: true, summary: 'Request a cancellation, exchange or warranty claim',
                 description: 'JSON, or multipart/form-data when attaching photos (field photos, at most 5 JPEG, PNG or WebP images of 4 MiB). ' +
                     'In multipart, items is a JSON string. A cancellation covers the whole order and is open until the order ships; ' +
-                    'returns and exchanges are open for the store return window after delivery; warranty claims need a photo and a product under warranty. ' +
+                    'exchanges are open for the store return window after delivery; warranty claims need a photo and a product under warranty. ' +
+                    'The shop does not accept customer returns: kind return answers 409 returns_not_accepted. A parcel that never arrives is refunded by the owner. ' +
                     'One open request per order. Rate limited.',
                 params: [pathParam('orderId')],
                 body: object({
-                    kind: { type: 'string', enum: kinds }, reason: { type: 'string', enum: reasons }, details: { ...text, maxLength: 2000 },
+                    kind: { type: 'string', enum: customerKinds }, reason: { type: 'string', enum: reasons }, details: { ...text, maxLength: 2000 },
                     items: { ...arrayOf(object({ slug, quantity: { type: 'integer', minimum: 1 } })), minItems: 1, maxItems: 50, description: 'Omit for every item; not allowed for cancellations' }
                 }, ['kind', 'reason']),
                 status: 201, data: object({ request: ref('CustomerAfterSalesRequest') }),
-                errors: [[409, 'errors[0].code is order_not_paid, order_canceled, order_shipped, order_not_delivered, return_window_closed, warranty_not_covered or request_open'], 429]
+                errors: [[409, 'errors[0].code is returns_not_accepted, order_not_paid, order_canceled, order_shipped, order_not_delivered, return_window_closed, warranty_not_covered or request_open'], 429]
             })
-        },
-        '/api/users/me/orders/{orderId}/return-eligibility': {
-            get: op({
-                tag: 'Customer', auth: 'customer', summary: 'Can this order be returned?', params: [pathParam('orderId')],
-                description: 'Normal orders only, within the store return window (default 7 days) after delivery; no delivered date means not eligible. ' +
-                    'Custom orders answer eligible=false with code custom_order_not_returnable. code is null when eligible, otherwise one of ' +
-                    'order_not_paid, order_canceled, order_not_delivered, return_window_closed, request_open, nothing_returnable or custom_order_not_returnable.',
-                data: object({ eligibility: object({
-                    orderId: objectId, eligible: { type: 'boolean' }, code: nullable(text), message: nullable(text),
-                    deliveredAt: nullable(isoDate), windowEndsAt: nullable(isoDate), returnShippingPaidBy: { type: 'string', enum: ['shop'] },
-                    items: arrayOf(object({ name: text, slug, orderedQuantity: { type: 'integer' }, returnableQuantity: { type: 'integer' } }))
-                }) })
-            })
-        },
-        '/api/users/me/orders/{orderId}/returns': {
-            post: op({
-                tag: 'Customer', auth: 'customer', write: true, summary: 'Request a return of one or more items', params: [pathParam('orderId')],
-                description: 'multipart/form-data only. 1 to 5 photos (JPEG, PNG or WebP, checked by content, 5 MB each) in the photos field are required. ' +
-                    'items is a JSON string like [{"slug":"tank-cover","quantity":1}]. packagingAcknowledged must be "true". ' +
-                    'Stored as an after-sales request of kind return with returnShippingPaidBy=shop and listed in the owner after-sales queue. ' +
-                    'One open request per order; units already in an open or completed return cannot be returned again. Rate limited.',
-                multipart: object({
-                    reason: { type: 'string', enum: returnReasons }, comment: { ...text, maxLength: 1000 },
-                    items: { ...text, description: 'JSON array of { slug, quantity }' },
-                    packagingAcknowledged: { type: 'string', enum: ['true'] },
-                    photos: { ...arrayOf({ type: 'string', format: 'binary' }), minItems: 1, maxItems: 5 }
-                }, ['reason', 'items', 'packagingAcknowledged', 'photos']),
-                status: 201, data: object({ request: ref('CustomerAfterSalesRequest') }),
-                errors: [[409, 'errors[0].code is custom_order_not_returnable, order_not_paid, order_canceled, order_not_delivered, return_window_closed, request_open or already_returned'], 429]
-            })
-        },
-        '/api/users/me/returns': {
-            get: op({ tag: 'Customer', auth: 'customer', summary: 'My return requests', description: 'Newest first. Photos: GET /api/users/me/after-sales/{requestId}/photos/{photoId}.',
-                params: [queryParam('status', { type: 'string', enum: statuses }), ...cursorParams(100)], data: listOf('requests', object(requestFields(false))) })
-        },
-        '/api/users/me/returns/{requestId}': {
-            get: op({ tag: 'Customer', auth: 'customer', summary: 'One of my return requests', params: [pathParam('requestId')], data: object({ request: ref('CustomerAfterSalesRequest') }) })
         },
         '/api/users/me/after-sales': {
             get: op({ tag: 'Customer', auth: 'customer', summary: 'My after-sales requests', params: listParams, data: listOf('requests', object(requestFields(false))) })
@@ -139,7 +105,7 @@ export default {
         },
         '/api/owner/after-sales/{requestId}/receive': {
             post: ownerWrite('Mark returned goods received', {
-                description: 'For approved returns, exchanges and warranty claims. restock puts returns and exchanges back on the shelf.',
+                description: 'For approved exchanges and warranty claims, and any return requested before the no-returns policy. restock puts returns and exchanges back on the shelf.',
                 params: [pathParam('requestId')], body: object({ restock: { type: 'boolean' } }),
                 data: object({ request: ref('OwnerAfterSalesRequest') }), errors: [transitionError]
             })
@@ -210,7 +176,7 @@ export default {
         }
         list.description = 'Published reviews only; hidden reviews are left out of the list and the summary.';
 
-        schemas.OwnerSettings.properties.returnWindowDays = { type: 'integer', minimum: 0, maximum: 365, description: 'Days after delivery for returns and exchanges' };
+        schemas.OwnerSettings.properties.returnWindowDays = { type: 'integer', minimum: 0, maximum: 365, description: 'Days after delivery during which exchanges can be requested (customer returns are not accepted)' };
         if (!schemas.OwnerSettings.required.includes('returnWindowDays')) schemas.OwnerSettings.required.push('returnWindowDays');
         const settingsBody = spec.paths['/api/owner/settings'].patch.requestBody.content['application/json'].schema;
         settingsBody.properties.returnWindowDays = schemas.OwnerSettings.properties.returnWindowDays;

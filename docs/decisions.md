@@ -144,17 +144,17 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     Flags clear when the payment reconciles, so a flag the owner has already checked against
     Razorpay stays until the system settles it.
 
-31. **Customer returns reuse after-sales.** Returns are `AfterSalesRequest` rows of kind `return`, so they
+31. **(Superseded by 48.) Customer returns reuse after-sales.** Returns are `AfterSalesRequest` rows of kind `return`, so they
     appear in the existing owner queue (`/api/owner/after-sales?kind=return`), use the same state machine,
     refunds and `after_sales.requested` email/WhatsApp hook. New endpoints: `return-eligibility`,
     `POST .../returns`, `GET /me/returns[/:id]`. The older generic `POST .../after-sales` with
     `kind: return` stays (no contract break) and keeps its looser rules (photos optional, 4 MiB).
-32. **Return rules.** The window is the owner's `returnWindowDays` setting, which defaults to 7; the delivered
+32. **(Superseded by 48.) Return rules.** The window is the owner's `returnWindowDays` setting, which defaults to 7; the delivered
     date is the fulfillment `delivered` timestamp and no date means not eligible. Photos are required (1 to
     5, 5 MB, decoded by content), `packagingAcknowledged` must be true, and `returnShippingPaidBy` is stored
     as `shop`. Custom orders answer 409 `custom_order_not_returnable`. Reason `damaged_in_transit` was added
     to the shared reason enum (additive).
-33. **One open return per order, not per item.** The existing unique index allows one open request per order,
+33. **(Superseded by 48.) One open return per order, not per item.** The existing unique index allows one open request per order,
     which is stricter than one per item and covers it; one request can carry several items. Units in an open or
     completed return cannot be returned again (`already_returned`); rejected and withdrawn ones free their units.
 34. **Coupon field names stay as built** (`kind: percent|fixed`, `maxDiscountPaise`, `minSubtotalPaise`,
@@ -245,3 +245,21 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
 47. **Dependency audit:** `npm audit` reports 0 vulnerabilities, so nothing needs approval. Patch updates are available
     (mongoose 9.13.6, razorpay 2.9.9, sharp 0.35.6, nodemailer 10.6.10, cors 2.8.6, dotenv 16.6.1); none is
     security-related and none was installed.
+
+## No customer returns (feat/no-returns)
+
+48. **No customer returns, in any case.** Policy: the shop does not take goods back. A refund is issued only when the
+    shipment never reaches the customer, and only by the owner. Removed: `GET /api/users/me/orders/:orderId/return-eligibility`,
+    `POST /api/users/me/orders/:orderId/returns`, `GET /api/users/me/returns` and `GET /api/users/me/returns/:requestId`
+    (they now answer 404), with the eligibility, create and list code, the `returns` rate limit, the upload reader and
+    `tests/returns.test.js`. The older generic `POST /api/users/me/orders/:orderId/after-sales` would otherwise have been
+    a back door, so `kind: return` there now answers 409 `returns_not_accepted` before any other check and stores
+    nothing. Kept: the owner after-sales queue, decision, receive, complete and refund endpoints. `POST /api/owner/refunds`
+    refunds any paid order directly, with no customer request, which is how the owner refunds a lost parcel (a test
+    covers a shipped, never delivered order). Requests of kind `return` made before this change stay in the database, in
+    the owner queue and readable by their customer, and the owner can still approve, receive and complete them; the
+    `return` kind, the `returnShippingPaidBy` and `packagingAcknowledged` fields and the `damaged_in_transit` reason
+    stay in the schema for that reason. Not changed, so tell me if the policy covers them: customer **exchange** and
+    **warranty** requests and pre-shipment **cancellations** still work, and the owner setting `returnWindowDays`
+    (default 7) now only bounds exchanges. Frontend: remove the return form, the eligibility check and the returns
+    list; show the no-returns policy instead.

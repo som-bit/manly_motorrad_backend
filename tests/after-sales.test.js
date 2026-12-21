@@ -15,7 +15,7 @@ import { assertCustomerGuards, assertLogsClean, assertOwnerGuards, code, newId, 
 
 const day = 86_400_000;
 
-test('after-sales: cancellations, returns, exchanges, warranty claims and refunds', async t => {
+test('after-sales: cancellations, exchanges, warranty claims and refunds', async t => {
     await withApi('after_sales_test', { replSet: true }, async ctx => {
         const { request, ownerCookie, customerCookie, customer } = ctx;
         const owner = (path, options = {}) => request(path, { cookie: ownerCookie, ...options });
@@ -90,12 +90,12 @@ test('after-sales: cancellations, returns, exchanges, warranty claims and refund
             assert.ok(await AuditLog.exists({ action: 'after_sales.approved', targetId: cancellation.id }));
         });
 
-        await t.test('shipped orders cannot be canceled and undelivered ones cannot be returned', async () => {
+        await t.test('shipped orders cannot be canceled and undelivered ones cannot be exchanged', async () => {
             await AuthRateLimit.deleteMany({});
             const shipped = await order({ fulfillment: 'shipped' });
             assert.equal(code(await ask(shipped, { kind: 'cancellation', reason: 'changed_mind' })), 'order_shipped');
-            assert.equal(code(await ask(shipped, { kind: 'return', reason: 'changed_mind' })), 'order_not_delivered');
-            assert.equal(code(await ask(canceledOrder, { kind: 'return', reason: 'other' })), 'order_canceled');
+            assert.equal(code(await ask(shipped, { kind: 'exchange', reason: 'changed_mind' })), 'order_not_delivered');
+            assert.equal(code(await ask(canceledOrder, { kind: 'exchange', reason: 'other' })), 'order_canceled');
             const unpaid = await order({ status: 'canceled' });
             assert.equal(code(await ask(unpaid, { kind: 'cancellation', reason: 'other' })), 'order_not_paid');
             const other = await User.create({ username: 'as-other', fullname: 'Other', email: 'as-other@example.test', password });
@@ -104,23 +104,23 @@ test('after-sales: cancellations, returns, exchanges, warranty claims and refund
         });
 
         let returned;
-        await t.test('a return with photos moves through approve, receive with restock and complete', async () => {
+        await t.test('an exchange with photos moves through approve, receive with restock and complete', async () => {
             await AuthRateLimit.deleteMany({});
             const delivered = await order({ fulfillment: 'delivered', deliveredDaysAgo: 2 });
             const form = new FormData();
-            form.set('kind', 'return');
+            form.set('kind', 'exchange');
             form.set('reason', 'fitment_issue');
             form.set('items', JSON.stringify([{ slug: 'tank-cover', quantity: 1 }]));
             form.append('photos', new Blob([await pngBytes()], { type: 'image/png' }), 'one.png');
             const bad = new FormData();
-            bad.set('kind', 'return');
+            bad.set('kind', 'exchange');
             bad.set('reason', 'other');
             bad.append('photos', new Blob([Buffer.from('not an image')], { type: 'image/png' }), 'x.png');
             assert.equal((await ask(delivered, bad)).status, 400);
             for (const items of ['nope', '[]', JSON.stringify([{ slug: 'tank-cover', quantity: 3 }]), JSON.stringify([{ slug: 'brake-lever', quantity: 1 }]),
                 JSON.stringify([{ slug: 'tank-cover', quantity: 1 }, { slug: 'tank-cover', quantity: 1 }])]) {
                 const body = new FormData();
-                body.set('kind', 'return');
+                body.set('kind', 'exchange');
                 body.set('reason', 'other');
                 body.set('items', items);
                 assert.equal((await ask(delivered, body)).status, 400, items);
@@ -160,10 +160,9 @@ test('after-sales: cancellations, returns, exchanges, warranty claims and refund
             assert.deepEqual(mine.timeline.map(entry => entry.status), ['requested', 'approved', 'received', 'completed']);
         });
 
-        await t.test('the return window and warranty cover are enforced', async () => {
+        await t.test('the exchange window and warranty cover are enforced', async () => {
             await AuthRateLimit.deleteMany({});
             const late = await order({ fulfillment: 'delivered', deliveredDaysAgo: 10 });
-            assert.equal(code(await ask(late, { kind: 'return', reason: 'changed_mind' })), 'return_window_closed');
             assert.equal(code(await ask(late, { kind: 'exchange', reason: 'wrong_item' })), 'return_window_closed');
             assert.equal((await owner('/api/owner/settings', { method: 'PATCH', body: { returnWindowDays: 14 } })).body.data.settings.returnWindowDays, 14);
             const exchange = await ask(late, { kind: 'exchange', reason: 'wrong_item', items: [{ slug: 'fairing-panel', quantity: 1 }] });
@@ -200,10 +199,10 @@ test('after-sales: cancellations, returns, exchanges, warranty claims and refund
         await t.test('the owner rejects with a note and filters the queue', async () => {
             await AuthRateLimit.deleteMany({});
             const delivered = await order({ fulfillment: 'delivered' });
-            const id = (await ask(delivered, { kind: 'return', reason: 'changed_mind' })).body.data.request.id;
+            const id = (await ask(delivered, { kind: 'exchange', reason: 'changed_mind' })).body.data.request.id;
             const rejected = await decide(id, { decision: 'reject', note: 'Fitted parts cannot be returned.' });
             assert.deepEqual([rejected.body.data.request.status, rejected.body.data.request.resolutionNote], ['rejected', 'Fitted parts cannot be returned.']);
-            assert.equal((await ask(delivered, { kind: 'return', reason: 'damaged' })).status, 201, 'a closed request frees the order');
+            assert.equal((await ask(delivered, { kind: 'exchange', reason: 'damaged' })).status, 201, 'a closed request frees the order');
 
             await assertOwnerGuards(ctx, '/api/owner/after-sales');
             const all = (await owner('/api/owner/after-sales')).body.data.requests;
