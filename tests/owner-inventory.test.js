@@ -143,6 +143,51 @@ test('owner inventory: editor, gallery, categories, collections, stock history a
             await Product.updateOne({ _id: draft.id }, { $set: { 'publicCatalog.media': product.publicCatalog.media } });
         });
 
+        await t.test('products whose stored photos lack optional fields still accept, replace and reorder photos', async () => {
+            const product = draft;
+            const path = `/api/owner/products/${product.id}/images`;
+            const before = (await Product.findById(product.id).lean()).publicCatalog.media;
+            // The shape catalogue imports and older writes left behind: no imageId and no credit.url.
+            await Product.collection.updateOne({ _id: new mongoose.Types.ObjectId(product.id) }, { $set: { 'publicCatalog.media': [
+                { url: '/api/catalog/products/forged-tank-cover/image', alt: 'Original', credit: { name: 'Manly Motorrad' } }
+            ] } });
+            const form = async (alt, color) => {
+                const data = new FormData();
+                data.set('alt', alt);
+                data.set('photo', new Blob([await pngBytes(color)], { type: 'image/png' }), 'photo.png');
+                return data;
+            };
+            const added = await send('POST', path, await form('Second', { r: 0, g: 90, b: 0 }));
+            assert.equal(added.status, 201, JSON.stringify(added.body));
+            const media = added.body.data.product.media;
+            assert.deepEqual(media.map(entry => entry.alt), ['Original', 'Second']);
+            const reordered = await send('PUT', `${path}/order`, { imageIds: [media[1].id, media[0].id] });
+            assert.equal(reordered.status, 200, JSON.stringify(reordered.body));
+            const captioned = await send('PATCH', `${path}/${media[0].id}`, { alt: 'Original, renamed' });
+            assert.equal(captioned.status, 200, JSON.stringify(captioned.body));
+            const removed = await send('DELETE', `${path}/${media[0].id}`);
+            assert.equal(removed.status, 200, JSON.stringify(removed.body));
+            assert.deepEqual(removed.body.data.product.media.map(entry => entry.alt), ['Second']);
+            await Product.collection.updateOne({ _id: new mongoose.Types.ObjectId(product.id) }, { $set: { 'publicCatalog.media': before } });
+            await ProductImage.deleteMany({ product: product.id });
+        });
+
+        await t.test('a gallery that changed under an edit is still refused with media_changed', async () => {
+            const id = draft.id;
+            const before = (await Product.findById(id).lean()).publicCatalog.media;
+            const { editableProduct, replaceMedia } = await import('../src/services/catalog/product-media.service.js');
+            const stale = await editableProduct(id);
+            const data = new FormData();
+            data.set('alt', 'Winner');
+            data.set('photo', new Blob([await pngBytes()], { type: 'image/png' }), 'photo.png');
+            assert.equal((await send('POST', `/api/owner/products/${id}/images`, data)).status, 201);
+            await assert.rejects(replaceMedia(stale, [{ url: '/x', alt: 'Loser', credit: { name: 'Manly Motorrad', url: null } }]),
+                error => error.errors?.[0]?.code === 'media_changed');
+            assert.equal((await Product.findById(id).lean()).publicCatalog.media.length, before.length + 1);
+            await Product.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { 'publicCatalog.media': before } });
+            await ProductImage.deleteMany({ product: id });
+        });
+
         await t.test('stock changes are recorded in the history; reserved stock is reported separately', async () => {
             const stockPath = `/api/owner/products/${draft.id}/stock`;
             assert.equal((await send('PATCH', stockPath, { stock: 8, expectedStock: 0 })).status, 200);
