@@ -285,3 +285,51 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     anything that parses production logs outside the repo must follow. Production stays single-line JSON, local stays
     the readable format. `tests/log-hygiene.test.js` scans every log line of a sign-up/login/recovery/address/checkout
     flow for emails, phones, PIN codes, street text and Razorpay ids.
+
+### Product photo storage (B1)
+
+52. **Measurement, local only.** On a disposable in-memory MongoDB on the same machine, one re-encoded 221 KB photo
+    (129 KB thumbnail) takes a median 1.2 ms end to end when read cold (0.4 ms of it the database) and 0.7 ms
+    from the cache (30 requests each, `Server-Timing` read from the response). The old query (full and thumbnail
+    together) and the new one (only the variant asked for) differ by 0.1 ms here, because there is no network.
+    So in code a photo takes about a millisecond and its size is not the cause of 2-8 s or a 502. I did not
+    measure production and will not invent numbers for it. Unverified production hypotheses, most likely first:
+    (a) the Render instance sleeping or restarting (a 502 is the proxy giving up on a process that is not
+    answering; the Starter plan does not sleep, a free one does), (b) the Atlas cluster in a region other than
+    Singapore (every uncached photo pays the round trip, and a gallery page asks for several), (c) a shared Atlas
+    tier throttling reads of large documents, (d) the browser asking for photos before the first `?v=` URL was
+    cached. **To measure production:** `curl -s -o /dev/null -D - -w 'total %{time_total}s\n' '<photo url>'` twice
+    in a row; the `Server-Timing: db;dur=..., cache;desc="hit|miss"` header splits database time from the rest,
+    and a large gap between `total` and `db` points at the network or the instance, not the code.
+53. **Fixes in code.** Photo reads select only the bytes the request needs (thumbnail or full, never both; the
+    product check never loads photo bytes; `catalogueImage` stays `select: false` and is read only through explicit
+    sub-field projections). A size-capped in-memory LRU cache (`IMAGE_CACHE_MB`, default 64, 0 turns it off; one photo
+    may take at most a quarter of it; entries expire after 10 minutes) holds photo bytes only. Whether the product is
+    published is checked on every request, so unpublishing hides a cached photo at once (tested). ETag/304 and
+    `?v=` immutable caching from decision 36 are unchanged and verified by the existing tests.
+54. **Storage providers.** `STORAGE_PROVIDER=mongo|r2` (default `mongo`) chooses where *new* uploads go. Each photo
+    records where it lives (`ProductImage.storage`, absent meaning MongoDB, and the same descriptor on its product
+    media entry), so switching the setting never breaks a photo already stored: reads follow the record, not the
+    setting. R2 is spoken to with plain `fetch` and an AWS Signature V4 signer built on `node:crypto`
+    (`src/services/storage/providers/sigv4.js`, tested against AWS's published vectors), so **no package is
+    needed** (no `@aws-sdk/*`). The provider interface is `store`, `fetch`, `discard`, `publicUrl`; the Mongo provider
+    keeps the bytes in the ProductImage document as before.
+55. **What the frontend sees.** For a photo in R2 the media `url` is the public CDN URL
+    (`R2_PUBLIC_BASE_URL/products/<productId>/<imageId>/<hash>.webp`) and `thumbnailUrl` the `-600.webp` object; the
+    hash is in the key, so these never change for a photo and carry no `?v=`. Photos still in MongoDB keep
+    `/api/catalog/products/:slug/images/:id?v=...`. The API route still works for an R2 photo and answers 302 to the CDN
+    (`Cache-Control: public, max-age=60`, and 404 once the product is unpublished). The frontend must treat `url`
+    as opaque and allow the CDN host in its image config. R2 objects are `public, max-age=31536000, immutable`.
+    Unpublishing does not evict a CDN copy (same accepted cost as decision 36).
+56. **Legacy catalogue photo** (`/api/catalog/products/:slug/image`, stored on the product). Stays in MongoDB and
+    benefits from the projection and cache. Quick publish (`POST /api/products/publish`) keeps that behaviour with
+    `STORAGE_PROVIDER=mongo`; with `r2` it stores the photo as a gallery photo (media `url` on the CDN) so no new bytes
+    land in MongoDB. The migration script does not move the legacy photo.
+57. **Migration.** `scripts/migrate-images-to-r2.js`: dry run by default (MongoDB only, no network), `--apply` uploads
+    the photo and its thumbnail, downloads both and compares SHA-256 with the MongoDB copy, and only then switches the
+    record and the product media entry. Idempotent. MongoDB copies are removed only with `--delete-source`, per photo,
+    after that photo verified. Photos that were never re-encoded are skipped with a hint to run
+    `scripts/reencode-images.js` first. That script now ignores photos that live in R2.
+58. **Failure behaviour.** If R2 is unreachable an upload answers 503 `Photo storage is unavailable`, leaves no
+    ProductImage record and no half-written object (the full photo is deleted if its thumbnail fails). Warnings carry
+    the operation and HTTP status only, never keys or URLs.
