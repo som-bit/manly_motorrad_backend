@@ -3,16 +3,25 @@ import mongoose from 'mongoose';
 import connectDB from './db/db_index.js';
 import { startupConfig } from './config.js';
 import { errorKind, log } from './utils/logger.js';
+import { reportError } from './services/observability/error-reporting.service.js';
 import { configureServerTimeouts, gracefulShutdown, handleShutdownSignals } from './utils/server-lifecycle.js';
 
 dotenv.config();
 dotenv.config({ path: './env' });
 
-// Node exits on an unhandled rejection; name it first. Never log the reason itself.
+// An unhandled rejection is rethrown so it lands in the handler below and the
+// process exits; name it first and never log the reason itself.
 process.on('unhandledRejection', reason => {
     log('error', 'api.unhandled_rejection', { kind: errorKind(reason) });
     process.exitCode = 1;
     throw reason;
+});
+
+// Report the crash (when SENTRY_DSN is set), give the report a moment to leave, then exit.
+process.on('uncaughtException', error => {
+    log('error', 'api.uncaught_exception', { kind: errorKind(error) });
+    reportError(error, {});
+    setTimeout(() => process.exit(1), 1000);
 });
 
 let startupStage = 'configuration';

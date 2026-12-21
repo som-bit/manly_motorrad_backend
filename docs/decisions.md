@@ -333,3 +333,26 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
 58. **Failure behaviour.** If R2 is unreachable an upload answers 503 `Photo storage is unavailable`, leaves no
     ProductImage record and no half-written object (the full photo is deleted if its thumbnail fails). Warnings carry
     the operation and HTTP status only, never keys or URLs.
+59. **R2 photos are public from the moment they are uploaded (accepted, flagged by the automated review).** Keys are
+    `products/<productId>/<imageId>/<hash>.webp`: unguessable (two 24-hex ids and a content hash), never listed by the
+    bucket, and only the owner API shows the URL of a draft's photo. But the bucket serves them to anyone who has the
+    URL, so a draft or unpublished product's photo is reachable by URL before launch and after unpublishing, and the
+    API's publication check (which does protect Mongo photos and the API redirect) cannot recall it. Chosen because
+    the brief wants CDN URLs and these are marketing photos. Do not upload anything confidential as a product photo.
+    If that ever matters: keep the bucket private and serve through the API (`provider.fetch` exists for this), or
+    delete a photo's objects when its product is unpublished.
+
+### Error tracking (B3)
+
+60. **Optional Sentry-compatible reporting with no package.** `SENTRY_DSN` (https DSN) turns it on; without it
+    nothing is sent and nothing is required. It uses the Sentry envelope endpoint over `fetch`, like the WhatsApp
+    channel, so `@sentry/node` was **not installed** and no install approval was needed; it remains an optional
+    upgrade (breadcrumbs, source maps, performance) that would replace `providers/sentry.provider.js`. Captured:
+    5xx responses (the 500 handler, 5xx `ApiError`s such as a 503 from a provider, database errors that map to
+    5xx) and uncaught exceptions/unhandled rejections (the process still exits). Scrubbing is by allowlist, not by
+    filtering: an event holds only the error type, stack frames (file, function, line), `requestId`, method, the route
+    *template*, status and environment. The error message, URL values, query, headers, cookies, bodies, user and IP are
+    never put in it (`tests/error-reporting.test.js` feeds an error whose message is full of an email, phone, address,
+    PIN and payment id and checks none appears). At most 30 events a minute; a failed send logs only the error type.
+    `index.js` now has an `uncaughtException` handler that logs the type, reports and exits 1 after one second; it no
+    longer prints the raw stack (which could quote data) to stderr.

@@ -15,12 +15,13 @@ import whatsappWebhookRoutes from './routes/whatsapp-webhook.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import { requestTimeout } from './middlewares/request-timeout.js';
 import { apiGate } from './middlewares/api-gate.js';
-import { traceRequest, routePrefix } from './middlewares/request-tracing.js';
+import { traceRequest, routePrefix, routeTemplate } from './middlewares/request-tracing.js';
 import { ApiError, errorBody } from './utils/api_error.js';
 import { errorKind, log } from './utils/logger.js';
 import { isMongoError, mongoErrorFields, mongoErrorResponse } from './utils/mongo-errors.js';
 import { routeMethods } from './utils/api-routes.js';
 import { createMailer } from './container.js';
+import { reportError } from './services/observability/error-reporting.service.js';
 import { config } from './config.js';
 
 const app = express();
@@ -112,7 +113,9 @@ app.use((err, req, res, next) => {
     if (err.type === 'entity.parse.failed') err = new ApiError(400, 'Invalid JSON');
     if (err.type === 'entity.too.large') err = new ApiError(413, 'Request body is too large');
 
+    const reportContext = status => ({ requestId: res.get('X-Request-Id'), method: req.method, route: routeTemplate(req, res), status });
     if (err instanceof ApiError) {
+        if (err.statusCode >= 500) reportError(err, reportContext(err.statusCode));
         return res.status(err.statusCode).json(errorBody(err.message, err.errors || []));
     }
 
@@ -120,10 +123,12 @@ app.use((err, req, res, next) => {
     if (database) {
         const { status, message } = database;
         log('error', 'db.request_failed', { status, ...mongoErrorFields(err) });
+        if (status >= 500) reportError(err, reportContext(status));
         res.set('Cache-Control', 'no-store');
         return res.status(status).json(errorBody(message));
     }
 
+    reportError(err, reportContext(500));
     log('error', 'http.unhandled_error', isMongoError(err) ? mongoErrorFields(err) : { kind: errorKind(err) });
     return res.status(500).json(errorBody('Internal server error'));
 });

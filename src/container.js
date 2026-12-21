@@ -6,6 +6,7 @@ import { createResendChannel } from './services/notifications/providers/resend.p
 import { createLocalMailAdapter } from './services/notifications/providers/local.provider.js';
 import { createEnvironmentMailAdapter } from './services/notifications/providers/smtp.provider.js';
 import { razorpayProvider } from './services/payments/providers/razorpay.provider.js';
+import { createSentryReporter } from './services/observability/providers/sentry.provider.js';
 import { mongoStorage } from './services/storage/providers/mongo.provider.js';
 import { createR2Provider } from './services/storage/providers/r2.provider.js';
 import { staticPincodeProvider } from './services/shipping/providers/static-pincode.provider.js';
@@ -77,3 +78,22 @@ export function storageProvider(name, settings = config()) {
 
 // Where new uploads go: STORAGE_PROVIDER (default mongo).
 export const activeStorage = (settings = config()) => storageProvider(settings.storage.provider, settings);
+
+let reporterOverride;
+let reporterCache = null;
+
+// Tests inject a fake reporter ({ capture(error, context) }); null turns reporting off. Production refuses it.
+export function setErrorReporterForTests(reporter) {
+    if (reporter && config().production) throw new Error('A test error reporter cannot be used in production');
+    reporterOverride = reporter;
+}
+
+// The error tracker, or null unless SENTRY_DSN is set (and valid).
+export function errorReporter(settings = config()) {
+    if (reporterOverride !== undefined) return reporterOverride;
+    if (!settings.sentryDsn) return null;
+    if (reporterCache?.dsn !== settings.sentryDsn) {
+        reporterCache = { dsn: settings.sentryDsn, reporter: createSentryReporter({ dsn: settings.sentryDsn, environment: settings.production ? 'production' : 'development' }) };
+    }
+    return reporterCache.reporter;
+}
