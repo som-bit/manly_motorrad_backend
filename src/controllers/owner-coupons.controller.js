@@ -1,4 +1,4 @@
-import { couponKinds, createCoupon, getCoupon, listCoupons, listPublicOffers, normalizeCouponCode, updateCoupon } from '../services/owner/coupon.service.js';
+import { couponKinds, createCoupon, deleteCoupon, getCoupon, listCoupons, listPublicOffers, normalizeCouponCode, updateCoupon } from '../services/owner/coupon.service.js';
 import { ApiResponse } from '../utils/api_response.js';
 import { asyncHandler } from '../utils/async_handler.js';
 import { pageLimit } from '../utils/cursor-page.js';
@@ -89,6 +89,11 @@ export const listOwnerCoupons = asyncHandler(async (req, res) => {
 
 export const getOwnerCoupon = asyncHandler(async (req, res) =>
     respond(res, { coupon: await getCoupon(objectIdParam(req.params.couponId, 'couponId')) }));
+
+export const deleteOwnerCoupon = asyncHandler(async (req, res) => {
+    queryKeys(req.query, []);
+    return respond(res, await deleteCoupon(req.user, objectIdParam(req.params.couponId, 'couponId')));
+});
 
 export const listOffers = asyncHandler(async (req, res) => {
     queryKeys(req.query, []);

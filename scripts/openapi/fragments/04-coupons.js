@@ -47,6 +47,11 @@ export default {
             patch: owner('Update a coupon', {
                 write: true, params: [pathParam('couponId')], body: { ...object(mutable, []), minProperties: 1 },
                 data: object({ coupon: ref('Coupon') })
+            }),
+            delete: owner('Delete a coupon that was never used', {
+                write: true, params: [pathParam('couponId')], data: object({ id: objectId }),
+                description: 'Allowed only when usedCount is 0 and no order, even a canceled one, cites the code. Otherwise deactivate it with PATCH active=false.',
+                errors: [[409, 'errors[0].code is coupon_used']]
             })
         },
         '/api/checkout/offers': {
