@@ -12,7 +12,7 @@ import {
 import { cancelOrder, getOrder, listOrders, resumeOrder, startPayment, verifyOrder } from '../../controllers/user_controllers/customer-orders.controller.js';
 import { customerCustomOrderInvoice, customerOrderInvoice } from '../../controllers/invoices.controller.js';
 import {
-    createRequest, getOwnRequest, getOwnRequestPhoto, listOwnRefunds, listOwnRequests, readAfterSalesUpload, withdrawOwnRequest
+    createRequest, getOwnRequest, getOwnRequestPhoto, listOwnRefunds, listOwnRequests, readAfterSalesUpload, createReturn, getReturnEligibility, listOwnReturns, getOwnReturnRequest, readReturnUpload, withdrawOwnRequest
 } from '../../controllers/after-sales.controller.js';
 import { authenticate, requireCustomer } from '../../middlewares/authentication_middleware/authentication.middleware.js';
 import { browserMutation, couponAttemptLimit, jsonBody, rateLimit } from '../../middlewares/authentication_middleware/browser-security.middleware.js';
@@ -67,6 +67,10 @@ router.get('/me/custom-orders/:customOrderId/invoice/pdf', customerOnly, custome
 router.post('/me/custom-orders/:customOrderId/payments/:stage/resume', customerOnly, customPaymentLimit, resumeCustomOrderPayment);
 router.post('/me/custom-orders/:customOrderId/payments/:stage/verify', customerOnly, jsonBody, customPaymentLimit, verifyCustomOrderPayment);
 router.post('/me/orders/:orderId/after-sales', customerOnly, rateLimit('after-sales', 10, 3600000), readAfterSalesUpload, createRequest);
+router.get('/me/orders/:orderId/return-eligibility', customerOnly, getReturnEligibility);
+router.post('/me/orders/:orderId/returns', customerOnly, rateLimit('returns', 10, 3600000), readReturnUpload, createReturn);
+router.get('/me/returns', customerOnly, listOwnReturns);
+router.get('/me/returns/:requestId', customerOnly, getOwnReturnRequest);
 router.get('/me/after-sales', customerOnly, listOwnRequests);
 router.get('/me/after-sales/:requestId', customerOnly, getOwnRequest);
 router.post('/me/after-sales/:requestId/withdraw', customerOnly, withdrawOwnRequest);
