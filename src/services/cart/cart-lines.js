@@ -1,5 +1,6 @@
 import { Product } from '../../models/product.models.js';
 import { ApiError } from '../../utils/api_error.js';
+import { versionedUrl } from '../../utils/image-upload.js';
 import { log } from '../../utils/logger.js';
 import { invalid } from '../../utils/request-validation.js';
 import { inrPricePaise } from '../checkout/shelf-inventory.js';
@@ -7,7 +8,7 @@ import { inrPricePaise } from '../checkout/shelf-inventory.js';
 // Shared by the account cart, the guest cart and checkout so every cart
 // prices and blocks lines the same way.
 export const published = { publicationState: 'published' };
-export const productFields = 'slug stock publicCatalog.name publicCatalog.media.url publicCatalog.price publicCatalog.availability';
+export const productFields = 'slug stock publicCatalog.name publicCatalog.media.url publicCatalog.media.version publicCatalog.price publicCatalog.availability';
 export const maxLineQuantity = 99;
 
 export function productSummary(slug, product) {
@@ -16,7 +17,7 @@ export function productSummary(slug, product) {
     return {
         slug,
         name: catalog?.name ?? null,
-        imageUrl: catalog?.media?.[0]?.url ?? null,
+        imageUrl: versionedUrl(catalog?.media?.[0]),
         availability: catalog?.availability ?? null,
         pricePaise,
         currency: pricePaise === null ? null : 'INR'

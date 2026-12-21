@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
+import sharp from 'sharp';
 import { AuditLog } from '../src/models/audit-log.model.js';
 import { Order } from '../src/models/orders.model.js';
 import { Product } from '../src/models/product.models.js';
@@ -100,7 +101,7 @@ test('owner inventory: editor, gallery, categories, collections, stock history a
             const second = await send('POST', path, await form('Right side', await pngBytes({ r: 200, g: 0, b: 0 })));
             const media = second.body.data.product.media;
             assert.deepEqual(media.map(entry => entry.alt), ['Left side', 'Right side']);
-            assert.match(media[0].url, new RegExp(`^/api/catalog/products/forged-tank-cover/images/${media[0].id}$`));
+            assert.match(media[0].url, new RegExp(`^/api/catalog/products/forged-tank-cover/images/${media[0].id}\\?v=[a-f0-9]{16}$`));
 
             const order = `${path}/order`;
             for (const body of [{ imageIds: [media[0].id] }, { imageIds: [media[0].id, media[0].id] }, { imageIds: [media[0].id, newId()] }, { imageIds: 'x' }]) {
@@ -120,8 +121,8 @@ test('owner inventory: editor, gallery, categories, collections, stock history a
             assert.equal(published.status, 200);
             const photo = await request(media[0].url, { raw: true });
             assert.equal(photo.status, 200);
-            assert.equal(photo.headers.get('content-type'), 'image/png');
-            assert.deepEqual(Buffer.from(await photo.arrayBuffer()), await pngBytes());
+            assert.equal(photo.headers.get('content-type'), 'image/webp');
+            assert.equal((await sharp(Buffer.from(await photo.arrayBuffer())).metadata()).format, 'webp');
 
             const removed = await send('DELETE', `${path}/${media[0].id}`);
             assert.deepEqual(removed.body.data.product.media.map(entry => entry.id), [media[1].id]);

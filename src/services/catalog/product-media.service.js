@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { Product, maxProductImages } from '../../models/product.models.js';
 import { ProductImage } from '../../models/product-image.model.js';
 import { ApiError } from '../../utils/api_error.js';
-import { decodedImageMime } from '../../utils/image-upload.js';
+import { decodedImageMime, encodeProductImage, imageHash } from '../../utils/image-upload.js';
 import { log } from '../../utils/logger.js';
 import { invalid } from '../../utils/request-validation.js';
 import { recordAudit } from '../owner/audit.service.js';
@@ -38,9 +38,10 @@ export async function addProductImage(actor, productId, { bytes, alt }) {
         throw productConflict('photo', 'too_many_images', `A product holds at most ${maxProductImages} photos`);
     }
     const imageId = new mongoose.Types.ObjectId();
-    await ProductImage.create({ _id: imageId, product: product._id, bytes, mime });
+    const encoded = await encodeProductImage(bytes);
+    await ProductImage.create({ _id: imageId, product: product._id, bytes: encoded.bytes, thumb: encoded.thumb, hash: encoded.hash, mime: encoded.mime });
     const entry = {
-        imageId, url: `/api/catalog/products/${product.slug}/images/${imageId}`, alt,
+        imageId, version: encoded.hash, url: `/api/catalog/products/${product.slug}/images/${imageId}`, alt,
         credit: { name: 'Manly Motorrad', url: null }
     };
     try {
@@ -101,6 +102,13 @@ export async function publishedProductImage(slug, imageId) {
     if (!product) return null;
     const image = await ProductImage.findOne({ _id: imageId, product: product._id }).lean();
     if (!image) return null;
-    // Lean reads return BSON Binary; callers send a Buffer.
-    return { mime: image.mime, bytes: Buffer.isBuffer(image.bytes) ? image.bytes : Buffer.from(image.bytes.buffer) };
+    return storedImage(image);
+}
+
+// Lean reads return BSON Binary; callers send a Buffer. Photos stored before
+// re-encoding have no hash or thumbnail: the hash is computed, the thumbnail is the original.
+export function storedImage({ bytes, thumb, mime, hash }) {
+    const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer);
+    const thumbBuffer = thumb ? (Buffer.isBuffer(thumb) ? thumb : Buffer.from(thumb.buffer)) : null;
+    return { mime, bytes: buffer, thumb: thumbBuffer, hash: hash ?? imageHash(buffer) };
 }

@@ -51,6 +51,8 @@ const publicCatalogSchema = new Schema({
         _id: false,
         // Gallery photos live in ProductImage; the legacy catalogue photo has none.
         imageId: { type: Schema.Types.ObjectId, default: null },
+        // Content hash of the stored photo; public URLs carry it as ?v= so they can be cached forever.
+        version: { type: String, default: null },
         url: { type: String, required: true },
         alt: { type: String, required: true },
         credit: {
@@ -90,7 +92,7 @@ const productSchema = new Schema({
     },
     publicCatalog: { type: publicCatalogSchema, default: undefined },
     catalogueImage: {
-        type: new Schema({ bytes: Buffer, mime: String }, { _id: false }),
+        type: new Schema({ bytes: Buffer, mime: String, thumb: Buffer, hash: String }, { _id: false }),
         select: false
     },
     name: {

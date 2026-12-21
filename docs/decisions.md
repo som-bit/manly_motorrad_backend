@@ -162,3 +162,27 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     storefront and OpenAPI already use them. `DELETE /api/owner/coupons/:id` works only when `usedCount` is 0 and
     no order, even a canceled one, cites the code; otherwise 409 `coupon_used` and the owner deactivates it.
 
+
+## Launch polish (feat/launch-polish)
+
+35. **Product photos are re-encoded at upload.** Both upload paths (owner gallery and quick publish) auto-rotate,
+    resize to at most 1600 px wide (never enlarged), convert to WebP at quality 80 and also store a 600 px
+    thumbnail and a 16-character sha256 hash. `sharp` was already installed, so nothing new is needed. The 4 MiB
+    upload limit and the decode checks are unchanged. Originals are not kept.
+36. **Versioned URLs, cached for a year.** The hash is stored on the media entry (`publicCatalog.media[].version`)
+    and API responses append `?v=<hash>` to internal photo URLs (catalogue, owner, cart lines); the stored `url`
+    stays unversioned so gallery edits and fixtures are unaffected. Absolute external URLs and photos without a
+    hash are left alone. A new `thumbnailUrl` (`&w=600`) is added to public media. The photo routes send a strong
+    ETag (`"<hash>"`, `"<hash>-600"`) and Express answers 304. `Cache-Control` is `public, max-age=31536000,
+    immutable` only when `?v` equals the current hash, otherwise `public, no-cache`, so stale links never freeze.
+    The photo routes no longer send `no-store`; no other route changed. `?w` accepts only 600 and `?v` only a
+    hash; anything else is 400.
+    Cost to accept: once a browser or CDN has a versioned URL, unpublishing the product does not evict it before
+    the year is up. Photos are public marketing images, so this is acceptable.
+37. **Old photos keep working before migration.** A photo stored without hash or thumbnail is served as stored,
+    hashed on the fly, with `no-cache` and no `?v=`; `?w=600` returns the full image for it. Run
+    `scripts/reencode-images.js --apply` to convert them. It is idempotent, keeps every photo id and only changes
+    the stored bytes, thumbnail, hash and media `version`. Take a `mongodump` of `productimages` and `products`
+    first because it overwrites the originals.
+38. **Maintenance scripts take explicit connection variables** (`MAINTENANCE_MONGODB_URI`,
+    `MAINTENANCE_DB_NAME`), no fallback to the app database, no dotenv, like `provision-owner.js`.
