@@ -203,3 +203,16 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     every checkout order created in the range with amounts in rupees and IST times, leaves out customer names,
     phones and addresses, and prefixes cells starting with `= + - @` so a spreadsheet will not run them as formulas.
     The export is rate limited at 30 a minute.
+41. **Site content is its own endpoint, not store settings.** `/api/store-settings` is an exact public allowlist the
+    storefront already depends on, so it is unchanged. New: `GET /api/site-content` (public, `Cache-Control: public,
+    max-age=60`) and `PUT /api/owner/site-content` (owner, CSRF). Sections: `hero {title, subtitle}`, `announcement
+    {enabled, text, linkUrl}`, `about {text}`, `contact {email, phone, address}`, `social {instagram, youtube,
+    facebook}`. PUT replaces the whole document (send what GET returned, edited; every section and field required,
+    null clears), so the dashboard form and the API match and a partial save cannot half-apply. All text is plain
+    text, validated for length and control characters; announcement links are https or a storefront path, never
+    `javascript:` or protocol-relative; social URLs must be https on the network's own domain.
+42. **Defaults are read-time, not seeded.** With no stored document, GET returns the storefront's current contact
+    details (manlymotorrad@gmail.com, +91 70477 24530, Basirhat, North 24 Parganas, West Bengal 743411). I could not
+    see the frontend's hero, announcement or about wording, and did not invent any: those are null, which the
+    storefront should treat as "keep my own copy" until the owner saves. A stored null is an explicit clear and
+    does not fall back to the default. Social links default to null for the same reason.

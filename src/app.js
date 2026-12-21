@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import mongoose from 'mongoose';
 import productRoutes from './routes/product_routes/product.routes.js';
 import userRoutes from './routes/user_routes/user.routes.js';
+import siteContentRoutes from './routes/site-content.routes.js';
 import storeSettingsRoutes from './routes/store-settings.routes.js';
 import catalogRoutes from './routes/catalog_routes/catalog.routes.js';
 import { categoryRoutes, collectionRoutes } from './routes/catalog_routes/catalog-browse.routes.js';
@@ -88,6 +89,7 @@ app.get('/readyz', async (req, res) => {
 if (apiDocs) mountApi('/api/docs', apiDocs);
 mountApi('/api/owner', ownerDashboardRoutes);
 mountApi('/api/store-settings', storeSettingsRoutes);
+mountApi('/api/site-content', siteContentRoutes);
 mountApi('/api/users', userRoutes);
 mountApi('/api/cart', guestCartRoutes);
 mountApi('/api/checkout', checkoutRoutes);
