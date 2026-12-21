@@ -34,7 +34,7 @@ test('cleanup-test-data finds only test records, lists dependents and deletes on
         const lines = [];
         const dry = await cleanupTestData({ report: line => lines.push(line) });
         assert.equal(dry.applied, false);
-        assert.deepEqual(dry.counts, { review: 2, enquiry: 1, enquiryPhoto: 0, afterSales: 1, afterSalesPhoto: 1, refund: 1, invoice: 2, order: 2, customOrder: 0 });
+        assert.deepEqual(dry.counts, { review: 2, enquiry: 1, enquiryPhoto: 0, afterSales: 1, afterSalesPhoto: 1, refund: 1, invoice: 2, order: 2, customOrder: 0, product: 0, productImage: 0, productStockMovement: 0 });
         assert.ok(lines.some(line => line.includes(`order  ${testOrder}`) && line.includes('field=fulfillment.carrier')));
         assert.ok(lines.every(line => !/Just a TEST|Claude smoke check|ZZTEST123 enquiry/.test(line)), 'customer text is never printed');
         assert.equal(await collection('orders').countDocuments(), 3, 'a dry run deletes nothing');
@@ -133,5 +133,40 @@ test('cleanup-test-data recomputes coupon use counts for deleted orders', async 
         assert.equal((await collection('coupons').findOne({ code: 'SAVE10' })).usedCount, 3, 'a dry run changes nothing');
         await cleanupTestData({ apply: true });
         assert.equal((await collection('coupons').findOne({ code: 'SAVE10' })).usedCount, 1, 'one real active use remains; the canceled order gave its use back');
+    });
+});
+
+test('cleanup-test-data removes test products by exact slug with their photos, reviews and stock history, and spares ordered ones', async () => {
+    const { cleanupTestData, testProductSlugs } = await import('../scripts/cleanup-test-data.js');
+    await withApi('cleanup_products_test', {}, async () => {
+        const user = oid();
+        const slugs = [...testProductSlugs, 'tester-panel', 'carbon-panel', 'contest-winner'];
+        const ids = Object.fromEntries(slugs.map(slug => [slug, oid()]));
+        await collection('products').insertMany(slugs.map(slug => ({ _id: ids[slug], slug, name: slug, publicationState: 'published' })));
+        await collection('productimages').insertMany([
+            { _id: oid(), product: ids.test, mime: 'image/webp', bytes: Buffer.from('x') },
+            { _id: oid(), product: ids['2test'], mime: 'image/webp', storage: { provider: 'r2', key: 'k', thumbKey: 't' } },
+            { _id: oid(), product: ids['carbon-panel'], mime: 'image/webp', bytes: Buffer.from('keep') }
+        ]);
+        await collection('reviews').insertMany([{ _id: oid(), product: ids.test25, user, comment: 'Great' }, { _id: oid(), product: ids['carbon-panel'], user, comment: 'Fine' }]);
+        await collection('stockmovements').insertMany([{ _id: oid(), product: ids.test25, delta: 1 }, { _id: oid(), product: ids['carbon-panel'], delta: 1 }]);
+        // A real order that still refers to one test product protects it.
+        await collection('orders').insertOne({ _id: oid(), user, status: 'paid', fulfillment: { carrier: 'DTDC' }, items: [{ product: ids['test-product-delete-me'], quantity: 1 }] });
+
+        const lines = [];
+        const dry = await cleanupTestData({ report: line => lines.push(line) });
+        assert.equal(dry.counts.product, 3);
+        assert.deepEqual([dry.counts.productImage, dry.counts.review, dry.counts.productStockMovement], [2, 1, 1]);
+        assert.deepEqual(dry.orderedProducts, [String(ids['test-product-delete-me'])]);
+        assert.ok(lines.some(line => line.startsWith('skip   product')));
+        assert.ok(lines.some(line => line.includes('live in R2')));
+        assert.equal(await collection('products').countDocuments(), slugs.length, 'a dry run deletes nothing');
+
+        await cleanupTestData({ apply: true });
+        assert.deepEqual((await collection('products').find().sort({ slug: 1 }).toArray()).map(row => row.slug),
+            ['carbon-panel', 'contest-winner', 'test-product-delete-me', 'tester-panel']);
+        assert.equal(await collection('productimages').countDocuments(), 1);
+        assert.equal(await collection('reviews').countDocuments({ product: ids['carbon-panel'] }), 1);
+        assert.equal(await collection('stockmovements').countDocuments(), 1);
     });
 });
