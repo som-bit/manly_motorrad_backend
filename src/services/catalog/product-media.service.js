@@ -1,10 +1,10 @@
 import mongoose from 'mongoose';
 import { Product, maxProductImages } from '../../models/product.models.js';
-import { ProductImage } from '../../models/product-image.model.js';
 import { ApiError } from '../../utils/api_error.js';
-import { decodedImageMime, encodeProductImage, imageHash } from '../../utils/image-upload.js';
+import { decodedImageMime, encodeProductImage } from '../../utils/image-upload.js';
 import { log } from '../../utils/logger.js';
 import { invalid } from '../../utils/request-validation.js';
+import { readImage, removeImage, saveImage } from '../storage/image-storage.service.js';
 import { recordAudit } from '../owner/audit.service.js';
 import { archivedConflict, getProduct, mediaId, productConflict } from './owner-product.service.js';
 
@@ -44,15 +44,15 @@ export async function addProductImage(actor, productId, { bytes, alt }) {
     }
     const imageId = new mongoose.Types.ObjectId();
     const encoded = await encodeProductImage(bytes);
-    await ProductImage.create({ _id: imageId, product: product._id, bytes: encoded.bytes, thumb: encoded.thumb, hash: encoded.hash, mime: encoded.mime });
+    const storage = await saveImage({ productId: product._id, imageId, encoded });
     const entry = {
         imageId, version: encoded.hash, url: `/api/catalog/products/${product.slug}/images/${imageId}`, alt,
-        credit: { name: 'Manly Motorrad', url: null }
+        credit: { name: 'Manly Motorrad', url: null }, ...(storage && { storage })
     };
     try {
         await replaceMedia(product, [...mediaOf(product), entry]);
     } catch (error) {
-        await ProductImage.deleteOne({ _id: imageId });
+        await removeImage({ productId: product._id, imageId });
         throw error;
     }
     log('debug', 'owner.product_image_added', { imageCount: mediaOf(product).length + 1 });
@@ -80,7 +80,7 @@ export async function removeProductImage(actor, productId, id) {
     const index = requireEntry(product, id);
     const [removed] = mediaOf(product).slice(index, index + 1);
     await replaceMedia(product, mediaOf(product).filter((_, position) => position !== index));
-    if (removed.imageId) await ProductImage.deleteOne({ _id: removed.imageId, product: product._id });
+    if (removed.imageId) await removeImage({ productId: product._id, imageId: removed.imageId });
     else await Product.updateOne({ _id: product._id }, { $unset: { catalogueImage: '' } });
     log('debug', 'owner.product_image_removed');
     await recordAudit(actor, 'product.image_removed', { type: 'product', id: productId });
@@ -100,20 +100,10 @@ export async function reorderProductImages(actor, productId, ids) {
     return getProduct(productId);
 }
 
-// Public: a gallery photo of a published product.
-export async function publishedProductImage(slug, imageId) {
+// Public: a gallery photo of a published product. See readImage for the result.
+export async function publishedProductImage(slug, imageId, { thumbnail = false } = {}) {
     const product = await Product.findOne({ slug, publicationState: 'published', 'publicCatalog.media.imageId': imageId })
         .select('_id').lean();
     if (!product) return null;
-    const image = await ProductImage.findOne({ _id: imageId, product: product._id }).lean();
-    if (!image) return null;
-    return storedImage(image);
-}
-
-// Lean reads return BSON Binary; callers send a Buffer. Photos stored before
-// re-encoding have no hash or thumbnail: the hash is computed, the thumbnail is the original.
-export function storedImage({ bytes, thumb, mime, hash }) {
-    const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer);
-    const thumbBuffer = thumb ? (Buffer.isBuffer(thumb) ? thumb : Buffer.from(thumb.buffer)) : null;
-    return { mime, bytes: buffer, thumb: thumbBuffer, hash: hash ?? imageHash(buffer) };
+    return readImage(imageId, product._id, { thumbnail });
 }
