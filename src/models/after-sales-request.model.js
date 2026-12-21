@@ -8,8 +8,8 @@ export const afterSalesReasons = ['changed_mind', 'ordered_by_mistake', 'damaged
 export const afterSalesStatuses = ['requested', 'approved', 'rejected', 'received', 'completed', 'withdrawn'];
 export const openAfterSalesStatuses = ['requested', 'approved', 'received'];
 export const maxAfterSalesPhotos = 5;
-// Customer self-service returns: why they may be opened, and who pays the way back.
-export const returnReasons = ['damaged_in_transit', 'wrong_item', 'defective', 'fitment_issue'];
+// Customers can no longer open returns (see docs/decisions.md). The kind and these
+// fields stay so existing return requests keep showing in the owner queue.
 export const returnShippingPayers = ['shop', 'customer'];
 
 const itemSchema = new Schema({
