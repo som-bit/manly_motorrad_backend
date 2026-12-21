@@ -80,3 +80,25 @@ Nothing is pushed. `npm test` (391), `npm run arch` and `npm run lint` pass.
 - **Ignore rules:** `.env*` is now ignored except `.env.example`; only `.env.example` is tracked. `public/temp/Screenshot (2).png` is tracked by mistake (see below).
 - **`.env.example`:** could not be edited here (blocked by the deny rule). A complete template with all 38 config variables plus `OWNER_MONGODB_URI` and `OWNER_DB_NAME` is ready to copy over it.
 
+
+---
+
+# Launch polish (`feat/launch-polish`)
+
+Nothing is pushed. `npm test` (428), `npm run arch` and `npm run lint` pass. Decisions 35-47 in `docs/decisions.md`.
+
+## Done
+1. **Fast product images.** Uploads (gallery and quick publish) are auto-rotated, resized to at most 1600 px, stored as WebP (quality 80) with a 600 px thumbnail and a content hash. Image URLs in API responses carry `?v=<hash>`; with a matching `v` the photo is `public, max-age=31536000, immutable`, otherwise `public, no-cache`; ETag and 304 work; `?w=600` serves the thumbnail (`thumbnailUrl` on public media). Scripts: `image-sizes.js` (read-only) and `reencode-images.js` (dry run by default). Not done: I could not profile the live endpoints because I have no access to Atlas; run `image-sizes.js` to see which photos are large.
+2. **Staging cleanup.** `scripts/cleanup-test-data.js`, dry run by default.
+3. **Owner reports.** Sales summary, top products, orders CSV (IST, INR).
+4. **Site content.** Public `GET /api/site-content`, owner `PUT /api/owner/site-content`. Hero, announcement and about wording default to null because I cannot see the frontend's copy (decision 42).
+5. **Go-live hardening.** `/api/health`, graceful shutdown, request and keep-alive timeouts, CORS allowlist, customer write rate limits, Razorpay live keys by key swap, `npm audit` clean, README and `render.yaml` updated.
+
+## Behaviour changes to review
+- Photos are re-encoded at upload and the 4 MiB limit is unchanged; originals are not kept (decision 35).
+- Photo routes no longer send `no-store` (decision 36).
+- `rzp_live_` keys now work in production (decision 43).
+- Catalogue CORS no longer answers `*` in production (decision 44).
+
+## Run by hand
+See the summary in the session: image profile and migration, cleanup, and the Razorpay key swap.
