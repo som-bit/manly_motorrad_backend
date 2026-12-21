@@ -194,3 +194,12 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     counter is rewound only when the deleted invoices were the last numbers of their financial year; otherwise the
     script says so and leaves it. Shelf stock and stock movements are not touched; correct stock in the owner
     editor. Dry run is the default.
+40. **Owner reports (M10).** `GET /api/owner/reports/sales-summary`, `/top-products`, `/orders.csv`. Ranges are whole
+    India (IST) calendar days, both ends inclusive, `YYYY-MM-DD`, at most 366 days, default the last 30 days; the
+    server converts to UTC (+05:30) once, in `src/utils/ist-range.js`, and groups daily buckets in `Asia/Kolkata`.
+    Revenue is the total of `paid` checkout orders (shipping included, after coupons), counted on `paidAt`. Refunds
+    are processed refunds on orders, counted on `processedAt`, shown beside revenue and netted only in
+    `netRevenuePaise`. Custom orders are not in these reports (not asked; say if you want them added). The CSV lists
+    every checkout order created in the range with amounts in rupees and IST times, leaves out customer names,
+    phones and addresses, and prefixes cells starting with `= + - @` so a spreadsheet will not run them as formulas.
+    The export is rate limited at 30 a minute.
