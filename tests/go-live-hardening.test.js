@@ -43,6 +43,10 @@ test('requestTimeout answers 503 for a stuck handler and leaves streaming respon
     app.use(requestTimeout(80));
     app.get('/stuck', () => {});
     app.get('/fast', (req, res) => res.json({ ok: true }));
+    app.post('/upload', (req, res) => {
+        req.resume();
+        req.on('end', () => res.json({ received: true }));
+    });
     app.get('/stream', (req, res) => {
         res.write('start\n');
         setTimeout(() => res.end('done\n'), 200);
@@ -57,6 +61,20 @@ test('requestTimeout answers 503 for a stuck handler and leaves streaming respon
         assert.deepEqual(await stuck.json(), { success: false, message: 'The request took too long. Try again.', errors: [] });
         assert.equal((await fetch(base + '/fast')).status, 200);
         assert.equal(await (await fetch(base + '/stream')).text(), 'start\ndone\n');
+
+        // A multipart body that trickles in for longer than the timeout is not cut off.
+        const upload = await new Promise((resolve, reject) => {
+            const slow = http.request({ port: server.address().port, host: '127.0.0.1', method: 'POST', path: '/upload',
+                headers: { 'Content-Type': 'multipart/form-data; boundary=x' } }, response => {
+                let body = '';
+                response.on('data', chunk => { body += chunk; });
+                response.on('end', () => resolve({ status: response.statusCode, body }));
+            });
+            slow.on('error', reject);
+            slow.write('--x\r\n');
+            setTimeout(() => slow.end('--x--\r\n'), 250);
+        });
+        assert.deepEqual([upload.status, JSON.parse(upload.body)], [200, { received: true }]);
     } finally {
         server.closeAllConnections();
         await new Promise(resolve => server.close(resolve));

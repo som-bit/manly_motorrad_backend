@@ -1,9 +1,9 @@
 import { log } from './logger.js';
 
-// Render's proxy keeps connections open for 60 s. A Node keep-alive timeout
-// below that closes a connection the proxy is about to reuse, which shows up
-// as sporadic 502s, so the server outlasts the proxy. A request must arrive
-// in full within requestTimeout.
+// Node's default keep-alive (5 s) is shorter than the idle time most proxies
+// keep a connection for. Closing a connection the proxy is about to reuse
+// shows up as sporadic 502s, so the server outlasts the proxy. A request must
+// arrive in full within requestTimeout.
 export function configureServerTimeouts(server) {
     server.keepAliveTimeout = 65_000;
     server.headersTimeout = 66_000;

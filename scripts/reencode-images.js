@@ -33,9 +33,14 @@ async function convert(stored) {
 // Returns { scanned, converted, skipped, failed, beforeBytes, afterBytes }.
 export async function reencodeImages({ apply = false, report = () => {} } = {}) {
     const totals = { scanned: 0, converted: 0, skipped: 0, failed: 0, beforeBytes: 0, afterBytes: 0 };
-    const handle = async (label, stored, write) => {
+    const handle = async (label, stored, write, repair) => {
         totals.scanned += 1;
-        if (await isCurrent(stored)) { totals.skipped += 1; return; }
+        if (await isCurrent(stored)) {
+            totals.skipped += 1;
+            // A run that stopped between the two writes left the photo converted but its URL unversioned.
+            if (apply) await repair(stored.hash);
+            return;
+        }
         const encoded = await convert(stored);
         if (!encoded) { totals.failed += 1; report(`FAILED  ${label} (could not decode)`); return; }
         const before = buffer(stored.bytes).length;
@@ -47,21 +52,23 @@ export async function reencodeImages({ apply = false, report = () => {} } = {}) 
     };
 
     for await (const image of ProductImage.find().lean().cursor()) {
+        const setVersion = hash => Product.updateOne({ _id: image.product },
+            { $set: { 'publicCatalog.media.$[entry].version': hash } }, { arrayFilters: [{ 'entry.imageId': image._id, 'entry.version': { $ne: hash } }] });
         await handle(`gallery ${image._id}`, image, async encoded => {
             await ProductImage.updateOne({ _id: image._id },
                 { $set: { bytes: encoded.bytes, thumb: encoded.thumb, hash: encoded.hash, mime: encoded.mime } });
-            await Product.updateOne({ _id: image.product },
-                { $set: { 'publicCatalog.media.$[entry].version': encoded.hash } }, { arrayFilters: [{ 'entry.imageId': image._id }] });
-        });
+            await setVersion(encoded.hash);
+        }, setVersion);
     }
     const legacy = Product.find({ 'catalogueImage.bytes': { $exists: true } }).select('slug +catalogueImage').lean().cursor();
     for await (const product of legacy) {
+        const setVersion = hash => Product.updateOne({ _id: product._id }, { $set: { 'publicCatalog.media.$[entry].version': hash } },
+            { arrayFilters: [{ 'entry.imageId': null, 'entry.version': { $ne: hash } }] });
         await handle(`legacy ${product.slug}`, product.catalogueImage, async encoded => {
             await Product.updateOne({ _id: product._id }, { $set: { catalogueImage: {
                 bytes: encoded.bytes, thumb: encoded.thumb, hash: encoded.hash, mime: encoded.mime } } });
-            await Product.updateOne({ _id: product._id }, { $set: { 'publicCatalog.media.$[entry].version': encoded.hash } },
-                { arrayFilters: [{ 'entry.imageId': null }] });
-        });
+            await setVersion(encoded.hash);
+        }, setVersion);
     }
     return totals;
 }

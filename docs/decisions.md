@@ -193,13 +193,17 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     collection, id, field and reason only, never customer text. Invoice numbers must not have gaps, so the invoice
     counter is rewound only when the deleted invoices were the last numbers of their financial year; otherwise the
     script says so and leaves it. Shelf stock and stock movements are not touched; correct stock in the owner
-    editor. Dry run is the default.
+    editor. Orders that still hold reserved stock (unpaid checkouts) are skipped and listed, because deleting one
+    loses those units for good; an enquiry and its custom order are deleted together whichever matched; coupon use
+    counts are recomputed from the remaining orders for every coupon a deleted order used. Dry run is the default.
 40. **Owner reports (M10).** `GET /api/owner/reports/sales-summary`, `/top-products`, `/orders.csv`. Ranges are whole
     India (IST) calendar days, both ends inclusive, `YYYY-MM-DD`, at most 366 days, default the last 30 days; the
     server converts to UTC (+05:30) once, in `src/utils/ist-range.js`, and groups daily buckets in `Asia/Kolkata`.
     Revenue is the total of `paid` checkout orders (shipping included, after coupons), counted on `paidAt`. Refunds
     are processed refunds on orders, counted on `processedAt`, shown beside revenue and netted only in
-    `netRevenuePaise`. Custom orders are not in these reports (not asked; say if you want them added). The CSV lists
+    `netRevenuePaise`. A paid order voided after payment keeps `status: paid` (only `canceledAfterPaymentAt` is
+    set), so its revenue stays in the day it was paid and its processed refund is subtracted once in the net; a test
+    pins this. Custom orders are not in these reports (not asked; say if you want them added). The CSV lists
     every checkout order created in the range with amounts in rupees and IST times, leaves out customer names,
     phones and addresses, and prefixes cells starting with `= + - @` so a spreadsheet will not run them as formulas.
     The export is rate limited at 30 a minute.
@@ -228,9 +232,12 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
 45. **Health, shutdown and timeouts.** `/api/health` (public, plain JSON, 5 s cache, 200 or 503, no error text) sits beside
     `/healthz` (process only, used by Render so a database blip does not restart the service) and `/readyz`. Shutdown
     now drains requests before stopping workers and closing MongoDB, never hangs on keep-alive sockets, and force-exits
-    1 after 25 s; repeat signals are ignored. Node's keep-alive is 65 s (above the 60 s proxy) and a request that has
-    not begun answering in 30 s gets a JSON 503. The 30 s is fixed in code, not an env var, so `render.yaml` and
-    `.env.example` need no new keys.
+    1 after 25 s; repeat signals are ignored. Node's keep-alive is 65 s (its 5 s default is shorter than most proxies'
+    idle time, which gives sporadic 502s on reused connections) and a request that has not begun answering in 30 s
+    gets a JSON 503. The 503 does not cancel the handler: it only stops the client waiting, so a retry of a write
+    can race the original. For that reason multipart uploads are exempt (a phone on a slow link can need longer than
+    30 s to send its photos); the 120 s request-body limit bounds them instead. The 30 s is fixed in code, not an
+    env var, so `render.yaml` and `.env.example` need no new keys.
 46. **Rate limits audited.** Login, register, password flows, checkout quote and payment, order payment steps, returns,
     after-sales, enquiries, review writes, uploads and the CSV export were already limited. Added one shared
     `customer-write` budget (120 a minute) for the customer writes that had none: addresses, wishlist, cart, profile,

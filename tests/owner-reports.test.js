@@ -68,6 +68,15 @@ test('owner reports: sales summary, top products and orders CSV in India time', 
                     { date: '2026-04-30', orders: 1, revenuePaise: 40000 }]
             });
         });
+        await t.test('an order canceled after payment keeps its revenue and its refund shows once, beside it', async () => {
+            // Voiding a paid order sets canceledAfterPaymentAt and leaves status paid; the refund is a separate row.
+            const voided = order('2026-06-10T10:00:00Z', 80000, { canceledAfterPaymentAt: new Date('2026-06-11T10:00:00Z'), refundedPaise: 80000 });
+            await collection('orders').insertOne(voided);
+            await collection('refunds').insertOne({ _id: oid(), sourceType: 'order', source: voided._id, status: 'processed', amountPaise: 80000,
+                processedAt: new Date('2026-06-11T11:00:00Z') });
+            const { data } = (await owner('/api/owner/reports/sales-summary?from=2026-06-01&to=2026-06-30')).body;
+            assert.deepEqual([data.orders, data.revenuePaise, data.refundedPaise, data.netRevenuePaise], [1, 80000, 80000, 0]);
+        });
         await t.test('an empty range reports zeros, and the default range works', async () => {
             const empty = await owner('/api/owner/reports/sales-summary?from=2020-01-01&to=2020-01-31');
             assert.equal(empty.body.data.orders, 0);

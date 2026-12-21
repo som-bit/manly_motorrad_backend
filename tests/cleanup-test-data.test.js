@@ -73,3 +73,65 @@ test('cleanup-test-data leaves the invoice counter alone when a real invoice cam
         assert.ok(lines.some(line => line.includes('NOT reset')));
     });
 });
+
+test('cleanup-test-data skips orders that still reserve stock', async () => {
+    const { cleanupTestData } = await import('../scripts/cleanup-test-data.js');
+    await withApi('cleanup_reserved_test', {}, async () => {
+        const user = oid();
+        const [held, settled] = [oid(), oid()];
+        await collection('orders').insertMany([
+            { _id: held, user, status: 'pending_payment', reservationState: 'reserved', fulfillment: { carrier: 'Test courier' } },
+            { _id: settled, user, status: 'paid', reservationState: 'consumed', fulfillment: { carrier: 'Test courier' } }
+        ]);
+        const lines = [];
+        const result = await cleanupTestData({ apply: true, report: line => lines.push(line) });
+        assert.deepEqual(result.heldOrders, [String(held)]);
+        assert.ok(lines.some(line => line.startsWith('skip') && line.includes(String(held))));
+        assert.deepEqual((await collection('orders').find().toArray()).map(row => String(row._id)), [String(held)], 'only the settled order went');
+    });
+});
+
+test('cleanup-test-data deletes an enquiry and its custom order together, whichever matched', async () => {
+    const { cleanupTestData } = await import('../scripts/cleanup-test-data.js');
+    await withApi('cleanup_enquiry_pair_test', {}, async () => {
+        const user = oid();
+        const [byEnquiry, byOrder, real] = [oid(), oid(), oid()];
+        await collection('enquiries').insertMany([
+            { _id: byEnquiry, user, notes: 'ZZTEST one', status: 'accepted' },
+            { _id: byOrder, user, notes: 'looks normal', status: 'accepted' },
+            { _id: real, user, notes: 'looks normal', status: 'accepted' }
+        ]);
+        const [orderOfFirst, orderOfSecond, orderOfReal] = [oid(), oid(), oid()];
+        await collection('customorders').insertMany([
+            { _id: orderOfFirst, user, enquiry: byEnquiry, part: 'Tank' },
+            { _id: orderOfSecond, user, enquiry: byOrder, part: 'Test part' },
+            { _id: orderOfReal, user, enquiry: real, part: 'Fairing' }
+        ]);
+        await collection('invoices').insertOne({ _id: oid(), number: 'X/9', financialYear: '2026-27', sequence: 9, sourceType: 'custom_order', source: orderOfFirst, user });
+        await collection('refunds').insertOne({ _id: oid(), sourceType: 'custom_order', source: orderOfSecond, user, amountPaise: 100 });
+        await cleanupTestData({ apply: true });
+        assert.deepEqual((await collection('enquiries').find().toArray()).map(row => String(row._id)), [String(real)]);
+        assert.deepEqual((await collection('customorders').find().toArray()).map(row => String(row._id)), [String(orderOfReal)]);
+        assert.equal(await collection('invoices').countDocuments(), 0);
+        assert.equal(await collection('refunds').countDocuments(), 0);
+    });
+});
+
+test('cleanup-test-data recomputes coupon use counts for deleted orders', async () => {
+    const { cleanupTestData } = await import('../scripts/cleanup-test-data.js');
+    await withApi('cleanup_coupon_test', {}, async () => {
+        const user = oid();
+        await collection('coupons').insertOne({ _id: oid(), code: 'SAVE10', kind: 'percent', value: 10, usedCount: 3, active: true });
+        await collection('orders').insertMany([
+            { _id: oid(), user, status: 'paid', reservationState: 'consumed', coupon: { code: 'SAVE10' }, fulfillment: { carrier: 'Test courier' } },
+            { _id: oid(), user, status: 'paid', reservationState: 'consumed', coupon: { code: 'SAVE10' }, fulfillment: { carrier: 'DTDC' } },
+            { _id: oid(), user, status: 'canceled', reservationState: 'released', coupon: { code: 'SAVE10' }, fulfillment: { carrier: 'DTDC' } }
+        ]);
+        const lines = [];
+        await cleanupTestData({ report: line => lines.push(line) });
+        assert.ok(lines.some(line => line.includes('SAVE10')), 'the dry run names the coupons it will recompute');
+        assert.equal((await collection('coupons').findOne({ code: 'SAVE10' })).usedCount, 3, 'a dry run changes nothing');
+        await cleanupTestData({ apply: true });
+        assert.equal((await collection('coupons').findOne({ code: 'SAVE10' })).usedCount, 1, 'one real active use remains; the canceled order gave its use back');
+    });
+});

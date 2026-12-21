@@ -31,7 +31,10 @@ const encode = (bytes, width) => sharp(bytes, { limitInputPixels: 16000000 })
 // px wide, WebP, plus a 600 px thumbnail and a short content hash that
 // versions the image URL.
 export async function encodeProductImage(bytes) {
-    const [full, thumb] = await Promise.all([encode(bytes, fullImageWidth), encode(bytes, thumbImageWidth)]);
+    // One after the other, and the thumbnail from the 1600 px result: decoding a
+    // 16 megapixel original twice at once doubles peak memory on a small instance.
+    const full = await encode(bytes, fullImageWidth);
+    const thumb = await encode(full, thumbImageWidth);
     return { bytes: full, thumb, mime: 'image/webp', hash: imageHash(full) };
 }
 

@@ -2,7 +2,8 @@
 // after-sales requests (returns), orders, custom orders, refunds and invoices
 // whose text fields contain the whole word "test", "Claude smoke" or "ZZTEST...",
 // or whose courier / tracking is "Test courier" / TEST123456. Dependents of a
-// matched record (photos, refunds, invoices) go with it.
+// matched record (photos, refunds, invoices) go with it. An enquiry and its
+// custom order go together, whichever one matched.
 //
 //   MAINTENANCE_MONGODB_URI='...' MAINTENANCE_DB_NAME='...' node scripts/cleanup-test-data.js           # dry run
 //   MAINTENANCE_MONGODB_URI='...' MAINTENANCE_DB_NAME='...' node scripts/cleanup-test-data.js --apply   # deletes
@@ -10,13 +11,18 @@
 // Dry run is the default and writes nothing. It prints the collection, id, the
 // matching field and the reason, never the text itself. Never point it at the
 // live database: matches are by word, so read the dry-run list first.
-// Stock is not adjusted (see the note printed at the end); the invoice counter
-// is rewound only when the deleted invoices were the last numbers of their year.
+// Orders that still hold reserved stock (unpaid checkouts) are skipped and
+// listed: deleting one would lose those units for good, so cancel it or wait for
+// the expiry sweep and run again. Shelf stock is otherwise not adjusted (see the
+// note printed at the end). Coupon use counts are recomputed for the coupons the
+// deleted orders used, and the invoice counter is rewound only when the deleted
+// invoices were the last numbers of their financial year.
 import { pathToFileURL } from 'node:url';
 import mongoose from 'mongoose';
 import { AfterSalesPhoto } from '../src/models/after-sales-photo.model.js';
 import { AfterSalesRequest } from '../src/models/after-sales-request.model.js';
 import { Counter } from '../src/models/counter.model.js';
+import { Coupon } from '../src/models/coupon.model.js';
 import { CustomOrder } from '../src/models/custom-order.model.js';
 import { EnquiryPhoto } from '../src/models/enquiry-photo.model.js';
 import { Enquiry } from '../src/models/enquiry.model.js';
@@ -68,10 +74,19 @@ export async function planCleanup() {
     for (const rule of rules) found[rule.label] = await matched(rule);
     const ids = label => objectIds(idsOf(found[label]));
 
-    const orders = ids('order');
-    const customOrders = ids('custom_order');
+    // An order still reserving stock is left alone: nothing would give its units back.
+    const matchedOrders = ids('order');
+    const holding = await Order.find({ _id: { $in: matchedOrders }, reservationState: 'reserved' }).select('_id').lean();
+    const heldIds = new Set(holding.map(row => String(row._id)));
+    const orders = matchedOrders.filter(id => !heldIds.has(String(id)));
+
+    // An enquiry and its custom order (one per enquiry) are deleted together.
+    const toObjectIds = list => [...new Set(list.map(String))].map(oid);
+    const enquiryOfCustomOrder = await CustomOrder.find({ _id: { $in: ids('custom_order') } }).select('enquiry').lean();
+    const enquiries = toObjectIds([...ids('enquiry'), ...enquiryOfCustomOrder.map(row => row.enquiry)]);
+    const customOrderOfEnquiry = await CustomOrder.find({ enquiry: { $in: enquiries } }).select('_id').lean();
+    const customOrders = toObjectIds([...ids('custom_order'), ...customOrderOfEnquiry.map(row => row._id)]);
     const sources = [...orders, ...customOrders];
-    const enquiries = ids('enquiry');
 
     const afterSalesOnOrders = await AfterSalesRequest.find({ order: { $in: orders } }).select('_id').lean();
     const afterSales = [...new Set([...ids('after_sales'), ...afterSalesOnOrders.map(row => row._id)].map(String))].map(oid);
@@ -90,7 +105,8 @@ export async function planCleanup() {
         customOrder: customOrders
     };
     const stockMovements = await StockMovement.countDocuments({ refType: 'order', refId: { $in: orders.map(String) } });
-    return { found, plan, stockMovements };
+    const couponCodes = await Order.distinct('coupon.code', { _id: { $in: orders } });
+    return { found, plan, stockMovements, couponCodes, heldOrders: [...heldIds] };
 }
 
 // Invoice numbers have no gaps. The counter moves back only when what is left
@@ -111,14 +127,16 @@ async function rewindInvoiceCounters(deletedInvoices, report) {
 }
 
 export async function cleanupTestData({ apply = false, report = () => {} } = {}) {
-    const { found, plan, stockMovements } = await planCleanup();
+    const { found, plan, stockMovements, couponCodes, heldOrders } = await planCleanup();
     for (const [label, rows] of Object.entries(found)) {
         for (const row of rows) report(`match  ${label}  ${row.id}  field=${row.field}  reason=${row.reason}`);
     }
     const counts = Object.fromEntries(Object.entries(plan).map(([key, ids]) => [key, ids.length]));
     report(`${apply ? 'Deleting' : 'Would delete'}: ${JSON.stringify(counts)}`);
+    for (const id of heldOrders) report(`skip   order  ${id}  still holds reserved stock; cancel it or wait for the expiry sweep, then run again`);
+    if (couponCodes.length) report(`note: coupon use counts will be recomputed for ${couponCodes.length} coupon(s): ${couponCodes.join(', ')}`);
     if (stockMovements) report(`note: ${stockMovements} stock movement(s) belong to these orders and are kept; correct shelf stock in the owner stock editor`);
-    if (!apply) return { counts, applied: false };
+    if (!apply) return { counts, applied: false, heldOrders };
 
     const invoices = await Invoice.find({ _id: { $in: plan.invoice } }).select('financialYear sequence').lean();
     await Promise.all([
@@ -134,8 +152,12 @@ export async function cleanupTestData({ apply = false, report = () => {} } = {})
         Order.deleteMany({ _id: { $in: plan.order } }),
         CustomOrder.deleteMany({ _id: { $in: plan.customOrder } })
     ]);
+    for (const code of couponCodes) {
+        const used = await Order.countDocuments({ 'coupon.code': code, status: { $ne: 'canceled' } });
+        await Coupon.updateOne({ code }, { $set: { usedCount: used } });
+    }
     await rewindInvoiceCounters(invoices, report);
-    return { counts, applied: true };
+    return { counts, applied: true, heldOrders };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

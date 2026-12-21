@@ -105,7 +105,7 @@ frontend handoff example, not a change to the frontend repository.
 The API validates mutation Origin against the comma-separated
 `STOREFRONT_ORIGINS` allowlist, without wildcard matching. It does not use Host or
 X-Forwarded-Host to infer a trusted browser origin. Auth/protected-route CORS is restricted to the same
-allowlist. Public catalogue CORS retains its existing CORS_ORIGIN configuration
+allowlist. Public catalogue CORS retains its existing CORS_ORIGIN configuration (now a comma list; unset in production means the same allowlist, never `*`)
 independently. Reads require no Origin/CSRF header.
 
 All mutations require `X-Requested-With: manly-storefront`. Requests with fields

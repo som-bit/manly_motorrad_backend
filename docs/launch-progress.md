@@ -101,4 +101,34 @@ Nothing is pushed. `npm test` (428), `npm run arch` and `npm run lint` pass. Dec
 - Catalogue CORS no longer answers `*` in production (decision 44).
 
 ## Run by hand
-See the summary in the session: image profile and migration, cleanup, and the Razorpay key swap.
+Use your own connection string and database name. Run each dry run first and read it. Never run `cleanup-test-data.js` against the live database.
+
+```sh
+export MAINTENANCE_MONGODB_URI='<atlas connection string>' MAINTENANCE_DB_NAME='<database name>'
+
+# 1. See which photos are large (read-only). This is the profile I could not run myself.
+node scripts/image-sizes.js
+
+# 2. Back up before changing photos
+mongodump --uri="$MAINTENANCE_MONGODB_URI" --db="$MAINTENANCE_DB_NAME" --collection=productimages --out=./backup-photos
+mongodump --uri="$MAINTENANCE_MONGODB_URI" --db="$MAINTENANCE_DB_NAME" --collection=products --out=./backup-photos
+
+# 3. Re-encode stored photos: dry run, then apply (staging first)
+node scripts/reencode-images.js
+node scripts/reencode-images.js --apply
+
+# 4. Staging only: remove test data. Dry run, read the list, then apply
+node scripts/cleanup-test-data.js
+node scripts/cleanup-test-data.js --apply
+```
+
+Razorpay go-live (README "Going live with Razorpay"): live keys into `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`, the live webhook secret into `RAZORPAY_WEBHOOK_SECRET`, `NODE_ENV=production`, redeploy, one small real payment and refund.
+
+`.env.example` could not be edited here. Describe `CORS_ORIGIN` there as "comma-separated origins allowed to read the public catalogue; unset in production means STOREFRONT_ORIGINS". No other variable was added.
+
+## For the frontend
+- Product `media[].url` now ends in `?v=<hash>`: use it as given. New `media[].thumbnailUrl` (600 px) for grids. Photos are WebP. If the storefront proxies photo URLs it must forward the query string and `ETag`, `If-None-Match` and `Cache-Control`.
+- `GET /api/site-content` (public) and `PUT /api/owner/site-content` (owner, replaces the whole document). Plain text only. Null hero, announcement and about text means keep the storefront's own copy.
+- Owner reports: `GET /api/owner/reports/sales-summary`, `/top-products`, `/orders.csv`, with `from` and `to` as `YYYY-MM-DD` India dates.
+- `GET /api/health` for uptime monitors.
+- Contact email and social links exist in both `/api/store-settings` and `/api/site-content`; decide which the storefront reads (I suggest site-content, and leaving store-settings for the business name).

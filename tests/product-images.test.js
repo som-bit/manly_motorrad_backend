@@ -149,3 +149,19 @@ test('the re-encode migration is a dry run by default, applies on request and is
         assert.deepEqual([again.converted, again.skipped], [0, 1]);
     });
 });
+
+test('the migration repairs a photo converted before its media version was written', async () => {
+    const { reencodeImages } = await import('../scripts/reencode-images.js');
+    await withApi('reencode_repair_test', {}, async ctx => {
+        const { request, ownerCookie } = ctx;
+        const created = await request('/api/owner/products', { cookie: ownerCookie, method: 'POST', body: { name: 'Half Done', category: 'Panels' } });
+        const id = created.body.data.product.id;
+        const encoded = await encodeProductImage(await photo(2000, 1000));
+        const imageId = (await ProductImage.create({ product: id, bytes: encoded.bytes, thumb: encoded.thumb, hash: encoded.hash, mime: encoded.mime }))._id;
+        await Product.updateOne({ _id: id }, { $set: { slug: 'half-done', 'publicCatalog.media': [{
+            imageId, url: `/api/catalog/products/half-done/images/${imageId}`, alt: 'x', credit: { name: 'Manly Motorrad' } }] } });
+        const totals = await reencodeImages({ apply: true });
+        assert.deepEqual([totals.converted, totals.skipped], [0, 1]);
+        assert.equal((await Product.findById(id).lean()).publicCatalog.media[0].version, encoded.hash);
+    });
+});
