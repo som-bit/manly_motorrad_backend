@@ -186,3 +186,11 @@ Defaults chosen during the autonomous launch work. Each entry: the decision, the
     first because it overwrites the originals.
 38. **Maintenance scripts take explicit connection variables** (`MAINTENANCE_MONGODB_URI`,
     `MAINTENANCE_DB_NAME`), no fallback to the app database, no dotenv, like `provision-owner.js`.
+39. **Staging cleanup is conservative.** `scripts/cleanup-test-data.js` matches the whole word `test` (so
+    "contest" and "attest" are safe), `Claude smoke`, `ZZTEST...`, courier "Test courier" and tracking
+    TEST123456, case-insensitively, on reviews, enquiries, after-sales requests, orders, custom orders, refunds and
+    invoices. Dependents (photos, refunds, invoices, returns of a matched order) are deleted with it. It prints
+    collection, id, field and reason only, never customer text. Invoice numbers must not have gaps, so the invoice
+    counter is rewound only when the deleted invoices were the last numbers of their financial year; otherwise the
+    script says so and leaves it. Shelf stock and stock movements are not touched; correct stock in the owner
+    editor. Dry run is the default.
